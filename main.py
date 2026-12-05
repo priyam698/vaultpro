@@ -1184,12 +1184,18 @@ Rules:
 1. Explain clearly like talking to a helpful peer. Keep answers direct, accurate, and easily actionable.
 2. If the user asks for human support, needs developer escalation, or encounters a bug, direct them to Priyam Rana at priyamrana069@gmail.com.
 
+Subscription Plans & Quotas:
+- Free Starter ($0/forever): 5 GB Cloud Drive vault, 2 GB per single transfer, 7 E-Sign documents/day, 4K Ultra HD AI Upscaler (5 runs/mo), Burn-on-Read self-destruct. Pay-to-Unlock Escrow is not included.
+- Zephyr Micro ($1/month): 15 GB Cloud Drive vault, 25 GB per single transfer, 15 E-Sign documents/day, 4K Ultra HD AI Upscaler (10 runs/mo), 20-Day Retention Grace. Pay-to-Unlock Escrow is not included.
+- Zephyr Lite ($2/month): 30 GB Cloud Drive vault, 50 GB per single transfer, 30 E-Sign documents/day, 4K Ultra HD AI Upscaler (15 runs/mo), Client Drop & QR links, Custom Wallpapers. Pay-to-Unlock Escrow is not included.
+- Zephyr Plus ($3/month): 80 GB Cloud Drive vault, 80 GB per single transfer, 50 E-Sign documents/day, 4K Ultra HD AI Upscaler (60 runs/mo), Studio Branding Suite, and Pay-to-Unlock Escrow with 0% platform fee.
+- Zephyr Pro ($5/month): 200 GB Cloud Drive vault, 200 GB per single transfer, Unlimited daily E-Signs, Unlimited 4K Ultra HD AI Upscaler, Studio Branding & White-Label Paywalls, and Pay-to-Unlock Escrow with 0% platform fee.
+
 Pay-to-Unlock Escrow Payouts & Fees:
-- For every paid unlock or file sold via Pay-to-Unlock Escrow, the user/creator receives an 88% payout.
-- Zephyr retains a 12% platform fee split.
-- Example: On a $100.00 deliverable, the creator receives $88.00 (88%), and Zephyr takes $12.00 (12%).
-- Payouts are transferred automatically via Stripe into the creator's connected bank account with 0% chargeback risk, or directly deposited into Indian bank/UPI accounts.
-- In group deliveries, each buyer purchases an isolated, individual access token. Media is served inside a protected viewer with moving forensic watermarks and focus-loss anti-screenshot shielding. Buyers receive a permanent lifetime access password in Gmail so they never have to pay twice.
+- Exclusively available on Zephyr Plus ($3/mo) and Zephyr Pro ($5/mo) plans (not available on Free, Micro, or Lite plans).
+- 0% Zephyr platform fee: creators receive 100% of every paid unlock (standard third-party processor fees may apply).
+- Payout onboarding, OTP/KYC, and bank verification are handled securely through trusted third-party partners: PayPal (Global) and Cashfree Easy Split (India & Cross-Border). Zephyr never stores raw bank credentials.
+- In group deliveries, each buyer purchases an isolated, individual access token. Media is served inside a protected viewer.
 """
 
 @app.post("/api/support/chat")
@@ -1247,11 +1253,11 @@ async def support_chat(req: SupportChatRequest):
         return {
             "reply": (
                 "Zephyr Plans & Single Transfer Limits:\n"
-                "• Free ($0): 5 GB Vault | 2 GB transfer | 7 E-Signs/day\n"
-                "• Micro ($1/mo): 15 GB Vault | 25 GB transfer | 15 E-Signs/day | 20-Day Grace | Escrow\n"
-                "• Lite ($2/mo): 30 GB Vault | 50 GB transfer | 30 E-Signs/day | 15 4K AI runs | Client Drop & QR | Escrow\n"
-                "• Plus ($3/mo): 80 GB Vault | 80 GB transfer | 50 E-Signs/day | 60 4K AI runs | Studio Branding | Escrow\n"
-                "• Pro ($5/mo): 200 GB Vault | 200 GB transfer | Unlimited E-Signs & 4K AI | Branding & Paywalls | Escrow\n"
+                "• Free ($0): 5 GB Vault | 2 GB transfer | 7 E-Signs/day | 5 4K AI runs/mo\n"
+                "• Micro ($1/mo): 15 GB Vault | 25 GB transfer | 15 E-Signs/day | 10 4K AI runs/mo | 20-Day Grace\n"
+                "• Lite ($2/mo): 30 GB Vault | 50 GB transfer | 30 E-Signs/day | 15 4K AI runs/mo | Client Drop & QR\n"
+                "• Plus ($3/mo): 80 GB Vault | 80 GB transfer | 50 E-Signs/day | 60 4K AI runs/mo | Studio Branding | Escrow (0% Fee)\n"
+                "• Pro ($5/mo): 200 GB Vault | 200 GB transfer | Unlimited E-Signs & 4K AI | Branding & Paywalls | Escrow (0% Fee)\n"
                 "Mid-cycle upgrades are prorated (+ $0.50 processing fee)."
             )
         }
@@ -1261,8 +1267,9 @@ async def support_chat(req: SupportChatRequest):
     if any(k in q for k in payout_keywords) or (any(w in q for w in ["pay", "escrow", "paywall", "unlock", "money"]) and any(h in q for h in ["how", "work", "bank", "upi", "qr", "wise", "paypal"])):
         return {
             "reply": (
-                "Pay-to-Unlock Escrow Protocol:\n"
-                "• Direct Payouts: Creators receive 88% wired directly to their linked Bank, UPI, QR, Wise, or PayPal (12% covers edge bandwidth & encryption).\n"
+                "Pay-to-Unlock Escrow Protocol (Plus & Pro Plans Only):\n"
+                "• 0% Platform Fee: Creators keep 100% of every paid unlock with zero Zephyr commission.\n"
+                "• Trusted 3rd-Party Payouts: Verify & connect securely via PayPal (Global) or Cashfree Easy Split (India & Cross-Border) with official OTP/KYC.\n"
                 "• Anti-Screenshot Shield: Media streams inside a forensic viewer with dynamic watermarks.\n"
                 "• Lifetime Unlock: Buyers receive an access passcode via Gmail upon purchase."
             )
@@ -4588,29 +4595,29 @@ def _db_get_user_and_plan(user_ident: str):
 
 
 def _is_user_on_paid_plan(user_dict: dict) -> bool:
-    """Returns True if user has an active paid plan or storage > 5 GB."""
+    """Returns True ONLY if user has Zephyr Plus (80 GB) or Pro (200 GB) plan."""
     if not user_dict:
         return False
 
     plan_val = str(
-        user_dict.get("plan") or 
-        user_dict.get("plan_id") or 
-        user_dict.get("tier") or 
-        user_dict.get("subscription_tier") or 
+        user_dict.get("plan") or
+        user_dict.get("plan_id") or
+        user_dict.get("tier") or
+        user_dict.get("subscription_tier") or
         "free"
     ).lower().strip()
 
-    if plan_val not in ("free", "none", "", "0", "basic_free"):
+    if any(tier in plan_val for tier in ("plus", "pro", "studio", "unlimited")):
         return True
 
-    if user_dict.get("is_pro") or user_dict.get("is_paid"):
+    if user_dict.get("is_pro"):
         return True
 
     for quota_col in ["storage_limit_gb", "storage_gb", "max_storage_gb", "quota_gb"]:
         val = user_dict.get(quota_col)
         if val is not None:
             try:
-                if float(val) > 5.0:
+                if float(val) >= 75.0:
                     return True
             except Exception:
                 pass
@@ -4619,13 +4626,12 @@ def _is_user_on_paid_plan(user_dict: dict) -> bool:
         val = user_dict.get(byte_col)
         if val is not None:
             try:
-                if float(val) > 6 * (1024 ** 3):
+                if float(val) >= 75 * (1024 ** 3):
                     return True
             except Exception:
                 pass
 
     return False
-
 
 # ------------------------------------------------------------
 # 1. GET PAYOUT STATUS (QR / UPI / BANK TRANSFER)
@@ -4699,7 +4705,7 @@ async def save_payout_method(payload: dict):
         conn.close()
         raise HTTPException(
             status_code=403,
-            detail="Upgrade Required: Pay-to-Unlock Escrow is exclusively available on Paid Plans. Please upgrade your plan to use this service."
+            detail="Upgrade Required: Pay-to-Unlock Escrow (0% Platform Fee) is exclusively available on Zephyr Plus ($3) and Pro ($5) plans."
         )
 
     webhook_key = f"zk_{uuid.uuid4().hex[:16]}"
@@ -4835,7 +4841,7 @@ async def create_escrow_checkout(payload: dict):
     if not _is_user_on_paid_plan(creator_dict):
         if conn:
             conn.close()
-        raise HTTPException(status_code=403, detail="Creator must be on an active Paid Plan to use Pay-to-Unlock Escrow.")
+        raise HTTPException(status_code=403, detail="Creator must be on an active Zephyr Plus ($3) or Pro ($5) plan to use Pay-to-Unlock Escrow.")
 
     payouts_enabled = creator_dict.get("stripe_payouts_enabled")
     payout_method = creator_dict.get("payout_method") or "qr"
@@ -4844,7 +4850,7 @@ async def create_escrow_checkout(payload: dict):
     if not payouts_enabled or not payout_details_raw:
         if conn:
             conn.close()
-        raise HTTPException(status_code=400, detail="Creator has not linked a QR, UPI, or Bank account yet.")
+        raise HTTPException(status_code=400, detail="Creator has not verified a PayPal or Cashfree payout account yet.")
 
     try:
         details = json.loads(payout_details_raw)

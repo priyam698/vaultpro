@@ -4934,7 +4934,7 @@ async function checkAccountStorageStatus() {
     <div class="space-y-1.5">
       <h3 class="text-base font-extrabold text-white">Upgrade Your Plan to Use Pay-to-Unlock Escrow</h3>
       <p class="text-xs text-slate-300 leading-relaxed">
-        Pay-to-Unlock Escrow with <strong>100% Direct QR, UPI & Bank Payouts</strong> is available exclusively on Paid Plans. Free Tier accounts cannot enable escrow locks.
+        Pay-to-Unlock Escrow (<strong>0% Platform Fee</strong>) with verified <strong>PayPal &amp; Cashfree</strong> direct payouts is available exclusively on <strong>Zephyr Plus ($3/mo)</strong> and <strong>Zephyr Pro ($5/mo)</strong> plans.
       </p>
     </div>
     <div class="flex items-center justify-center gap-3 pt-2">
@@ -4954,24 +4954,37 @@ async function checkAccountStorageStatus() {
   let userIsOnPaidPlan = false;
 
   function detectPaidPlanFromDOM() {
-    const pageText = document.body.innerText || '';
-    if (pageText.includes('Free Tier') || pageText.includes('/ 5.00 GB') || pageText.includes('/5.00 GB')) {
-      return false;
-    }
-    if (pageText.includes('PRO Plan') || pageText.includes('275 GB') || localStorage.getItem('zephyr_is_paid_plan') === 'true') {
-      return true;
-    }
-    return userIsOnPaidPlan;
+  const pageText = document.body ? (document.body.innerText || '') : '';
+  if (
+    pageText.includes('Free Tier') ||
+    pageText.includes('MICRO Plan') ||
+    pageText.includes('LITE Plan') ||
+    pageText.includes('/ 5.00 GB') || pageText.includes('/5.00 GB') ||
+    pageText.includes('/ 15.00 GB') || pageText.includes('/15.00 GB') ||
+    pageText.includes('/ 30.00 GB') || pageText.includes('/30.00 GB')
+  ) {
+    return false;
   }
+  if (
+    pageText.includes('PLUS Plan') ||
+    pageText.includes('PRO Plan') ||
+    pageText.includes('/ 80.00 GB') || pageText.includes('/80.00 GB') ||
+    pageText.includes('/ 200.00 GB') || pageText.includes('/200.00 GB') ||
+    pageText.includes('275 GB')
+  ) {
+    return true;
+  }
+  return Boolean(userIsOnPaidPlan);
+}
 
-  function showUpgradeRequiredFlash() {
-    const modal = document.getElementById('escrowUpgradeModal');
-    if (modal) {
-      modal.classList.remove('hidden');
-    } else {
-      alert("⚡ Upgrade Required: Pay-to-Unlock Escrow is available only on Paid Plans. Please upgrade your plan to use this service.");
-    }
+function showUpgradeRequiredFlash() {
+  const modal = document.getElementById('escrowUpgradeModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+  } else {
+    alert("⚡ Upgrade Required: Pay-to-Unlock Escrow (0% Platform Fee) is available only on Zephyr Plus ($3) and Pro ($5) plans. Please upgrade to use this service.");
   }
+}
 
   function closeUpgradeModal() {
     document.getElementById('escrowUpgradeModal')?.classList.add('hidden');
