@@ -4805,121 +4805,110 @@ async function checkAccountStorageStatus() {
     <!-- ============================================================ -->
     <!-- ZEPHYR ESCROW BANK DETAILS MODAL & CONTROLLER                -->
     <!-- ============================================================ -->
-<!-- 3-OPTION DIRECT PAYOUT MODAL: QR CODE | UPI ID | BANK TRANSFER -->
+<!-- 2-OPTION VERIFIED API PAYOUT MODAL: PAYPAL (GLOBAL) | CASHFREE EASY SPLIT (INDIA) -->
 <div id="stripeCountryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
   <div class="relative w-full max-w-md p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl max-h-[92vh] overflow-y-auto">
     <div class="flex items-center justify-between mb-4">
       <div>
-        <h3 class="text-base font-bold text-white">Link 100% Direct Payout Account</h3>
-        <p class="text-xs text-slate-400 mt-0.5">Choose QR Code, UPI ID, or Direct Bank Transfer.</p>
+        <h3 class="text-base font-bold text-white">Connect Verified Payout Account</h3>
+        <p class="text-xs text-slate-400 mt-0.5">0% Zephyr Platform Fee on Plus &amp; Pro plans.</p>
       </div>
       <button type="button" onclick="closeCountryModal()" class="text-slate-400 hover:text-white text-lg cursor-pointer">✕</button>
     </div>
 
-    <!-- 3 Method Tabs: QR | UPI | Bank Transfer -->
-    <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-800/90 border border-slate-700/60 mb-4">
-      <button type="button" id="tabBtnQr" onclick="switchPayoutTab('qr')" class="py-2 px-2 rounded-xl font-bold text-[11px] bg-emerald-500 text-slate-950 shadow transition-all cursor-pointer">
-        🔳 QR Code
+    <!-- 2 Provider Tabs: PayPal | Cashfree -->
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-800/90 border border-slate-700/60 mb-4">
+      <button type="button" id="tabBtnPaypal" onclick="switchPayoutTab('paypal')" class="py-2.5 px-3 rounded-xl font-bold text-xs bg-blue-600 text-white shadow transition cursor-pointer">
+        🌐 PayPal (Global)
       </button>
-      <button type="button" id="tabBtnUpi" onclick="switchPayoutTab('upi')" class="py-2 px-2 rounded-xl font-bold text-[11px] text-slate-300 hover:text-white transition-all cursor-pointer">
-        📱 UPI ID
-      </button>
-      <button type="button" id="tabBtnWise" onclick="switchPayoutTab('wise')" class="py-2 px-2 rounded-xl font-bold text-[11px] text-slate-300 hover:text-white transition-all cursor-pointer">
-        🏦 Bank Transfer
+      <button type="button" id="tabBtnCashfree" onclick="switchPayoutTab('cashfree')" class="py-2.5 px-3 rounded-xl font-bold text-xs text-slate-300 hover:text-white transition cursor-pointer">
+        🇮🇳 Cashfree (India)
       </button>
     </div>
 
-    <!-- OPTION 1: QR CODE (STRICT QR UPLOAD ONLY) -->
-    <div id="qrPayoutForm" class="space-y-3.5">
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">Account Holder Name</label>
-        <input type="text" id="qrAccountHolder" placeholder="e.g. Priyam Rana" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500">
+    <!-- Inline Status / Error Banner -->
+    <div id="payoutModalAlert" class="hidden mb-4 p-3 rounded-xl text-xs font-semibold leading-relaxed"></div>
+
+    <!-- OPTION 1: PAYPAL OAUTH (GLOBAL / USD & INTERNATIONAL) -->
+    <div id="paypalPayoutPanel" class="space-y-4">
+      <div class="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/25 space-y-2">
+        <div class="flex items-center gap-2 text-blue-300 font-bold text-xs">
+          <span>⚡</span>
+          <span>1-Click Verified PayPal Connect</span>
+        </div>
+        <p class="text-[11px] text-slate-300 leading-relaxed">
+          Sign in securely with PayPal to verify your creator payout account automatically. No manual bank details or QR uploads required.
+        </p>
       </div>
 
+      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-slate-300 leading-relaxed">
+        <strong>0% Platform Fee:</strong> Buyers pay via PayPal checkout worldwide and your earnings route directly to your verified PayPal account (standard PayPal gateway fees apply).
+      </div>
+
+      <button type="button" id="btnConnectPaypal" onclick="connectPayPalAccount()" class="w-full py-3 px-4 rounded-xl bg-[#0070ba] hover:bg-[#005ea6] text-white font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+        <span>Connect with PayPal</span>
+        <span>→</span>
+      </button>
+    </div>
+
+    <!-- OPTION 2: CASHFREE EASY SPLIT (INDIA / INR BANK & UPI) -->
+    <div id="cashfreePayoutPanel" class="hidden space-y-3.5">
       <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">Upload Your Payment QR Code Image <span class="text-rose-400">*</span></label>
-        <input type="file" id="qrImageInput" accept="image/*" onchange="handleQrFileSelect(event)" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-500 file:text-slate-950 hover:file:bg-emerald-400 cursor-pointer">
-        <div id="qrPreviewContainer" class="hidden mt-3 p-3 rounded-2xl bg-slate-950 border border-emerald-500/30 flex items-center gap-3">
-          <img id="qrPreviewImg" src="" alt="QR Preview" class="w-16 h-16 rounded-lg object-contain bg-white p-1">
-          <div class="text-left">
-            <span class="block text-xs text-emerald-400 font-bold">✓ QR Code Uploaded</span>
-            <span class="block text-[11px] text-slate-400">This exact QR will flash on the buyer's screen for payment.</span>
-          </div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Account Holder Full Name</label>
+        <input type="text" id="cfAccountHolder" placeholder="e.g. Priyam Rana" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">10-Digit Mobile (India)</label>
+          <input type="tel" id="cfVendorPhone" maxlength="10" placeholder="9876543210" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">PAN Number (KYC)</label>
+          <input type="text" id="cfVendorPan" maxlength="10" placeholder="ABCDE1234F" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white uppercase placeholder-slate-500 focus:outline-none focus:border-emerald-500">
         </div>
       </div>
-      <!-- ADD THIS AMBER WARNING INSIDE QR FORM -->
-      <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 font-semibold leading-relaxed shadow-sm">
-        ⚠️ Note: UPI and QR code payments only work within India (not for international money receiving). To accept international payments, please link via the Bank Transfer tab.
-      </div>
-
-      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-slate-300 leading-relaxed">
-        🔳 <strong>Direct QR Flash:</strong> Your uploaded QR code will flash directly on the 2nd user's screen. Once payment hits your bank account, the file unlocks automatically.
-      </div>
-    </div>
-
-    <!-- OPTION 2: DIRECT UPI ID -->
-    <div id="upiPayoutForm" class="hidden space-y-3.5">
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">Registered Bank Name / Holder Name</label>
-        <input type="text" id="upiAccountHolder" placeholder="e.g. Priyam Rana" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500">
-      </div>
 
       <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">Your Direct Bank UPI ID (VPA)</label>
-        <input type="text" id="upiIdInput" placeholder="e.g. priyam@okicici or 9876543210@ybl" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500">
-      </div>
-<!-- ADD THIS AMBER WARNING INSIDE UPI FORM -->
-      <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 font-semibold leading-relaxed shadow-sm">
-        ⚠️ Note: UPI and QR code payments only work within India (not for international money receiving). To accept international payments, please link via the Bank Transfer tab.
-      </div>
-      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-slate-300 leading-relaxed">
-        ⚡ <strong>100% Instant UPI-to-Bank:</strong> Buyers pay directly to your UPI ID via GPay, PhonePe, or Paytm. Our system verifies the bank payment notification and unlocks the file in real time.
-      </div>
-    </div>
-
-    <!-- OPTION 3: BANK TRANSFER (WISE / LOCAL BANK) -->
-    <div id="wisePayoutForm" class="hidden space-y-3.5">
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">Bank Country & Currency</label>
-        <select id="wiseCountrySelect" onchange="updateWisePlaceholders()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500">
-          <option value="IN" selected>🇮🇳 India (INR — Local Bank + IFSC)</option>
-          <option value="US">🇺🇸 United States (USD — ACH Routing + Account)</option>
-          <option value="GB">🇬🇧 United Kingdom (GBP — Sort Code + Account)</option>
-          <option value="EU">🇪🇺 Europe SEPA (EUR — IBAN + BIC)</option>
-          <option value="CA">🇨🇦 Canada (CAD — Transit/Institution + Account)</option>
-          <option value="AU">🇦🇺 Australia (AUD — BSB + Account)</option>
-          <option value="SG">🇸🇬 Singapore (SGD — Bank Code + Account)</option>
-          <option value="AE">🇦🇪 UAE (AED — IBAN)</option>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">INR Settlement Mode</label>
+        <select id="cfSettlementMode" onchange="toggleCashfreeMode()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500">
+          <option value="bank" selected>Indian Bank Account (IMPS / NEFT)</option>
+          <option value="upi">Verified UPI ID (VPA)</option>
         </select>
       </div>
 
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">Account Holder Full Name</label>
-        <input type="text" id="wiseAccountHolder" placeholder="e.g. Priyam Rana" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500">
+      <!-- Cashfree Bank Fields -->
+      <div id="cfBankFields" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Bank Account Number</label>
+          <input type="text" id="cfAccountNumber" placeholder="Enter your bank account number" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">IFSC Code (11 Characters)</label>
+          <input type="text" id="cfIfscCode" maxlength="11" placeholder="e.g. KKBK0000841 or HDFC0001234" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white uppercase placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+        </div>
       </div>
 
-      <div>
-        <label id="wiseCodeLabel" class="block text-xs font-semibold text-slate-300 mb-1">IFSC Code (11 characters)</label>
-        <input type="text" id="wiseBankCode" placeholder="e.g. HDFC0001234 or SBIN0005678" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500">
-      </div>
-
-      <div>
-        <label id="wiseAcctLabel" class="block text-xs font-semibold text-slate-300 mb-1">Bank Account Number</label>
-        <input type="text" id="wiseAccountNumber" placeholder="Enter your bank account number" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500">
+      <!-- Cashfree UPI Field -->
+      <div id="cfUpiFields" class="hidden">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">UPI ID (VPA)</label>
+        <input type="text" id="cfUpiVpa" placeholder="e.g. yourname@okicici or 9876543210@ybl" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
       </div>
 
       <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-slate-300 leading-relaxed">
-        🏦 <strong>100% Direct Bank Transfer:</strong> 100% of every file unlock is transferred straight to your bank account with zero platform fee.
+        <strong>Automated Easy Split (India Only):</strong> Cashfree verifies your vendor account via API and splits 100% of your INR file-unlock revenue directly to your bank or UPI (0% Zephyr fee).
       </div>
+
+      <button type="button" id="btnConnectCashfree" onclick="connectCashfreeVendor()" class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+        <span>Verify &amp; Link via Cashfree</span>
+        <span>✓</span>
+      </button>
     </div>
 
-    <!-- Modal Footer Buttons -->
-    <div class="flex items-center justify-end gap-2.5 pt-4 mt-2 border-t border-slate-800">
-      <button type="button" onclick="closeCountryModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition-all cursor-pointer">
-        Cancel
-      </button>
-      <button type="button" id="btnContinueStripe" onclick="savePayoutAccount()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer">
-        <span>Save Payout Account</span> ✓
+    <!-- Modal Footer -->
+    <div class="flex items-center justify-end pt-4 mt-4 border-t border-slate-800">
+      <button type="button" onclick="closeCountryModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer">
+        Close
       </button>
     </div>
   </div>
@@ -4990,270 +4979,299 @@ function showUpgradeRequiredFlash() {
     document.getElementById('escrowUpgradeModal')?.classList.add('hidden');
   }
 
-  function openCountryModal() {
-    if (!detectPaidPlanFromDOM()) {
-      showUpgradeRequiredFlash();
+ function showPayoutModalAlert(message, type = 'error') {
+  const box = document.getElementById('payoutModalAlert');
+  if (!box) {
+    alert(message);
+    return;
+  }
+  if (!message) {
+    box.classList.add('hidden');
+    box.textContent = '';
+    return;
+  }
+  box.className = type === 'success'
+    ? 'mb-4 p-3 rounded-xl text-xs font-semibold leading-relaxed bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
+    : 'mb-4 p-3 rounded-xl text-xs font-semibold leading-relaxed bg-rose-500/15 border border-rose-500/30 text-rose-300';
+  box.textContent = message;
+  box.classList.remove('hidden');
+}
+
+function openCountryModal() {
+  if (!detectPaidPlanFromDOM()) {
+    showUpgradeRequiredFlash();
+    return;
+  }
+  showPayoutModalAlert('');
+  switchPayoutTab('paypal');
+  document.getElementById('stripeCountryModal')?.classList.remove('hidden');
+}
+
+function closeCountryModal() {
+  document.getElementById('stripeCountryModal')?.classList.add('hidden');
+}
+
+function switchPayoutTab(tab) {
+  activePayoutTab = tab === 'cashfree' ? 'cashfree' : 'paypal';
+  showPayoutModalAlert('');
+
+  const paypalPanel = document.getElementById('paypalPayoutPanel');
+  const cashfreePanel = document.getElementById('cashfreePayoutPanel');
+  const btnPaypal = document.getElementById('tabBtnPaypal');
+  const btnCashfree = document.getElementById('tabBtnCashfree');
+
+  const inactiveClass = 'py-2.5 px-3 rounded-xl font-bold text-xs text-slate-300 hover:text-white transition cursor-pointer';
+
+  if (activePayoutTab === 'paypal') {
+    paypalPanel?.classList.remove('hidden');
+    cashfreePanel?.classList.add('hidden');
+    if (btnPaypal) btnPaypal.className = 'py-2.5 px-3 rounded-xl font-bold text-xs bg-blue-600 text-white shadow transition cursor-pointer';
+    if (btnCashfree) btnCashfree.className = inactiveClass;
+  } else {
+    paypalPanel?.classList.add('hidden');
+    cashfreePanel?.classList.remove('hidden');
+    if (btnPaypal) btnPaypal.className = inactiveClass;
+    if (btnCashfree) btnCashfree.className = 'py-2.5 px-3 rounded-xl font-bold text-xs bg-emerald-500 text-slate-950 shadow transition cursor-pointer';
+  }
+}
+
+function toggleCashfreeMode() {
+  const mode = document.getElementById('cfSettlementMode')?.value || 'bank';
+  const bankFields = document.getElementById('cfBankFields');
+  const upiFields = document.getElementById('cfUpiFields');
+
+  if (mode === 'upi') {
+    bankFields?.classList.add('hidden');
+    upiFields?.classList.remove('hidden');
+  } else {
+    bankFields?.classList.remove('hidden');
+    upiFields?.classList.add('hidden');
+  }
+}
+
+async function connectPayPalAccount() {
+  if (!detectPaidPlanFromDOM()) {
+    closeCountryModal();
+    showUpgradeRequiredFlash();
+    return;
+  }
+
+  const btn = document.getElementById('btnConnectPaypal');
+  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+  showPayoutModalAlert('');
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span>Redirecting to PayPal...</span>';
+  }
+
+  try {
+    const res = await fetch(`/api/payouts/paypal/auth-url?user_id=${encodeURIComponent(userId)}`);
+    const data = await res.json();
+
+    if (res.ok && data.auth_url) {
+      window.location.href = data.auth_url;
       return;
     }
-    document.getElementById('stripeCountryModal')?.classList.remove('hidden');
-  }
-
-  function closeCountryModal() {
-    document.getElementById('stripeCountryModal')?.classList.add('hidden');
-  }
-
-  function handleQrFileSelect(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(e) {
-      uploadedQrBase64 = e.target.result;
-      const previewImg = document.getElementById('qrPreviewImg');
-      const previewBox = document.getElementById('qrPreviewContainer');
-      if (previewImg && previewBox) {
-        previewImg.src = uploadedQrBase64;
-        previewBox.classList.remove('hidden');
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function switchPayoutTab(tab) {
-    activePayoutTab = tab;
-    const qrForm = document.getElementById('qrPayoutForm');
-    const upiForm = document.getElementById('upiPayoutForm');
-    const wiseForm = document.getElementById('wisePayoutForm');
-
-    const btnQr = document.getElementById('tabBtnQr');
-    const btnUpi = document.getElementById('tabBtnUpi');
-    const btnWise = document.getElementById('tabBtnWise');
-
-    const activeClass = "py-2 px-2 rounded-xl font-bold text-[11px] bg-emerald-500 text-slate-950 shadow transition-all cursor-pointer";
-    const inactiveClass = "py-2 px-2 rounded-xl font-bold text-[11px] text-slate-300 hover:text-white transition-all cursor-pointer";
-
-    qrForm.classList.add('hidden');
-    upiForm.classList.add('hidden');
-    wiseForm.classList.add('hidden');
-
-    btnQr.className = inactiveClass;
-    btnUpi.className = inactiveClass;
-    btnWise.className = inactiveClass;
-
-    if (tab === 'qr') {
-      qrForm.classList.remove('hidden');
-      btnQr.className = activeClass;
-    } else if (tab === 'upi') {
-      upiForm.classList.remove('hidden');
-      btnUpi.className = activeClass;
-    } else {
-      wiseForm.classList.remove('hidden');
-      btnWise.className = activeClass;
-    }
-  }
-
-  function updateWisePlaceholders() {
-    const country = document.getElementById('wiseCountrySelect')?.value || 'IN';
-    const codeLabel = document.getElementById('wiseCodeLabel');
-    const codeInput = document.getElementById('wiseBankCode');
-    const acctLabel = document.getElementById('wiseAcctLabel');
-    const acctInput = document.getElementById('wiseAccountNumber');
-
-    if (country === 'IN') {
-      codeLabel.textContent = 'IFSC Code (11 characters)';
-      codeInput.placeholder = 'e.g. HDFC0001234 or SBIN0005678';
-      acctLabel.textContent = 'Indian Bank Account Number';
-      acctInput.placeholder = 'Enter account number';
-    } else if (country === 'US') {
-      codeLabel.textContent = 'ACH Routing Number (9 digits)';
-      codeInput.placeholder = 'e.g. 026073150';
-      acctLabel.textContent = 'US Checking / Savings Account Number';
-      acctInput.placeholder = 'Enter account number';
-    } else if (country === 'GB') {
-      codeLabel.textContent = 'UK Sort Code (6 digits)';
-      codeInput.placeholder = 'e.g. 20-00-00';
-      acctLabel.textContent = 'UK Account Number (8 digits)';
-      acctInput.placeholder = 'Enter 8-digit account number';
-    } else if (country === 'EU' || country === 'AE') {
-      codeLabel.textContent = 'BIC / SWIFT Code';
-      codeInput.placeholder = 'e.g. DEUTDEFFXXX';
-      acctLabel.textContent = 'IBAN Number';
-      acctInput.placeholder = 'e.g. DE89 3704 0044 0532 0130 00';
-    } else {
-      codeLabel.textContent = 'Bank / Transit / BSB Code';
-      codeInput.placeholder = 'Enter local bank routing code';
-      acctLabel.textContent = 'Account Number';
-      acctInput.placeholder = 'Enter local bank account number';
-    }
-  }
-
-  async function savePayoutAccount() {
-    if (!detectPaidPlanFromDOM()) {
-      closeCountryModal();
-      showUpgradeRequiredFlash();
-      return;
-    }
-
-    const btn = document.getElementById('btnContinueStripe');
-    const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
-
-    let payload = {
-      user_id: userId,
-      email: userId,
-      method: activePayoutTab,
-      is_paid_plan: true
-    };
-
-    if (activePayoutTab === 'qr') {
-      const holder = document.getElementById('qrAccountHolder')?.value.trim();
-      if (!uploadedQrBase64) {
-        alert('Please upload your QR Code image.');
-        return;
-      }
-      payload.account_holder = holder || 'Creator';
-      payload.qr_image_data = uploadedQrBase64;
-    } else if (activePayoutTab === 'upi') {
-      const holder = document.getElementById('upiAccountHolder')?.value.trim();
-      const upiId = document.getElementById('upiIdInput')?.value.trim();
-      if (!upiId || !upiId.includes('@')) {
-        alert('Please enter a valid UPI ID (e.g. yourname@okhdfcbank).');
-        return;
-      }
-      payload.account_holder = holder || upiId.split('@')[0];
-      payload.upi_id = upiId;
-    } else {
-      const country = document.getElementById('wiseCountrySelect')?.value || 'IN';
-      const holder = document.getElementById('wiseAccountHolder')?.value.trim();
-      const bankCode = document.getElementById('wiseBankCode')?.value.trim();
-      const acctNum = document.getElementById('wiseAccountNumber')?.value.trim();
-
-      if (!holder || !acctNum) {
-        alert('Please fill in your Account Holder Name and Account Number.');
-        return;
-      }
-      payload.country = country;
-      payload.account_holder = holder;
-      payload.bank_code = bankCode;
-      payload.account_number = acctNum;
-    }
-
+    showPayoutModalAlert(data.detail || 'Could not start PayPal authorization.');
+  } catch (err) {
+    showPayoutModalAlert('Network error connecting to PayPal.');
+  } finally {
     if (btn) {
-      btn.disabled = true;
-      btn.innerHTML = `<span>Linking Account...</span>`;
-    }
-
-    try {
-      const res = await fetch('/api/payouts/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-
-      if (res.ok && data.success) {
-        localStorage.setItem('zephyr_bank_account_linked', 'true');
-        localStorage.setItem('zephyr_payout_label', data.label || 'Payout Linked');
-        closeCountryModal();
-        await updateDashboardBankUI();
-      } else {
-        alert(data.detail || 'Could not save payout account.');
-      }
-    } catch (err) {
-      alert('Network error saving payout account.');
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = `<span>Save Payout Account</span> ✓`;
-      }
+      btn.disabled = false;
+      btn.innerHTML = '<span>Connect with PayPal</span><span>→</span>';
     }
   }
+}
 
-  async function updateDashboardBankUI() {
-    const container = document.getElementById('stripeBankActionsContainer');
-    if (!container) return;
-
-    const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
-
-    try {
-      const res = await fetch(`/api/stripe/connect/status?user_id=${encodeURIComponent(userId)}`);
-      const data = await res.json();
-
-      if (typeof data.is_paid_plan === 'boolean') {
-        userIsOnPaidPlan = data.is_paid_plan;
-      }
-      const isPaid = detectPaidPlanFromDOM() || userIsOnPaidPlan;
-      localStorage.setItem('zephyr_is_paid_plan', isPaid ? 'true' : 'false');
-
-      if (!isPaid) {
-        localStorage.setItem('zephyr_bank_account_linked', 'false');
-        container.innerHTML = `
-          <button type="button" onclick="showUpgradeRequiredFlash()" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs inline-flex items-center gap-2 transition-all cursor-pointer">
-            <span>🔒 Upgrade Plan to Enable QR / UPI / Bank Escrow</span> ↗
-          </button>
-        `;
-        return;
-      }
-
-      if (data.connected && data.payouts_enabled) {
-        localStorage.setItem('zephyr_bank_account_linked', 'true');
-        const methodLabel = data.label || localStorage.getItem('zephyr_payout_label') || 'QR / UPI / Bank';
-        container.innerHTML = `
-          <div class="px-5 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-xs inline-flex items-center gap-2 shadow-sm">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>✓ Connected: ${methodLabel} (Auto-Unlock Active)</span>
-          </div>
-          <button type="button" onclick="openCountryModal()" class="px-4 py-2 rounded-xl text-xs font-semibold transition-colors bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"">
-            <span>Change Method</span>
-          </button>
-          <button type="button" onclick="disconnectStripeAccount()" class="px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-sm border border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20"">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-            <span>Remove Account</span>
-          </button>
-        `;
-      } else {
-        localStorage.setItem('zephyr_bank_account_linked', 'false');
-        container.innerHTML = `
-          <button type="button" id="triggerStripeOnboardLink" onclick="openCountryModal()" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer">
-            <span>Link Bank Account (QR / UPI / Bank Transfer)</span> ↗
-          </button>
-        `;
-      }
-    } catch (err) {
-      console.warn("Payout status check skipped:", err);
-    }
+async function connectCashfreeVendor() {
+  if (!detectPaidPlanFromDOM()) {
+    closeCountryModal();
+    showUpgradeRequiredFlash();
+    return;
   }
 
-  async function disconnectStripeAccount() {
-    if (!confirm("Are you sure you want to remove your connected payout account? Pay-to-Unlock Escrow will be disabled until you link an account again.")) {
+  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+  const holder = (document.getElementById('cfAccountHolder')?.value || '').trim();
+  const phone = (document.getElementById('cfVendorPhone')?.value || '').replace(/\D/g, '');
+  const pan = (document.getElementById('cfVendorPan')?.value || '').trim().toUpperCase();
+  const mode = document.getElementById('cfSettlementMode')?.value || 'bank';
+  const accountNumber = (document.getElementById('cfAccountNumber')?.value || '').trim();
+  const ifscCode = (document.getElementById('cfIfscCode')?.value || '').trim().toUpperCase();
+  const upiVpa = (document.getElementById('cfUpiVpa')?.value || '').trim();
+
+  if (!holder) {
+    showPayoutModalAlert('Please enter the Account Holder Full Name.');
+    return;
+  }
+  if (phone.length !== 10) {
+    showPayoutModalAlert('Please enter a valid 10-digit Indian mobile number.');
+    return;
+  }
+  if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) {
+    showPayoutModalAlert('Please enter a valid 10-character PAN number (e.g. ABCDE1234F).');
+    return;
+  }
+
+  const payload = {
+    user_id: userId,
+    email: userId,
+    account_holder: holder,
+    phone: phone,
+    pan: pan,
+    settlement_mode: mode,
+    is_paid_plan: true
+  };
+
+  if (mode === 'upi') {
+    if (!upiVpa || !upiVpa.includes('@')) {
+      showPayoutModalAlert('Please enter a valid UPI ID (e.g. yourname@okicici).');
+      return;
+    }
+    payload.upi_vpa = upiVpa;
+  } else {
+    if (!accountNumber || accountNumber.length < 6) {
+      showPayoutModalAlert('Please enter a valid Bank Account Number.');
+      return;
+    }
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)) {
+      showPayoutModalAlert('Please enter a valid 11-character IFSC Code (e.g. HDFC0001234).');
+      return;
+    }
+    payload.account_number = accountNumber;
+    payload.ifsc_code = ifscCode;
+  }
+
+  const btn = document.getElementById('btnConnectCashfree');
+  showPayoutModalAlert('');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span>Verifying with Cashfree...</span>';
+  }
+
+  try {
+    const res = await fetch('/api/payouts/cashfree/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+
+    if (res.ok && data.success) {
+      localStorage.setItem('zephyr_bank_account_linked', 'true');
+      localStorage.setItem('zephyr_payout_label', data.label || 'Cashfree Easy Split');
+      closeCountryModal();
+      await updateDashboardBankUI();
+    } else {
+      showPayoutModalAlert(data.detail || 'Could not verify Cashfree vendor account.');
+    }
+  } catch (err) {
+    showPayoutModalAlert('Network error verifying Cashfree payout account.');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Verify &amp; Link via Cashfree</span><span>✓</span>';
+    }
+  }
+}
+
+async function updateDashboardBankUI() {
+  const container = document.getElementById('stripeBankActionsContainer');
+  if (!container) return;
+
+  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+
+  try {
+    const res = await fetch(`/api/stripe/connect/status?user_id=${encodeURIComponent(userId)}`);
+    const data = await res.json();
+
+    if (typeof data.is_paid_plan === 'boolean') {
+      userIsOnPaidPlan = data.is_paid_plan;
+    }
+    const isPaid = detectPaidPlanFromDOM() || userIsOnPaidPlan;
+    localStorage.setItem('zephyr_is_paid_plan', isPaid ? 'true' : 'false');
+
+    if (!isPaid) {
+      localStorage.setItem('zephyr_bank_account_linked', 'false');
+      container.innerHTML = `
+        <button type="button" onclick="showUpgradeRequiredFlash()" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs inline-flex items-center justify-center gap-2 transition cursor-pointer">
+          <span>🔒 Upgrade to Plus / Pro for 0% Fee Escrow</span> ↗
+        </button>
+      `;
       return;
     }
 
-    const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
-
-    try {
-      const res = await fetch('/api/stripe/connect/disconnect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId, email: userId })
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        localStorage.setItem('zephyr_bank_account_linked', 'false');
-        localStorage.removeItem('zephyr_payout_label');
-        await updateDashboardBankUI();
-      } else {
-        alert("Error: " + (data.detail || "Failed to remove payout account."));
-      }
-    } catch (err) {
-      alert("Connection error removing payout account.");
+    if (data.connected && data.payouts_enabled) {
+      localStorage.setItem('zephyr_bank_account_linked', 'true');
+      const methodLabel = data.label || localStorage.getItem('zephyr_payout_label') || 'PayPal / Cashfree';
+      container.innerHTML = `
+        <div class="px-5 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-xs inline-flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>✓ Connected: ${methodLabel} (0% Fee Escrow Active)</span>
+        </div>
+        <button type="button" onclick="openCountryModal()" class="px-4 py-2 rounded-xl text-xs font-semibold transition-colors bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+          <span>Change Method</span>
+        </button>
+        <button type="button" onclick="disconnectStripeAccount()" class="px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition-colors cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+          </svg>
+          <span>Remove Account</span>
+        </button>
+      `;
+    } else {
+      localStorage.setItem('zephyr_bank_account_linked', 'false');
+      container.innerHTML = `
+        <button type="button" id="triggerStripeOnboardLink" onclick="openCountryModal()" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-lg transition cursor-pointer">
+          <span>Connect Payout Account (PayPal / Cashfree)</span> ↗
+        </button>
+      `;
     }
+  } catch (err) {
+    console.warn("Payout status check skipped:", err);
+  }
+}
+
+async function disconnectStripeAccount() {
+  if (!confirm("Are you sure you want to remove your connected payout account? Pay-to-Unlock Escrow will be disabled until you link a new PayPal or Cashfree account.")) {
+    return;
   }
 
-  window.addEventListener('DOMContentLoaded', () => {
-    setTimeout(updateDashboardBankUI, 150);
-  });
+  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+
+  try {
+    const res = await fetch('/api/stripe/connect/disconnect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId, email: userId })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      localStorage.setItem('zephyr_bank_account_linked', 'false');
+      localStorage.removeItem('zephyr_payout_label');
+      await updateDashboardBankUI();
+    } else {
+      alert("Error: " + (data.detail || "Failed to remove payout account."));
+    }
+  } catch (err) {
+    alert("Connection error removing payout account.");
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('paypal_connected') === '1') {
+    const label = params.get('label') || 'PayPal Verified';
+    localStorage.setItem('zephyr_bank_account_linked', 'true');
+    localStorage.setItem('zephyr_payout_label', label);
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } else if (params.get('paypal_error')) {
+    alert('PayPal Connection Error: ' + params.get('paypal_error'));
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+  setTimeout(updateDashboardBankUI, 150);
+});
 </script>
 <script>
 function syncActivePlanFromYourPlans() {

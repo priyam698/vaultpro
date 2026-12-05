@@ -4651,13 +4651,19 @@ async def get_stripe_connect_status(user_id: str):
     payout_method = user_dict.get("payout_method")
     payout_details_raw = user_dict.get("payout_details")
 
-    if payout_method in ("qr", "upi", "wise", "bank", "paypal") and payout_details_raw:
+    if payout_method in ("qr", "upi", "wise", "bank", "paypal", "cashfree") and payout_details_raw:
         try:
             details = json.loads(payout_details_raw)
         except Exception:
             details = {}
 
-        if payout_method == "qr":
+        if payout_method == "paypal":
+            paypal_email = details.get("paypal_email") or details.get("account_holder") or "Verified"
+            label = details.get("label") or f"PayPal ({paypal_email})"
+        elif payout_method == "cashfree":
+            dest = details.get("destination") or details.get("account_holder") or "Easy Split"
+            label = details.get("label") or f"Cashfree ({dest})"
+        elif payout_method == "qr":
             upi_val = details.get("upi_id") or details.get("account_holder") or "Custom QR"
             label = f"QR Code ({upi_val})"
         elif payout_method == "upi":
@@ -4669,7 +4675,7 @@ async def get_stripe_connect_status(user_id: str):
             last4 = acct_num[-4:] if len(acct_num) >= 4 else "Bank"
             label = f"Bank Transfer ({country} ••••{last4})"
         else:
-            label = f"Payout Linked ({payout_method.upper()})"
+            label = details.get("label") or f"Payout Linked ({payout_method.upper()})"
 
         return {
             "connected": True,
@@ -4790,7 +4796,446 @@ async def save_payout_method(payload: dict):
         "webhook_key": webhook_key,
         "message": "Payout account linked! 100% Direct Payouts are now active."
     }
+# ==============================================================================
+# 2B. VERIFIED PAYOUT PROVIDERS: PAYPAL OAUTH (GLOBAL) & CASHFREE EASY SPLIT (IN)
+# ==============================================================================
+import base64
+import hashlib
+import hmac
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from fastapi.responses import RedirectResponse
 
+
+def _paypal_config():
+    env = (os.getenv("PAYPAL_ENV") or "sandbox").strip().lower()
+    client_id = (os.getenv("PAYPAL_CLIENT_ID") or "").strip()
+    client_secret = (os.getenv("PAYPAL_CLIENT_SECRET") or "").strip()
+    redirect_uri = (
+        os.getenv("PAYPAL_REDIRECT_URI")
+        or "https://zephyr-drive.onrender.com/api/payouts/paypal/callback"
+    ).strip()
+    if env == "live":
+        web_base = "https://www.paypal.com"
+        api_base = "https://api-m.paypal.com"
+    else:
+        web_base = "https://www.sandbox.paypal.com"
+        api_base = "https://api-m.sandbox.paypal.com"
+    return {
+        "env": env,
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "redirect_uri": redirect_uri,
+        "web_base": web_base,
+        "api_base": api_base,
+    }
+
+
+def _cashfree_config():
+    env = (os.getenv("CASHFREE_ENV") or "sandbox").strip().lower()
+    app_id = (os.getenv("CASHFREE_APP_ID") or "").strip()
+    secret_key = (os.getenv("CASHFREE_SECRET_KEY") or "").strip()
+    api_base = (
+        "https://api.cashfree.com/pg"
+        if env in ("prod", "production", "live")
+        else "https://sandbox.cashfree.com/pg"
+    )
+    return {
+        "env": env,
+        "app_id": app_id,
+        "secret_key": secret_key,
+        "api_base": api_base,
+        "api_version": "2026-01-01",
+    }
+
+
+def _sign_paypal_state(user_ident: str, secret: str) -> str:
+    encoded_user = base64.urlsafe_b64encode(user_ident.encode("utf-8")).decode("ascii")
+    sig = hmac.new(
+        secret.encode("utf-8"), encoded_user.encode("utf-8"), hashlib.sha256
+    ).hexdigest()[:24]
+    return f"{encoded_user}.{sig}"
+
+
+def _verify_paypal_state(state: str, secret: str) -> str:
+    if not state or "." not in state:
+        raise ValueError("Invalid OAuth state parameter.")
+    encoded_user, provided_sig = state.rsplit(".", 1)
+    expected_sig = hmac.new(
+        secret.encode("utf-8"), encoded_user.encode("utf-8"), hashlib.sha256
+    ).hexdigest()[:24]
+    if not hmac.compare_digest(provided_sig, expected_sig):
+        raise ValueError("OAuth state verification failed.")
+    return base64.urlsafe_b64decode(encoded_user.encode("ascii")).decode("utf-8")
+
+
+@app.get("/api/payouts/paypal/auth-url")
+async def get_paypal_auth_url(user_id: str):
+    user_ident = (user_id or "").strip()
+    if not user_ident:
+        raise HTTPException(status_code=400, detail="Missing user_id.")
+
+    cfg = _paypal_config()
+    if not cfg["client_id"] or not cfg["client_secret"]:
+        raise HTTPException(
+            status_code=500,
+            detail="PayPal API credentials are not configured on the server.",
+        )
+
+    conn, cursor, user_dict, _ = _db_get_user_and_plan(user_ident)
+    if not conn or not cursor:
+        raise HTTPException(status_code=500, detail="Database connection unavailable.")
+    try:
+        is_paid = _is_user_on_paid_plan(user_dict)
+    finally:
+        conn.close()
+
+    if not is_paid:
+        raise HTTPException(
+            status_code=403,
+            detail="Upgrade Required: Pay-to-Unlock Escrow (0% Platform Fee) is available only on Zephyr Plus ($3) and Pro ($5) plans.",
+        )
+
+    state = _sign_paypal_state(user_ident, cfg["client_secret"])
+    query = urllib.parse.urlencode(
+        {
+            "flowEntry": "static",
+            "client_id": cfg["client_id"],
+            "response_type": "code",
+            "scope": "openid profile email",
+            "redirect_uri": cfg["redirect_uri"],
+            "state": state,
+        }
+    )
+    auth_url = f"{cfg['web_base']}/connect?{query}"
+    return {"auth_url": auth_url, "env": cfg["env"]}
+
+
+@app.get("/api/payouts/paypal/callback")
+async def paypal_oauth_callback(
+    code: str = "",
+    state: str = "",
+    error: str = "",
+    error_description: str = "",
+):
+    if error:
+        msg = urllib.parse.quote(error_description or error)
+        return RedirectResponse(url=f"/dashboard?paypal_error={msg}")
+
+    cfg = _paypal_config()
+    if not cfg["client_id"] or not cfg["client_secret"]:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote("PayPal credentials missing on server.")
+        )
+
+    try:
+        user_ident = _verify_paypal_state(state, cfg["client_secret"])
+    except Exception:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote("Invalid or expired PayPal session. Please try again.")
+        )
+
+    if not code:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote("No authorization code received from PayPal.")
+        )
+
+    # 1. Exchange authorization code for access token
+    basic_auth = base64.b64encode(
+        f"{cfg['client_id']}:{cfg['client_secret']}".encode("utf-8")
+    ).decode("ascii")
+    token_body = urllib.parse.urlencode(
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": cfg["redirect_uri"],
+        }
+    ).encode("utf-8")
+
+    token_req = urllib.request.Request(
+        f"{cfg['api_base']}/v1/oauth2/token",
+        data=token_body,
+        headers={
+            "Authorization": f"Basic {basic_auth}",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(token_req, timeout=20) as resp:
+            token_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        err_text = e.read().decode("utf-8", errors="ignore")
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote(f"PayPal token exchange failed: {err_text[:180]}")
+        )
+    except Exception as e:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote(f"PayPal connection error: {str(e)[:150]}")
+        )
+
+    access_token = token_data.get("access_token")
+    if not access_token:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote("PayPal did not return an access token.")
+        )
+
+    # 2. Fetch verified PayPal user profile
+    info_req = urllib.request.Request(
+        f"{cfg['api_base']}/v1/identity/oauth2/userinfo?schema=paypalv1.1",
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+
+    try:
+        with urllib.request.urlopen(info_req, timeout=20) as resp:
+            profile = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote(f"Could not fetch PayPal profile: {str(e)[:150]}")
+        )
+
+    emails = profile.get("emails") or []
+    primary_email = ""
+    for item in emails:
+        if isinstance(item, dict) and item.get("primary"):
+            primary_email = item.get("value") or ""
+            break
+    if not primary_email and emails and isinstance(emails[0], dict):
+        primary_email = emails[0].get("value") or ""
+    if not primary_email:
+        primary_email = profile.get("email") or user_ident
+
+    payer_id = profile.get("payer_id") or profile.get("user_id") or ""
+    holder_name = profile.get("name") or primary_email
+    label = f"PayPal ({primary_email})"
+
+    details_dict = {
+        "provider": "paypal",
+        "env": cfg["env"],
+        "paypal_email": primary_email,
+        "paypal_payer_id": payer_id,
+        "account_holder": holder_name,
+        "label": label,
+        "webhook_key": f"zk_{uuid.uuid4().hex[:16]}",
+    }
+
+    conn, cursor, _, matched_col = _db_get_user_and_plan(user_ident)
+    if not conn or not cursor:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote("Database unavailable while saving PayPal account.")
+        )
+
+    try:
+        cursor.execute(
+            f"""
+            UPDATE users
+            SET payout_method = %s,
+                payout_details = %s,
+                stripe_payouts_enabled = 1,
+                stripe_details_submitted = 1
+            WHERE {matched_col} = %s
+            """,
+            ("paypal", json.dumps(details_dict), user_ident),
+        )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote(f"Failed to save PayPal link: {str(e)[:150]}")
+        )
+    finally:
+        conn.close()
+
+    return RedirectResponse(
+        url=f"/dashboard?paypal_connected=1&label={urllib.parse.quote(label)}"
+    )
+
+
+@app.post("/api/payouts/cashfree/connect")
+async def connect_cashfree_vendor(payload: dict):
+    user_ident = str(
+        payload.get("user_id") or payload.get("email") or "priyamrana069@gmail.com"
+    ).strip()
+    client_is_paid = payload.get("is_paid_plan", None)
+
+    cfg = _cashfree_config()
+    if not cfg["app_id"] or not cfg["secret_key"]:
+        raise HTTPException(
+            status_code=500,
+            detail="Cashfree API credentials are not configured on the server.",
+        )
+
+    conn, cursor, user_dict, matched_col = _db_get_user_and_plan(user_ident)
+    if not conn or not cursor:
+        raise HTTPException(status_code=500, detail="Database connection unavailable.")
+
+    is_paid = _is_user_on_paid_plan(user_dict) or bool(client_is_paid)
+    if not is_paid:
+        conn.close()
+        raise HTTPException(
+            status_code=403,
+            detail="Upgrade Required: Pay-to-Unlock Escrow (0% Platform Fee) is available only on Zephyr Plus ($3) and Pro ($5) plans.",
+        )
+
+    holder_name = re.sub(
+        r"[^A-Za-z0-9 .\-/&]", "", str(payload.get("account_holder") or "").strip()
+    )
+    phone = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    pan = str(payload.get("pan") or "").strip().upper()
+    settlement_mode = str(payload.get("settlement_mode") or "bank").strip().lower()
+    email = str(payload.get("email") or user_ident).strip()
+
+    if not holder_name:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Account Holder Name is required.")
+    if len(phone) != 10:
+        conn.close()
+        raise HTTPException(
+            status_code=400, detail="Please enter a valid 10-digit Indian mobile number."
+        )
+    if not re.match(r"^[A-Z]{5}[0-9]{4}[A-Z]{1}$", pan):
+        conn.close()
+        raise HTTPException(
+            status_code=400, detail="Please enter a valid 10-character PAN number."
+        )
+
+    user_hash = hashlib.sha256(user_ident.lower().encode("utf-8")).hexdigest()[:10]
+    vendor_id = f"zephyr_{user_hash}_{uuid.uuid4().hex[:6]}"
+
+    cf_body = {
+        "vendor_id": vendor_id,
+        "status": "ACTIVE",
+        "name": holder_name,
+        "email": email if "@" in email else "creator@zephyrdrive.com",
+        "phone": phone,
+        "verify_account": True,
+        "dashboard_access": False,
+        "schedule_option": 1,
+        "kyc_details": {
+            "account_type": "Individual",
+            "business_type": "Social Media and Entertainment",
+            "pan": pan,
+        },
+    }
+
+    if settlement_mode == "upi":
+        upi_vpa = str(payload.get("upi_vpa") or "").strip()
+        if not upi_vpa or "@" not in upi_vpa:
+            conn.close()
+            raise HTTPException(
+                status_code=400, detail="Please enter a valid UPI ID (VPA)."
+            )
+        cf_body["upi"] = {"vpa": upi_vpa, "account_holder": holder_name}
+        label = f"Cashfree UPI ({upi_vpa})"
+        masked_dest = upi_vpa
+    else:
+        account_number = str(payload.get("account_number") or "").strip()
+        ifsc_code = str(payload.get("ifsc_code") or "").strip().upper()
+        if len(account_number) < 6 or not re.match(r"^[A-Z]{4}0[A-Z0-9]{6}$", ifsc_code):
+            conn.close()
+            raise HTTPException(
+                status_code=400,
+                detail="Please enter a valid Bank Account Number and 11-character IFSC Code.",
+            )
+        cf_body["bank"] = {
+            "account_number": account_number,
+            "account_holder": holder_name,
+            "ifsc": ifsc_code,
+        }
+        last4 = account_number[-4:]
+        label = f"Cashfree Bank (••••{last4})"
+        masked_dest = f"••••{last4} ({ifsc_code})"
+
+    req = urllib.request.Request(
+        f"{cfg['api_base']}/easy-split/vendors",
+        data=json.dumps(cf_body).encode("utf-8"),
+        headers={
+            "x-api-version": cfg["api_version"],
+            "x-client-id": cfg["app_id"],
+            "x-client-secret": cfg["secret_key"],
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            cf_response = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        conn.close()
+        raw_err = e.read().decode("utf-8", errors="ignore")
+        try:
+            err_json = json.loads(raw_err)
+            err_msg = err_json.get("message") or raw_err
+        except Exception:
+            err_msg = raw_err
+        raise HTTPException(
+            status_code=400, detail=f"Cashfree Error: {err_msg}"
+        )
+    except Exception as e:
+        conn.close()
+        raise HTTPException(
+            status_code=502, detail=f"Could not reach Cashfree API: {str(e)}"
+        )
+
+    details_dict = {
+        "provider": "cashfree",
+        "env": cfg["env"],
+        "cashfree_vendor_id": cf_response.get("vendor_id") or vendor_id,
+        "vendor_status": cf_response.get("status") or "ACTIVE",
+        "settlement_mode": settlement_mode,
+        "account_holder": holder_name,
+        "destination": masked_dest,
+        "label": label,
+        "webhook_key": f"zk_{uuid.uuid4().hex[:16]}",
+    }
+
+    try:
+        cursor.execute(
+            f"""
+            UPDATE users
+            SET payout_method = %s,
+                payout_details = %s,
+                stripe_payouts_enabled = 1,
+                stripe_details_submitted = 1
+            WHERE {matched_col} = %s
+            """,
+            ("cashfree", json.dumps(details_dict), user_ident),
+        )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(
+            status_code=500, detail=f"Failed to save Cashfree vendor: {str(e)}"
+        )
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "method": "cashfree",
+        "vendor_id": details_dict["cashfree_vendor_id"],
+        "label": label,
+    }
 
 @app.post("/api/stripe/connect/disconnect")
 async def disconnect_stripe_account(payload: dict):
