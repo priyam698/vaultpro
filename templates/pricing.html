@@ -299,28 +299,47 @@
     }
     window.addEventListener('DOMContentLoaded', initTheme);
 
-    const ACTIVE_PAYMENT_ENV = "test"; 
-    const DODO_CONFIG = {
-      test: {
-        domain: "https://test.checkout.dodopayments.com/buy",
-        products: {
-          micro: "pdt_0NoSL8gp9FUEk5GKWdB10",
-          lite: "pdt_0NoSLFQICnqD2weSbr0d",
-          plus: "pdt_0NoSKxDY49vabp31shvd1",
-          pro: "pdt_0NoSL3f1qb5yIZTPZv71H"
-        }
-      }
-    };
+   const ACTIVE_PAYMENT_ENV = "test"; // Change to "live" when deploying to production
 
-    function openDodoCheckout(tier = "pro") {
-      const envConfig = DODO_CONFIG[ACTIVE_PAYMENT_ENV] || DODO_CONFIG.test;
-      const productId = envConfig.products[tier] || envConfig.products["pro"];
-      let targetUrl = `${envConfig.domain}/${productId}`;
-      const params = new URLSearchParams();
-      params.append("tier", tier);
-      params.append("env", ACTIVE_PAYMENT_ENV);
-      window.location.href = targetUrl + "?" + params.toString();
+const DODO_CONFIG = {
+  test: {
+    domain: "https://test.checkout.dodopayments.com/buy",
+    products: {
+      micro: "pdt_0NoSL8gp9fUEk5GKwdB10",
+      lite: "pdt_0NoSLFQFIcnqD2weSbr0d",
+      plus: "pdt_0NoSKxDY49vabp3lshvdI",
+      pro: "pdt_0NoSL3f1qb5yIZTPzv71H"
     }
+  },
+  live: {
+    domain: "https://checkout.dodopayments.com/buy",
+    products: {
+      micro: "pdt_LIVE_MICRO_ID_HERE",
+      lite: "pdt_LIVE_LITE_ID_HERE",
+      plus: "pdt_LIVE_PLUS_ID_HERE",
+      pro: "pdt_LIVE_PRO_ID_HERE"
+    }
+  }
+};
+
+function openDodoCheckout(tier = "pro") {
+  const envConfig = DODO_CONFIG[ACTIVE_PAYMENT_ENV] || DODO_CONFIG.test;
+  const productId = envConfig.products[tier] || envConfig.products["pro"];
+  const targetUrl = `${envConfig.domain}/${productId}`;
+  const params = new URLSearchParams();
+
+  params.append("quantity", "1");
+  params.append("redirect_url", `${window.location.origin}/dashboard?upgraded=${encodeURIComponent(tier)}`);
+  params.append("metadata_tier", tier);
+  params.append("metadata_env", ACTIVE_PAYMENT_ENV);
+
+  const userEmail = localStorage.getItem("user_email");
+  if (userEmail && userEmail.includes("@")) {
+    params.append("email", userEmail);
+  }
+
+  window.location.href = `${targetUrl}?${params.toString()}`;
+}
   </script>
 </body>
 </html>
