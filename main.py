@@ -1923,19 +1923,48 @@ async def save_indian_bank(payload: IndianBankPayoutRequest):
     conn.close()
     return {"status": "success", "message": "Indian bank payout details saved successfully."}
 
+def _convert_usd_to_inr(price_usd: float) -> float:
+    rate = 85.0
+    try:
+        fx_req = urllib.request.Request(
+            "https://open.er-api.com/v6/latest/USD",
+            headers={"Accept": "application/json"},
+            method="GET",
+        )
+        with urllib.request.urlopen(fx_req, timeout=4) as resp:
+            fx_data = json.loads(resp.read().decode("utf-8"))
+        inr_rate = (fx_data.get("rates") or {}).get("INR")
+        if inr_rate and float(inr_rate) > 10:
+            rate = float(inr_rate)
+    except Exception:
+        pass
+    return round(max(1.0, price_usd * rate), 2)
+
+
+def _get_public_base_url(request: Request) -> str:
+    base_url = (os.getenv("BASE_URL") or str(request.base_url)).rstrip("/")
+    if "onrender.com" in base_url and base_url.startswith("http://"):
+        base_url = "https://" + base_url[len("http://"):]
+    return base_url
+
+
 @app.post("/api/paywall/initiate")
 async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Request):
-    if not stripe.api_key:
-        raise HTTPException(status_code=500, detail="Stripe is not configured on the server.")
-
     buyer = payload.buyer_email.lower().strip()
     conn = get_db()
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT s.*, u.stripe_account_id, u.payout_method, u.bank_account_number, u.upi_id 
-        FROM shares s 
-        LEFT JOIN users u ON s.paywall_creator_id = u.user_id 
+        SELECT s.*,
+               u.stripe_account_id,
+               u.payout_method,
+               u.payout_details,
+               u.stripe_payouts_enabled,
+               u.email AS creator_email_joined,
+               u.bank_account_number,
+               u.upi_id
+        FROM shares s
+        LEFT JOIN users u ON s.paywall_creator_id = u.user_id
         WHERE s.id = %s AND s.is_paywalled = TRUE
     """, (payload.share_id,))
     share = cursor.fetchone()
@@ -1944,38 +1973,41 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
         conn.close()
         raise HTTPException(status_code=404, detail="Paywalled transfer session not found.")
 
-    cursor.execute(
-        """
-        SELECT email, payout_method, payout_details, stripe_payouts_enabled
-        FROM users
-        WHERE payout_method IS NOT NULL AND stripe_payouts_enabled = 1
-        LIMIT 1
-        """
-    )
-    payout_user = cursor.fetchone()
+    if share.get("payout_method") and share.get("stripe_payouts_enabled") == 1:
+        payout_user = {
+            "email": share.get("creator_email_joined") or "",
+            "payout_method": share.get("payout_method"),
+            "payout_details": share.get("payout_details"),
+            "stripe_payouts_enabled": share.get("stripe_payouts_enabled"),
+        }
+    else:
+        cursor.execute("""
+            SELECT email, payout_method, payout_details, stripe_payouts_enabled
+            FROM users
+            WHERE payout_method IS NOT NULL AND stripe_payouts_enabled = 1
+            LIMIT 1
+        """)
+        payout_user = cursor.fetchone()
 
     has_stripe = bool(share.get("stripe_account_id"))
-    has_indian = bool(
+    has_linked = bool(
         share.get("bank_account_number")
         or share.get("upi_id")
         or (payout_user and payout_user.get("payout_method"))
     )
 
-    if not has_stripe and not has_indian:
+    if not has_stripe and not has_linked:
         conn.close()
         raise HTTPException(
             status_code=400,
             detail="Creator has not linked a payout account yet."
         )
 
-    cursor.execute(
-        """
+    cursor.execute("""
         SELECT access_token, buyer_password, permanent_password
         FROM paywall_purchases
         WHERE share_id = %s AND LOWER(buyer_email) = %s AND payment_status = 'paid'
-        """,
-        (payload.share_id, buyer)
-    )
+    """, (payload.share_id, buyer))
     existing = cursor.fetchone()
 
     if existing:
@@ -1986,17 +2018,16 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
         }
 
     access_token = f"pwtk_{secrets.token_hex(20)}"
-    price_usd = float(share.get("unlock_price") or 0.00)
-    price_cents = int(price_usd * 100)
+    price_usd = round(float(share.get("unlock_price") or 0.00), 2)
+    price_cents = int(round(price_usd * 100))
     gateway_fee_cents = int(price_cents * 0.035) + 30
 
-    base_url = str(request.base_url).rstrip("/")
+    base_url = _get_public_base_url(request)
     success_url = f"{base_url}/share/{payload.share_id}?paid=true&email={urllib.parse.quote(buyer)}&token={access_token}"
     cancel_url = f"{base_url}/share/{payload.share_id}"
-
     tx_ref = f"ZP{uuid.uuid4().hex[:8].upper()}"
 
-    payout_method = payout_user.get("payout_method") if payout_user else None
+    payout_method = str((payout_user.get("payout_method") if payout_user else "") or "").strip().lower()
     payout_details_raw = payout_user.get("payout_details") if payout_user else "{}"
     try:
         details = json.loads(payout_details_raw) if payout_details_raw else {}
@@ -2005,8 +2036,205 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
 
     holder_name = details.get("account_holder", "Creator")
     creator_email = payout_user.get("email", "") if payout_user else ""
+    file_label = share.get("filename") or "Secure Deliverable"
 
-    # CASE 1 & 2: 1ST USER UPLOADED QR OR ENTERED UPI ID
+    # CASE 1: PAYPAL ORDERS V2 (GLOBAL — DIRECT TO CREATOR'S VERIFIED PAYPAL)
+    if payout_method == "paypal":
+        cfg = _paypal_config()
+        if not cfg["client_id"] or not cfg["client_secret"]:
+            conn.close()
+            raise HTTPException(status_code=500, detail="PayPal credentials are not configured on the server.")
+
+        paypal_email = str(details.get("paypal_email") or "").strip()
+        paypal_payer_id = str(details.get("paypal_payer_id") or "").strip()
+        payee_obj = {}
+        if paypal_email and "@" in paypal_email:
+            payee_obj["email_address"] = paypal_email
+        elif len(paypal_payer_id) == 13:
+            payee_obj["merchant_id"] = paypal_payer_id
+
+        purchase_unit = {
+            "reference_id": tx_ref,
+            "description": f"Unlock: {file_label}"[:120],
+            "amount": {
+                "currency_code": "USD",
+                "value": f"{max(1.0, price_usd):.2f}",
+            },
+        }
+        if payee_obj:
+            purchase_unit["payee"] = payee_obj
+
+        order_payload = {
+            "intent": "CAPTURE",
+            "purchase_units": [purchase_unit],
+            "application_context": {
+                "brand_name": "Zephyr Drive",
+                "landing_page": "LOGIN",
+                "user_action": "PAY_NOW",
+                "return_url": f"{base_url}/api/paywall/paypal/capture?tx_ref={urllib.parse.quote(tx_ref)}",
+                "cancel_url": cancel_url,
+            },
+        }
+
+        try:
+            app_token = _get_paypal_app_token(cfg)
+            order_req = urllib.request.Request(
+                f"{cfg['api_base']}/v2/checkout/orders",
+                data=json.dumps(order_payload).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {app_token}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "PayPal-Request-Id": tx_ref,
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(order_req, timeout=20) as resp:
+                order_data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            conn.close()
+            err_body = e.read().decode("utf-8", errors="ignore")
+            raise HTTPException(status_code=400, detail=f"PayPal Order Error: {err_body[:240]}")
+        except Exception as e:
+            conn.close()
+            raise HTTPException(status_code=502, detail=f"Could not create PayPal checkout: {str(e)}")
+
+        approve_url = ""
+        for link in order_data.get("links") or []:
+            if link.get("rel") in ("approve", "payer-action"):
+                approve_url = link.get("href") or ""
+                break
+
+        if not approve_url:
+            conn.close()
+            raise HTTPException(status_code=502, detail="PayPal did not return a checkout approval URL.")
+
+        try:
+            cursor.execute(
+                "INSERT INTO paywall_purchases (share_id, buyer_email, access_token, amount_paid, payment_status, stripe_session_id) VALUES (%s, %s, %s, %s, 'pending', %s)",
+                (payload.share_id, buyer, access_token, price_usd, tx_ref)
+            )
+            cursor.execute(
+                "INSERT INTO escrow_payment_sessions (tx_ref, file_id, creator_email, amount, currency, payout_method, payment_status) VALUES (%s, %s, %s, %s, 'USD', 'paypal', 'PENDING')",
+                (tx_ref, payload.share_id, creator_email, price_usd)
+            )
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            conn.close()
+            raise HTTPException(status_code=500, detail=f"Failed to record PayPal checkout: {str(e)}")
+        finally:
+            conn.close()
+
+        return {
+            "status": "checkout_ready",
+            "mode": "checkout_redirect",
+            "provider": "paypal",
+            "checkout_url": approve_url,
+            "url": approve_url,
+            "access_token": access_token,
+            "tx_ref": tx_ref,
+        }
+
+    # CASE 2: CASHFREE EASY SPLIT (INDIA — 100% DIRECT SPLIT TO CREATOR VENDOR ID)
+    if payout_method == "cashfree":
+        cfg = _cashfree_config()
+        if not cfg["app_id"] or not cfg["secret_key"]:
+            conn.close()
+            raise HTTPException(status_code=500, detail="Cashfree credentials are not configured on the server.")
+
+        vendor_id = str(details.get("cashfree_vendor_id") or "").strip()
+        if not vendor_id:
+            conn.close()
+            raise HTTPException(status_code=400, detail="Creator Cashfree vendor ID is missing. Please reconnect Cashfree.")
+
+        price_inr = _convert_usd_to_inr(price_usd)
+
+        cf_order_payload = {
+            "order_id": tx_ref,
+            "order_amount": price_inr,
+            "order_currency": "INR",
+            "order_note": f"Zephyr Paywall Unlock: {file_label}"[:180],
+            "customer_details": {
+                "customer_id": f"buyer_{tx_ref}",
+                "customer_name": buyer.split("@")[0][:60] or "Zephyr Buyer",
+                "customer_email": buyer if "@" in buyer else "buyer@zephyrdrive.com",
+                "customer_phone": "9999999999",
+            },
+            "order_meta": {
+                "return_url": f"{base_url}/api/paywall/cashfree/verify?tx_ref={urllib.parse.quote(tx_ref)}&order_id={{order_id}}",
+            },
+            "order_splits": [
+                {
+                    "vendor_id": vendor_id,
+                    "amount": price_inr,
+                }
+            ],
+        }
+
+        cf_req = urllib.request.Request(
+            f"{cfg['api_base']}/orders",
+            data=json.dumps(cf_order_payload).encode("utf-8"),
+            headers={
+                "x-api-version": cfg["api_version"],
+                "x-client-id": cfg["app_id"],
+                "x-client-secret": cfg["secret_key"],
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(cf_req, timeout=20) as resp:
+                cf_data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            conn.close()
+            raw_err = e.read().decode("utf-8", errors="ignore")
+            try:
+                err_msg = json.loads(raw_err).get("message") or raw_err
+            except Exception:
+                err_msg = raw_err
+            raise HTTPException(status_code=400, detail=f"Cashfree Order Error: {err_msg}")
+        except Exception as e:
+            conn.close()
+            raise HTTPException(status_code=502, detail=f"Could not reach Cashfree checkout API: {str(e)}")
+
+        payment_session_id = cf_data.get("payment_session_id")
+        if not payment_session_id:
+            conn.close()
+            raise HTTPException(status_code=502, detail="Cashfree did not return a payment_session_id.")
+
+        try:
+            cursor.execute(
+                "INSERT INTO paywall_purchases (share_id, buyer_email, access_token, amount_paid, payment_status, stripe_session_id) VALUES (%s, %s, %s, %s, 'pending', %s)",
+                (payload.share_id, buyer, access_token, price_usd, tx_ref)
+            )
+            cursor.execute(
+                "INSERT INTO escrow_payment_sessions (tx_ref, file_id, creator_email, amount, currency, payout_method, payment_status) VALUES (%s, %s, %s, %s, 'INR', 'cashfree', 'PENDING')",
+                (tx_ref, payload.share_id, creator_email, price_inr)
+            )
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            conn.close()
+            raise HTTPException(status_code=500, detail=f"Failed to record Cashfree checkout: {str(e)}")
+        finally:
+            conn.close()
+
+        return {
+            "status": "checkout_ready",
+            "mode": "cashfree_checkout",
+            "provider": "cashfree",
+            "cashfree_env": "production" if cfg["env"] in ("prod", "production", "live") else "sandbox",
+            "payment_session_id": payment_session_id,
+            "order_id": cf_data.get("order_id", tx_ref),
+            "access_token": access_token,
+            "tx_ref": tx_ref,
+            "amount_inr": price_inr,
+        }
+
+    # LEGACY CASE 3: 1ST USER UPLOADED QR OR ENTERED UPI ID
     if payout_method in ("qr", "upi"):
         cursor.execute(
             "INSERT INTO paywall_purchases (share_id, buyer_email, access_token, amount_paid, payment_status, stripe_session_id) VALUES (%s, %s, %s, %s, 'pending', %s)",
@@ -2052,7 +2280,14 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
                 "access_token": access_token
             }
 
-    # CASE 3: BANK TRANSFER (Default to Secure Stripe Redirect)
+    # LEGACY CASE 4: BANK TRANSFER (Fallback to Secure Stripe Redirect)
+    if not stripe.api_key:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Creator must connect a verified PayPal or Cashfree payout account to accept Pay-to-Unlock payments."
+        )
+
     try:
         session_args = {
             "customer_email": buyer,
@@ -2060,7 +2295,7 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
                 {
                     "price_data": {
                         "currency": "usd",
-                        "product_data": {"name": f"Unlock: {share.get('filename', 'File')}"},
+                        "product_data": {"name": f"Unlock: {file_label}"},
                         "unit_amount": price_cents
                     },
                     "quantity": 1
@@ -2106,6 +2341,124 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
         conn.close()
         raise HTTPException(status_code=500, detail=str(e))
 
+
+def _finalize_paywall_purchase(tx_ref: str, provider_ref: str):
+    conn = get_db()
+    conn.rollback()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            UPDATE paywall_purchases
+            SET payment_status = 'paid'
+            WHERE stripe_session_id = %s
+            RETURNING share_id, buyer_email, access_token
+        """, (tx_ref,))
+        row = cursor.fetchone()
+        unlock_token = (row.get("access_token") if row else None) or f"unlock_{uuid.uuid4().hex}"
+        cursor.execute("""
+            UPDATE escrow_payment_sessions
+            SET payment_status = 'PAID',
+                utr_number = %s,
+                unlocked_token = %s
+            WHERE tx_ref = %s
+        """, (provider_ref, unlock_token, tx_ref))
+        conn.commit()
+        return row
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.get("/api/paywall/paypal/capture")
+async def capture_paywall_paypal(request: Request, tx_ref: str = "", token: str = "", PayerID: str = ""):
+    base_url = _get_public_base_url(request)
+    if not tx_ref or not token:
+        return RedirectResponse(url=f"{base_url}/?payment_error=missing_paypal_params")
+
+    cfg = _paypal_config()
+    try:
+        app_token = _get_paypal_app_token(cfg)
+        cap_req = urllib.request.Request(
+            f"{cfg['api_base']}/v2/checkout/orders/{urllib.parse.quote(token)}/capture",
+            data=b"{}",
+            headers={
+                "Authorization": f"Bearer {app_token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(cap_req, timeout=20) as resp:
+            cap_data = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        return RedirectResponse(url=f"{base_url}/?payment_error={urllib.parse.quote(str(e)[:140])}")
+
+    if cap_data.get("status") != "COMPLETED":
+        return RedirectResponse(url=f"{base_url}/?payment_error=paypal_not_completed")
+
+    capture_id = token
+    try:
+        captures = cap_data["purchase_units"][0]["payments"]["captures"]
+        if captures and captures[0].get("id"):
+            capture_id = captures[0]["id"]
+    except Exception:
+        pass
+
+    purchase = _finalize_paywall_purchase(tx_ref, capture_id)
+    if not purchase:
+        return RedirectResponse(url=f"{base_url}/?payment_error=purchase_not_found")
+
+    share_id = purchase["share_id"]
+    buyer_email = purchase["buyer_email"]
+    access_token = purchase["access_token"]
+    return RedirectResponse(
+        url=f"{base_url}/share/{urllib.parse.quote(str(share_id))}?paid=true&email={urllib.parse.quote(buyer_email)}&token={urllib.parse.quote(access_token)}&session_id={urllib.parse.quote(tx_ref)}"
+    )
+
+
+@app.get("/api/paywall/cashfree/verify")
+async def verify_paywall_cashfree(request: Request, tx_ref: str = "", order_id: str = ""):
+    base_url = _get_public_base_url(request)
+    cf_order_id = (order_id or tx_ref).strip()
+    if not cf_order_id:
+        return RedirectResponse(url=f"{base_url}/?payment_error=missing_cashfree_order")
+
+    cfg = _cashfree_config()
+    verify_req = urllib.request.Request(
+        f"{cfg['api_base']}/orders/{urllib.parse.quote(cf_order_id)}",
+        headers={
+            "x-api-version": cfg["api_version"],
+            "x-client-id": cfg["app_id"],
+            "x-client-secret": cfg["secret_key"],
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+
+    try:
+        with urllib.request.urlopen(verify_req, timeout=20) as resp:
+            order_data = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        return RedirectResponse(url=f"{base_url}/?payment_error={urllib.parse.quote(str(e)[:140])}")
+
+    if order_data.get("order_status") != "PAID":
+        return RedirectResponse(
+            url=f"{base_url}/?payment_error=cashfree_{urllib.parse.quote(str(order_data.get('order_status') or 'UNPAID'))}"
+        )
+
+    provider_ref = str(order_data.get("cf_order_id") or cf_order_id)
+    purchase = _finalize_paywall_purchase(tx_ref or cf_order_id, provider_ref)
+    if not purchase:
+        return RedirectResponse(url=f"{base_url}/?payment_error=purchase_not_found")
+
+    share_id = purchase["share_id"]
+    buyer_email = purchase["buyer_email"]
+    access_token = purchase["access_token"]
+    return RedirectResponse(
+        url=f"{base_url}/share/{urllib.parse.quote(str(share_id))}?paid=true&email={urllib.parse.quote(buyer_email)}&token={urllib.parse.quote(access_token)}&session_id={urllib.parse.quote(tx_ref or cf_order_id)}"
+    )
 # ----------------- Stripe Checkout Session Verification -----------------
 @app.post("/api/paywall/verify-session")
 async def verify_stripe_checkout_session(
@@ -2139,7 +2492,8 @@ async def verify_stripe_checkout_session(
                             (perm_pass, req_share_id, req_token)
                         )
                         conn_chk.commit()
-                        return {"status": "paid", "verified": True, "access_token": req_token, "permanent_password": perm_pass}
+                        buyer_mail = (pw_row.get("buyer_email") if isinstance(pw_row, dict) else pw_row[2]) or req_email or ""
+                        return {"status": "paid", "verified": True, "email": buyer_mail, "buyer_email": buyer_mail, "token": req_token, "access_token": req_token, "permanent_password": perm_pass, "has_password": True}
                 finally:
                     conn_chk.close()
 
@@ -2156,7 +2510,7 @@ async def verify_stripe_checkout_session(
     conn = get_db()
     cursor = conn.cursor()
 
-    if req_session_id and stripe.api_key:
+    if req_session_id and str(req_session_id).startswith("cs_") and stripe.api_key:
         try:
             stripe_session = stripe.checkout.Session.retrieve(req_session_id)
             if stripe_session.payment_status in ['paid', 'complete']:
@@ -2216,7 +2570,7 @@ async def confirm_email_and_send_password(payload: ConfirmEmailSendPassRequest, 
     conn = get_db()
     cursor = conn.cursor()
 
-    if payload.session_id and stripe.api_key:
+    if payload.session_id and str(payload.session_id).startswith("cs_") and stripe.api_key:
         try:
             stripe_session = stripe.checkout.Session.retrieve(payload.session_id)
             if stripe_session.payment_status in ['paid', 'complete']:
@@ -5269,13 +5623,70 @@ async def disconnect_stripe_account(payload: dict):
 # ------------------------------------------------------------
 # 3. CREATE ESCROW PAYMENT SESSION (QR, UPI, OR BANK CHECKOUT)
 # ------------------------------------------------------------
+def _get_paypal_app_token(cfg: dict) -> str:
+    basic_auth = base64.b64encode(
+        f"{cfg['client_id']}:{cfg['client_secret']}".encode("utf-8")
+    ).decode("ascii")
+    token_req = urllib.request.Request(
+        f"{cfg['api_base']}/v1/oauth2/token",
+        data=b"grant_type=client_credentials",
+        headers={
+            "Authorization": f"Basic {basic_auth}",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(token_req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    token = data.get("access_token")
+    if not token:
+        raise RuntimeError("PayPal did not return an app access token.")
+    return token
+
+
+def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
+    unlock_token = f"unlock_{uuid.uuid4().hex}"
+    conn = get_db()
+    conn.rollback()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            UPDATE escrow_payment_sessions
+            SET payment_status = 'PAID',
+                utr_number = %s,
+                unlocked_token = %s
+            WHERE tx_ref = %s
+            """,
+            (provider_ref, unlock_token, tx_ref),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return unlock_token
+
+
 @app.post("/api/escrow/create-checkout")
 async def create_escrow_checkout(payload: dict):
-    creator_ident = str(payload.get("creator_user_id") or payload.get("creator_email") or "priyamrana069@gmail.com").strip()
-    file_id = str(payload.get("file_id") or "file_1")
-    file_name = payload.get("file_name") or "Secure Escrow Deliverable"
-    price_amount = float(payload.get("price_usd") or payload.get("price") or 10.0)
+    creator_ident = str(
+        payload.get("creator_user_id")
+        or payload.get("creator_email")
+        or "priyamrana069@gmail.com"
+    ).strip()
+    file_id = str(payload.get("file_id") or "file_1").strip()
+    file_name = str(payload.get("file_name") or "Secure Escrow Deliverable").strip()
+    price_amount = round(float(payload.get("price_usd") or payload.get("price") or 10.0), 2)
+    buyer_email = str(payload.get("buyer_email") or "buyer@zephyrdrive.com").strip()
+    buyer_phone = re.sub(r"\D", "", str(payload.get("buyer_phone") or "")) or "9999999999"
+    buyer_name = str(payload.get("buyer_name") or "Zephyr Buyer").strip()
     base_url = os.getenv("BASE_URL", "https://zephyr-drive.onrender.com").rstrip("/")
+
+    if price_amount < 1.0:
+        raise HTTPException(status_code=400, detail="Minimum Pay-to-Unlock price is 1.00.")
 
     conn, cursor, creator_dict, _ = _db_get_user_and_plan(creator_ident)
     if not creator_dict:
@@ -5286,16 +5697,22 @@ async def create_escrow_checkout(payload: dict):
     if not _is_user_on_paid_plan(creator_dict):
         if conn:
             conn.close()
-        raise HTTPException(status_code=403, detail="Creator must be on an active Zephyr Plus ($3) or Pro ($5) plan to use Pay-to-Unlock Escrow.")
+        raise HTTPException(
+            status_code=403,
+            detail="Creator must be on an active Zephyr Plus ($3) or Pro ($5) plan to use Pay-to-Unlock Escrow.",
+        )
 
     payouts_enabled = creator_dict.get("stripe_payouts_enabled")
-    payout_method = creator_dict.get("payout_method") or "qr"
+    payout_method = str(creator_dict.get("payout_method") or "").strip().lower()
     payout_details_raw = creator_dict.get("payout_details")
 
     if not payouts_enabled or not payout_details_raw:
         if conn:
             conn.close()
-        raise HTTPException(status_code=400, detail="Creator has not verified a PayPal or Cashfree payout account yet.")
+        raise HTTPException(
+            status_code=400,
+            detail="Creator has not verified a PayPal or Cashfree payout account yet.",
+        )
 
     try:
         details = json.loads(payout_details_raw)
@@ -5303,6 +5720,7 @@ async def create_escrow_checkout(payload: dict):
         details = {}
 
     tx_ref = f"ZP{uuid.uuid4().hex[:8].upper()}"
+    currency = "INR" if payout_method in ("cashfree", "qr", "upi") else "USD"
 
     try:
         cursor.execute(
@@ -5310,7 +5728,7 @@ async def create_escrow_checkout(payload: dict):
             INSERT INTO escrow_payment_sessions (tx_ref, file_id, creator_email, amount, currency, payout_method, payment_status)
             VALUES (%s, %s, %s, %s, %s, %s, 'PENDING')
             """,
-            (tx_ref, file_id, creator_ident, price_amount, "INR" if payout_method in ("qr", "upi") else "USD", payout_method)
+            (tx_ref, file_id, creator_ident, price_amount, currency, payout_method),
         )
         conn.commit()
     except Exception:
@@ -5320,7 +5738,158 @@ async def create_escrow_checkout(payload: dict):
 
     holder_name = details.get("account_holder", "Creator")
 
-    # CASE 1: 1st User selected QR CODE -> Flash ONLY their uploaded QR image to 2nd user
+    # CASE 1: PAYPAL ORDERS V2 (GLOBAL — DIRECT TO CREATOR'S VERIFIED PAYPAL ACCOUNT)
+    if payout_method == "paypal":
+        cfg = _paypal_config()
+        if not cfg["client_id"] or not cfg["client_secret"]:
+            raise HTTPException(status_code=500, detail="PayPal credentials are not configured on the server.")
+
+        paypal_email = str(details.get("paypal_email") or "").strip()
+        paypal_payer_id = str(details.get("paypal_payer_id") or "").strip()
+
+        payee_obj = {}
+        if paypal_email and "@" in paypal_email:
+            payee_obj["email_address"] = paypal_email
+        elif len(paypal_payer_id) == 13:
+            payee_obj["merchant_id"] = paypal_payer_id
+
+        purchase_unit = {
+            "reference_id": tx_ref,
+            "description": f"Unlock: {file_name}"[:120],
+            "amount": {
+                "currency_code": "USD",
+                "value": f"{price_amount:.2f}",
+            },
+        }
+        if payee_obj:
+            purchase_unit["payee"] = payee_obj
+
+        order_payload = {
+            "intent": "CAPTURE",
+            "purchase_units": [purchase_unit],
+            "application_context": {
+                "brand_name": "Zephyr Drive",
+                "landing_page": "LOGIN",
+                "user_action": "PAY_NOW",
+                "return_url": f"{base_url}/api/escrow/paypal/capture?tx_ref={urllib.parse.quote(tx_ref)}&file_id={urllib.parse.quote(file_id)}",
+                "cancel_url": f"{base_url}/download/{urllib.parse.quote(file_id)}?canceled=true",
+            },
+        }
+
+        try:
+            app_token = _get_paypal_app_token(cfg)
+            order_req = urllib.request.Request(
+                f"{cfg['api_base']}/v2/checkout/orders",
+                data=json.dumps(order_payload).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {app_token}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "PayPal-Request-Id": tx_ref,
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(order_req, timeout=20) as resp:
+                order_data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            raise HTTPException(status_code=400, detail=f"PayPal Order Error: {err_body[:240]}")
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Could not create PayPal checkout: {str(e)}")
+
+        approve_url = ""
+        for link in order_data.get("links") or []:
+            if link.get("rel") in ("approve", "payer-action"):
+                approve_url = link.get("href") or ""
+                break
+
+        if not approve_url:
+            raise HTTPException(status_code=502, detail="PayPal did not return a checkout approval URL.")
+
+        return {
+            "mode": "checkout_redirect",
+            "provider": "paypal",
+            "checkout_url": approve_url,
+            "order_id": order_data.get("id", ""),
+            "tx_ref": tx_ref,
+            "currency": "USD",
+            "amount": price_amount,
+        }
+
+    # CASE 2: CASHFREE EASY SPLIT (INDIA — 100% DIRECT SPLIT TO CREATOR VENDOR ID)
+    if payout_method == "cashfree":
+        cfg = _cashfree_config()
+        if not cfg["app_id"] or not cfg["secret_key"]:
+            raise HTTPException(status_code=500, detail="Cashfree credentials are not configured on the server.")
+
+        vendor_id = str(details.get("cashfree_vendor_id") or "").strip()
+        if not vendor_id:
+            raise HTTPException(status_code=400, detail="Creator Cashfree vendor ID is missing. Please reconnect Cashfree.")
+
+        cf_order_payload = {
+            "order_id": tx_ref,
+            "order_amount": price_amount,
+            "order_currency": "INR",
+            "order_note": f"Zephyr Escrow Unlock: {file_name}"[:180],
+            "customer_details": {
+                "customer_id": f"buyer_{tx_ref}",
+                "customer_name": buyer_name[:80],
+                "customer_email": buyer_email if "@" in buyer_email else "buyer@zephyrdrive.com",
+                "customer_phone": buyer_phone[-10:] if len(buyer_phone) >= 10 else "9999999999",
+            },
+            "order_meta": {
+                "return_url": f"{base_url}/api/escrow/cashfree/verify?tx_ref={urllib.parse.quote(tx_ref)}&file_id={urllib.parse.quote(file_id)}&order_id={{order_id}}",
+            },
+            "order_splits": [
+                {
+                    "vendor_id": vendor_id,
+                    "amount": price_amount,
+                }
+            ],
+        }
+
+        cf_req = urllib.request.Request(
+            f"{cfg['api_base']}/orders",
+            data=json.dumps(cf_order_payload).encode("utf-8"),
+            headers={
+                "x-api-version": cfg["api_version"],
+                "x-client-id": cfg["app_id"],
+                "x-client-secret": cfg["secret_key"],
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(cf_req, timeout=20) as resp:
+                cf_data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            raw_err = e.read().decode("utf-8", errors="ignore")
+            try:
+                err_msg = json.loads(raw_err).get("message") or raw_err
+            except Exception:
+                err_msg = raw_err
+            raise HTTPException(status_code=400, detail=f"Cashfree Order Error: {err_msg}")
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Could not reach Cashfree checkout API: {str(e)}")
+
+        payment_session_id = cf_data.get("payment_session_id")
+        if not payment_session_id:
+            raise HTTPException(status_code=502, detail="Cashfree did not return a payment_session_id.")
+
+        return {
+            "mode": "cashfree_checkout",
+            "provider": "cashfree",
+            "cashfree_env": "production" if cfg["env"] in ("prod", "production", "live") else "sandbox",
+            "payment_session_id": payment_session_id,
+            "order_id": cf_data.get("order_id", tx_ref),
+            "tx_ref": tx_ref,
+            "currency": "INR",
+            "amount": price_amount,
+        }
+
+    # LEGACY FALLBACK 1: QR CODE
     if payout_method == "qr":
         qr_image_data = details.get("qr_image_data", "")
         return {
@@ -5331,10 +5900,10 @@ async def create_escrow_checkout(payload: dict):
             "amount": price_amount,
             "payout_method": "qr",
             "holder_name": holder_name,
-            "qr_image": qr_image_data
+            "qr_image": qr_image_data,
         }
 
-    # CASE 2: 1st User selected UPI ID -> Flash ONLY their UPI ID to 2nd user
+    # LEGACY FALLBACK 2: UPI ID
     if payout_method == "upi":
         upi_id = details.get("upi_id", "")
         params = {
@@ -5342,7 +5911,7 @@ async def create_escrow_checkout(payload: dict):
             "pn": holder_name,
             "am": f"{price_amount:.2f}",
             "cu": "INR",
-            "tn": f"Zephyr {tx_ref}"
+            "tn": f"Zephyr {tx_ref}",
         }
         upi_uri = f"upi://pay?{urllib.parse.urlencode(params)}"
         return {
@@ -5354,37 +5923,103 @@ async def create_escrow_checkout(payload: dict):
             "payout_method": "upi",
             "holder_name": holder_name,
             "upi_id": upi_id,
-            "upi_uri": upi_uri
+            "upi_uri": upi_uri,
         }
 
-    # CASE 3: 1st User selected BANK TRANSFER -> Do NOT flash bank details; use secure checkout redirect
-    total_cents = int(round(price_amount * 100))
-    session = stripe.checkout.Session.create(
-        payment_method_types=["card"],
-        line_items=[{
-            "price_data": {
-                "currency": "usd",
-                "product_data": {
-                    "name": f"Unlock: {file_name}",
-                    "description": "100% Direct Bank Payout to Creator"
-                },
-                "unit_amount": total_cents
-            },
-            "quantity": 1
-        }],
-        mode="payment",
-        metadata={
-            "escrow_unlock": "true",
-            "tx_ref": tx_ref,
-            "file_id": str(file_id),
-            "creator_user": str(creator_ident)
-        },
-        success_url=f"{base_url}/download/{file_id}?unlocked=true&tx_ref={tx_ref}",
-        cancel_url=f"{base_url}/download/{file_id}?canceled=true"
+    raise HTTPException(
+        status_code=400,
+        detail="Creator must connect a verified PayPal or Cashfree payout account to accept Pay-to-Unlock payments.",
     )
 
-    return {"mode": "checkout_redirect", "checkout_url": session.url, "tx_ref": tx_ref}
 
+@app.get("/api/escrow/paypal/capture")
+async def capture_paypal_escrow_order(
+    tx_ref: str = "",
+    file_id: str = "",
+    token: str = "",
+    PayerID: str = "",
+):
+    base_url = os.getenv("BASE_URL", "https://zephyr-drive.onrender.com").rstrip("/")
+    if not token or not tx_ref or not file_id:
+        return RedirectResponse(url=f"{base_url}/download/{urllib.parse.quote(file_id or 'file_1')}?payment_error=missing_paypal_params")
+
+    cfg = _paypal_config()
+    try:
+        app_token = _get_paypal_app_token(cfg)
+        cap_req = urllib.request.Request(
+            f"{cfg['api_base']}/v2/checkout/orders/{urllib.parse.quote(token)}/capture",
+            data=b"{}",
+            headers={
+                "Authorization": f"Bearer {app_token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(cap_req, timeout=20) as resp:
+            cap_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        err_msg = urllib.parse.quote(e.read().decode("utf-8", errors="ignore")[:160])
+        return RedirectResponse(url=f"{base_url}/download/{urllib.parse.quote(file_id)}?payment_error={err_msg}")
+    except Exception as e:
+        return RedirectResponse(url=f"{base_url}/download/{urllib.parse.quote(file_id)}?payment_error={urllib.parse.quote(str(e)[:140])}")
+
+    if cap_data.get("status") != "COMPLETED":
+        return RedirectResponse(url=f"{base_url}/download/{urllib.parse.quote(file_id)}?payment_error=paypal_not_completed")
+
+    capture_id = token
+    try:
+        captures = cap_data["purchase_units"][0]["payments"]["captures"]
+        if captures and captures[0].get("id"):
+            capture_id = captures[0]["id"]
+    except Exception:
+        pass
+
+    _mark_escrow_session_paid(tx_ref, capture_id)
+    return RedirectResponse(
+        url=f"{base_url}/download/{urllib.parse.quote(file_id)}?unlocked=true&tx_ref={urllib.parse.quote(tx_ref)}"
+    )
+
+
+@app.get("/api/escrow/cashfree/verify")
+async def verify_cashfree_escrow_order(
+    tx_ref: str = "",
+    file_id: str = "",
+    order_id: str = "",
+):
+    base_url = os.getenv("BASE_URL", "https://zephyr-drive.onrender.com").rstrip("/")
+    cf_order_id = (order_id or tx_ref).strip()
+    if not cf_order_id or not file_id:
+        return RedirectResponse(url=f"{base_url}/download/{urllib.parse.quote(file_id or 'file_1')}?payment_error=missing_cashfree_order")
+
+    cfg = _cashfree_config()
+    verify_req = urllib.request.Request(
+        f"{cfg['api_base']}/orders/{urllib.parse.quote(cf_order_id)}",
+        headers={
+            "x-api-version": cfg["api_version"],
+            "x-client-id": cfg["app_id"],
+            "x-client-secret": cfg["secret_key"],
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+
+    try:
+        with urllib.request.urlopen(verify_req, timeout=20) as resp:
+            order_data = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        return RedirectResponse(url=f"{base_url}/download/{urllib.parse.quote(file_id)}?payment_error={urllib.parse.quote(str(e)[:140])}")
+
+    if order_data.get("order_status") != "PAID":
+        return RedirectResponse(
+            url=f"{base_url}/download/{urllib.parse.quote(file_id)}?payment_error=cashfree_{urllib.parse.quote(str(order_data.get('order_status') or 'UNPAID'))}"
+        )
+
+    provider_ref = str(order_data.get("cf_order_id") or cf_order_id)
+    _mark_escrow_session_paid(tx_ref or cf_order_id, provider_ref)
+    return RedirectResponse(
+        url=f"{base_url}/download/{urllib.parse.quote(file_id)}?unlocked=true&tx_ref={urllib.parse.quote(tx_ref or cf_order_id)}"
+    )
 # ------------------------------------------------------------
 # 4. REAL-TIME BANK NOTIFICATION LISTENER & AUTO-UNLOCK ENGINE
 # ------------------------------------------------------------

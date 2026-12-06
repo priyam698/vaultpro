@@ -948,17 +948,36 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Checkout failed");
 
-        if (data.status === "already_paid") {
-    switchPaymentMode(true);
-} else if (data.mode === "flash_qr" || data.mode === "flash_upi") {
-    // Opens the QR/UPI modal you pasted at the bottom of the file
-    openDirectUpiQrCheckout(data);
-    btn.innerText = "Pay & Unlock Personal Access";
-    btn.disabled = false;
-} else if (data.checkout_url || data.url) {
-    // Bank Transfer / Stripe fallback
-    window.location.href = data.checkout_url || data.url;
-}
+       if (data.status === "already_paid") {
+            switchPaymentMode(true);
+          } else if (data.mode === "cashfree_checkout" && data.payment_session_id) {
+            btn.innerText = "Opening Cashfree Checkout...";
+            if (typeof window.Cashfree !== "function") {
+              await new Promise((resolve, reject) => {
+                const sdkScript = document.createElement("script");
+                sdkScript.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+                sdkScript.onload = resolve;
+                sdkScript.onerror = () => reject(new Error("Could not load Cashfree Checkout SDK."));
+                document.head.appendChild(sdkScript);
+              });
+            }
+            const cashfree = window.Cashfree({
+              mode: data.cashfree_env === "production" ? "production" : "sandbox"
+            });
+            await cashfree.checkout({
+              paymentSessionId: data.payment_session_id,
+              redirectTarget: "_self"
+            });
+            return;
+          } else if (data.mode === "flash_qr" || data.mode === "flash_upi") {
+            // Opens the QR/UPI modal you pasted at the bottom of the file
+            openDirectUpiQrCheckout(data);
+            btn.innerText = "Pay & Unlock Personal Access";
+            btn.disabled = false;
+          } else if (data.checkout_url || data.url) {
+            // PayPal / Bank Transfer / Stripe redirect
+            window.location.href = data.checkout_url || data.url;
+          }
       } catch(err) {
         if (errBox) {
           errBox.innerText = err.message;
