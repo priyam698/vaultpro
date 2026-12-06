@@ -325,20 +325,17 @@ const DODO_CONFIG = {
 function openDodoCheckout(tier = "pro") {
   const envConfig = DODO_CONFIG[ACTIVE_PAYMENT_ENV] || DODO_CONFIG.test;
   const productId = envConfig.products[tier] || envConfig.products["pro"];
-  const targetUrl = `${envConfig.domain}/${productId}`;
+  let targetUrl = `${envConfig.domain}/${productId}`;
+
   const params = new URLSearchParams();
-
-  params.append("quantity", "1");
-  params.append("redirect_url", `${window.location.origin}/dashboard?upgraded=${encodeURIComponent(tier)}`);
-  params.append("metadata_tier", tier);
-  params.append("metadata_env", ACTIVE_PAYMENT_ENV);
-
   const userEmail = localStorage.getItem("user_email");
-  if (userEmail && userEmail.includes("@")) {
-    params.append("email", userEmail);
-  }
+  if (userEmail && userEmail.includes("@")) params.append("email", userEmail);
+  params.append("tier", tier);
+  params.append("env", ACTIVE_PAYMENT_ENV);
 
-  window.location.href = `${targetUrl}?${params.toString()}`;
+  const qs = params.toString();
+  if (qs) targetUrl += "?" + qs;
+  window.location.href = targetUrl;
 }
   </script>
 </body>
