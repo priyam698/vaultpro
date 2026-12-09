@@ -5345,40 +5345,40 @@ async def paypal_oauth_callback(
         )
 
     # 2. Fetch verified PayPal user profile
-        profile = None
-        last_err = ""
-        for userinfo_url in (
-            f"{cfg['api_base']}/v1/identity/oauth2/userinfo?schema=paypalv1.1",
-            f"{cfg['api_base']}/v1/identity/openidconnect/userinfo?schema=openid",
-        ):
-            info_req = urllib.request.Request(
-                userinfo_url,
-                headers={
-                    "Authorization": f"Bearer {access_token}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    "User-Agent": "ZephyrDrive/1.0",
-                },
-                method="GET",
-            )
-            try:
-                with urllib.request.urlopen(info_req, timeout=20) as resp:
-                    profile = json.loads(resp.read().decode("utf-8"))
-                    break
-            except urllib.error.HTTPError as e:
-                err_body = e.read().decode("utf-8", errors="ignore")
-                last_err = f"{e.code} {err_body[:150]}"
-            except Exception as e:
-                last_err = str(e)[:150]
+    profile = None
+    last_err = ""
+    for userinfo_url in (
+        f"{cfg['api_base']}/v1/identity/oauth2/userinfo?schema=paypalv1.1",
+        f"{cfg['api_base']}/v1/identity/openidconnect/userinfo?schema=openid",
+    ):
+        info_req = urllib.request.Request(
+            userinfo_url,
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "ZephyrDrive/1.0",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(info_req, timeout=20) as resp:
+                profile = json.loads(resp.read().decode("utf-8"))
+                break
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            last_err = f"{e.code} {err_body[:150]}"
+        except Exception as e:
+            last_err = str(e)[:150]
 
-        if not profile:
-            return RedirectResponse(
-                url="/dashboard?paypal_error="
-                + urllib.parse.quote(f"Could not fetch PayPal profile: {last_err}")
-            )
+    if not profile:
+        return RedirectResponse(
+            url="/dashboard?paypal_error="
+            + urllib.parse.quote(f"Could not fetch PayPal profile: {last_err}")
+        )
 
-        if not profile.get("emails") and profile.get("email"):
-            profile["emails"] = [{"value": profile["email"], "primary": True}]
+    if not profile.get("emails") and profile.get("email"):
+        profile["emails"] = [{"value": profile["email"], "primary": True}]
 
     emails = profile.get("emails") or []
     primary_email = ""
