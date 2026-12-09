@@ -161,8 +161,8 @@ MAX_VAULT_BYTES = 3000 * 1024**3  # Strict 3000 GB (3 TB) Maximum Ceiling
 DODO_PRODUCT_MAP = {
     "pdt_0NoSL8gp9fUEk5GKwdB1O": "micro",
     "pdt_0NoSLFQFIcnqD2weSbr0d": "lite",
-    "pdt_0NoSKxDY49vabp3lshvdI": "plus",
-    "pdt_0NoSL3f1qb5yIZTPzv71H": "pro",
+    "pdt_0NoSKxDY49vabp3Ishvdl": "plus",
+    "pdt_0NoSL3I1qb5yIZTPzv71H": "pro",
 }
 
 # ----------------- Timezone-Safe Subscription Helper -----------------
@@ -4843,9 +4843,9 @@ async def email_contact_relay(payload: dict):
 # Mapped directly to your active Dodo Payments Product IDs
 DODO_PRODUCT_IDS = {
     "micro": "pdt_0NoSL8gp9fUEk5GKwdB1O",
-    "lite":  "pdt_0NoSLFQFlcnqD2weSbr0d",
-    "plus":  "pdt_0NoSKxDY49vabp3lshvdI",
-    "pro":   "pdt_0NoSL3l1qb5yIZTPzv71H",
+    "lite":  "pdt_0NoSLFQFIcnqD2weSbr0d",
+    "plus":  "pdt_0NoSKxDY49vabp3Ishvdl",
+    "pro":   "pdt_0NoSL3I1qb5yIZTPzv71H",
 }
 
 # --- Free Keep-Alive Health Check (Prevents Render spin-down) ---
