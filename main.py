@@ -5346,35 +5346,40 @@ async def paypal_oauth_callback(
 
     # 2. Fetch verified PayPal user profile
     profile = None
-    last_err = ""
-    for userinfo_url in (
+    errors = []
+    info_req = urllib.request.Request(
         f"{cfg['api_base']}/v1/identity/oauth2/userinfo?schema=paypalv1.1",
-        f"{cfg['api_base']}/v1/identity/openidconnect/userinfo?schema=openid",
-    ):
-        info_req = urllib.request.Request(
-            userinfo_url,
-            headers={
-                "Authorization": f"Bearer {access_token}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "User-Agent": "ZephyrDrive/1.0",
-            },
-            method="GET",
-        )
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "ZephyrDrive/1.0",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(info_req, timeout=20) as resp:
+            profile = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        errors.append(f"userinfo {e.code}: {err_body[:200]}")
+    except Exception as e:
+        errors.append(f"userinfo err: {str(e)[:150]}")
+
+    # Fallback: decode OpenID id_token if PayPal returned one
+    if not profile and token_data.get("id_token"):
         try:
-            with urllib.request.urlopen(info_req, timeout=20) as resp:
-                profile = json.loads(resp.read().decode("utf-8"))
-                break
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="ignore")
-            last_err = f"{e.code} {err_body[:150]}"
+            jwt_parts = token_data["id_token"].split(".")
+            if len(jwt_parts) >= 2:
+                padded = jwt_parts[1] + "=" * (-len(jwt_parts[1]) % 4)
+                profile = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
         except Exception as e:
-            last_err = str(e)[:150]
+            errors.append(f"id_token err: {str(e)[:100]}")
 
     if not profile:
         return RedirectResponse(
             url="/dashboard?paypal_error="
-            + urllib.parse.quote(f"Could not fetch PayPal profile: {last_err}")
+            + urllib.parse.quote("Could not fetch PayPal profile: " + " | ".join(errors))
         )
 
     if not profile.get("emails") and profile.get("email"):
