@@ -5347,24 +5347,29 @@ async def paypal_oauth_callback(
     # 2. Fetch verified PayPal user profile
     profile = None
     errors = []
-    info_req = urllib.request.Request(
+    for userinfo_url in (
+        f"{cfg['api_base']}/v1/oauth2/token/userinfo?schema=openid",
         f"{cfg['api_base']}/v1/identity/oauth2/userinfo?schema=paypalv1.1",
-        headers={
-            "Authorization": f"Bearer {access_token}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "ZephyrDrive/1.0",
-        },
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(info_req, timeout=20) as resp:
-            profile = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="ignore")
-        errors.append(f"userinfo {e.code}: {err_body[:200]}")
-    except Exception as e:
-        errors.append(f"userinfo err: {str(e)[:150]}")
+    ):
+        info_req = urllib.request.Request(
+            userinfo_url,
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "ZephyrDrive/1.0",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(info_req, timeout=20) as resp:
+                profile = json.loads(resp.read().decode("utf-8"))
+                break
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            errors.append(f"{e.code}: {err_body[:150]}")
+        except Exception as e:
+            errors.append(str(e)[:150])
 
     # Fallback: decode OpenID id_token if PayPal returned one
     if not profile and token_data.get("id_token"):
