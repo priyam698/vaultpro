@@ -109,23 +109,23 @@
       transition: all 0.3s ease;
     }
 
-    /* Floating Animations */
+    /* Floating Animations (subtle ambient bob; outer wrapper holds rotation) */
     @keyframes floatEditorialA {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-12px) rotate(1.2deg); }
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
     }
     @keyframes floatEditorialB {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(14px) rotate(-1.5deg); }
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(7px); }
     }
     @keyframes floatEditorialC {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-8px) rotate(-1deg); }
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
     }
 
-    .float-editorial-1 { animation: floatEditorialA 8.5s ease-in-out infinite; }
-    .float-editorial-2 { animation: floatEditorialB 10.5s ease-in-out infinite; }
-    .float-editorial-3 { animation: floatEditorialC 9.5s ease-in-out infinite; }
+    .float-editorial-1 { animation: floatEditorialA 6.5s ease-in-out infinite; }
+    .float-editorial-2 { animation: floatEditorialB 7.5s ease-in-out infinite; }
+    .float-editorial-3 { animation: floatEditorialC 8s ease-in-out infinite; }
 
     /* Default (Dark Mode) Form Inputs */
     input, textarea, select {
@@ -597,7 +597,7 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme6">
+  <link rel="stylesheet" href="/static/style.css?v=theme7">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
 
@@ -606,69 +606,71 @@
   <div id="google_translate_element" style="display:none"></div>
 
   <!-- WeTransfer-Inspired Curated Studio Artifacts Layer (confined to hero viewport) -->
-  <div id="heroArtifactsLayer" class="absolute top-0 left-0 right-0 h-[920px] pointer-events-none z-10 overflow-hidden hidden xl:block" style="-webkit-mask-image: linear-gradient(to bottom, black 78%, transparent 100%); mask-image: linear-gradient(to bottom, black 78%, transparent 100%);">
+  <div id="heroArtifactsLayer" class="absolute top-0 left-0 right-0 h-[920px] pointer-events-none select-none z-10 overflow-hidden hidden xl:block" style="-webkit-mask-image: linear-gradient(to bottom, black 78%, transparent 100%); mask-image: linear-gradient(to bottom, black 78%, transparent 100%);">
     
-    <!-- 1. Top-Left Margin: Curated Ceramic Sculpture Still -->
-    <div class="absolute top-24 left-8 2xl:left-14 float-editorial-1 opacity-90 hover:opacity-100 transition duration-300">
-      <div class="relative editorial-card p-2 rounded-2xl flex items-center gap-3">
+    <!-- 1. Top-Left Margin: Curated Ceramic Sculpture Still (safe above headline pill on 1366px+) -->
+    <div class="hero-artifact-item absolute top-[86px] left-[3%] -rotate-2">
+      <div class="float-editorial-1 editorial-card p-1.5 rounded-2xl flex items-center gap-2.5">
         <img src="https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=260&q=95" 
              alt="Ceramic Still" 
-             class="w-12 h-12 rounded-xl object-cover border border-white/10">
+             class="w-10 h-10 rounded-xl object-cover border border-white/10">
         <div class="pr-2">
-          <p class="text-[11px] font-bold leading-tight editorial-card-title">Sculpture_Still_8K.dng</p>
+          <p class="text-[10px] font-bold leading-tight editorial-card-title">Sculpture_Still_8K.dng</p>
           <div class="flex items-center gap-1.5 mt-0.5">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-            <span class="text-[9px] font-mono font-semibold text-amber-700">14.2 GB • RAW</span>
+            <span class="hero-artifact-amber text-[9px] font-mono font-semibold text-amber-300">14.2 GB • RAW</span>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 2. Top-Center Gap: Modern Studio Interior Card -->
-    <div class="absolute top-20 left-[48%] -translate-x-1/2 float-editorial-2 opacity-90">
-      <div class="relative editorial-card p-2 rounded-3xl">
+    <!-- 2. Top-Center-Left Gap: Studio Interior Card (2xl+ only so 1366-1440px stays clean) -->
+    <div class="hero-artifact-item hidden 2xl:block absolute top-[80px] left-[38%] -translate-x-1/2 -rotate-1">
+      <div class="float-editorial-2 relative editorial-card p-1.5 rounded-2xl">
         <img src="https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=340&q=95" 
              alt="Studio Interior" 
-             class="w-32 h-24 object-cover rounded-2xl">
-        <span class="absolute bottom-3.5 left-3.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md text-[8px] font-mono text-amber-300 font-bold border border-amber-300/30">
+             class="w-[110px] h-[60px] object-cover rounded-xl">
+        <span class="absolute bottom-2.5 left-2.5 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-md text-[8px] font-mono text-amber-300 font-bold border border-amber-300/30">
           .jpg
         </span>
       </div>
     </div>
 
-    <!-- 3. Upper-Right Margin: Pastel RAW & PSD Badges -->
-    <div class="absolute top-24 right-8 2xl:right-16 float-editorial-2 opacity-85 flex items-center gap-2">
-      <div class="px-4 py-3 rounded-2xl editorial-tag-raw shadow-xl text-center">
-        <span class="text-xs font-mono font-black tracking-wider block">.raw</span>
-      </div>
-      <div class="px-3.5 py-2.5 rounded-xl editorial-tag-psd shadow-lg text-center">
-        <span class="text-[11px] font-mono font-black block">.psd</span>
+    <!-- 3. Upper-Right Margin: Pastel RAW & PSD Badges (safe above transfer card right edge) -->
+    <div class="hero-artifact-item absolute top-[86px] right-[2.5%] rotate-2">
+      <div class="float-editorial-2 flex items-center gap-2">
+        <div class="px-3.5 py-2 rounded-2xl editorial-tag-raw shadow-lg text-center">
+          <span class="text-[11px] font-mono font-black tracking-wider block">.raw</span>
+        </div>
+        <div class="px-3 py-2 rounded-xl editorial-tag-psd shadow-md text-center">
+          <span class="text-[10px] font-mono font-black block">.psd</span>
+        </div>
       </div>
     </div>
 
-    <!-- 4. Upper-Right Secondary Flank: Architectural Lookbook Frame -->
-    <div class="absolute top-40 right-6 2xl:right-14 float-editorial-1 opacity-70 scale-95">
-      <div class="relative editorial-card p-2 rounded-2xl flex items-center gap-2.5">
+    <!-- 4. Upper-Right Secondary Flank: Architectural Lookbook Frame (1600px+ only) -->
+    <div class="hero-artifact-item hidden min-[1600px]:flex absolute top-44 right-6 -rotate-1">
+      <div class="float-editorial-1 editorial-card p-1.5 rounded-2xl flex items-center gap-2.5">
         <img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=200&h=160&q=95" 
              alt="Architecture Frame" 
              class="w-10 h-10 rounded-xl object-cover border border-white/10">
         <div class="pr-2">
           <p class="text-[10px] font-bold leading-tight editorial-card-title">Lookbook_SS26.tif</p>
-          <span class="text-[9px] font-mono text-indigo-500 font-semibold">16-bit Master</span>
+          <span class="hero-artifact-indigo text-[9px] font-mono text-indigo-300 font-semibold">16-bit Master</span>
         </div>
       </div>
     </div>
 
-    <!-- 5. Mid-Right Margin: Soft Violet Vector Pill -->
-    <div class="absolute top-68 right-8 2xl:right-14 float-editorial-3 opacity-85">
-      <div class="px-4 py-3 rounded-2xl editorial-tag-fig shadow-xl text-center">
-        <span class="text-xs font-mono font-black tracking-wider block">.fig</span>
+    <!-- 5. Mid-Right Margin: Soft Violet Vector Pill (2xl+ only) -->
+    <div class="hero-artifact-item hidden 2xl:block absolute top-72 right-6 rotate-2">
+      <div class="float-editorial-3 px-3.5 py-2.5 rounded-2xl editorial-tag-fig shadow-lg text-center">
+        <span class="text-[11px] font-mono font-black tracking-wider block">.fig</span>
       </div>
     </div>
 
-    <!-- 6. Center-Bottom Void: Cobalt Blue Archive Folder -->
-    <div class="absolute bottom-12 left-[48%] -translate-x-1/2 float-editorial-3 opacity-95">
-      <div class="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl editorial-folder backdrop-blur-xl shadow-2xl">
+    <!-- 6. Center-Bottom Void: Cobalt Blue Archive Folder (2xl+ only) -->
+    <div class="hero-artifact-item hidden 2xl:flex absolute bottom-10 left-[46%] -translate-x-1/2 -rotate-1">
+      <div class="float-editorial-3 flex items-center gap-2.5 px-4 py-2 rounded-2xl editorial-folder shadow-xl">
         <div class="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-md">
           📁
         </div>
@@ -676,30 +678,30 @@
       </div>
     </div>
 
-    <!-- 7. Bottom-Left Margin: Lossless Audio Stem -->
-    <div class="absolute bottom-12 left-6 xl:left-12 float-editorial-2 opacity-90">
-      <div class="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl editorial-card shadow-xl">
+    <!-- 7. Bottom-Left Margin: Lossless Audio Stem (2xl+ only, never behind Quick Actions) -->
+    <div class="hero-artifact-item hidden 2xl:flex absolute bottom-10 left-8 rotate-1">
+      <div class="float-editorial-2 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl editorial-card shadow-lg">
         <div class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-bold">
           🎵
         </div>
         <div>
           <p class="text-[10px] font-mono font-bold leading-tight editorial-card-title">Master_Mix_96k.wav</p>
-          <span class="text-[9px] font-mono text-emerald-400 font-semibold">Lossless 24-bit</span>
+          <span class="hero-artifact-emerald text-[9px] font-mono text-emerald-300 font-semibold">Lossless 24-bit</span>
         </div>
       </div>
     </div>
 
-    <!-- 8. Bottom-Right Margin: 4K Film Reel -->
-    <div class="absolute bottom-12 right-8 2xl:right-16 float-editorial-1 opacity-90">
-      <div class="relative editorial-card p-2 rounded-3xl">
-        <div class="relative w-36 h-24 rounded-2xl overflow-hidden border border-white/10">
+    <!-- 8. Bottom-Right Margin: 4K Film Reel (2xl+ only) -->
+    <div class="hero-artifact-item hidden 2xl:block absolute bottom-10 right-8 rotate-2">
+      <div class="float-editorial-1 relative editorial-card p-1.5 rounded-2xl">
+        <div class="relative w-32 h-20 rounded-xl overflow-hidden border border-white/10">
           <img src="https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=360&q=95" 
                alt="Cinematic Sunset Reel" 
                class="w-full h-full object-cover">
-          <div class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-md text-[8px] font-mono text-white flex items-center gap-1">
+          <div class="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-black/70 backdrop-blur-md text-[8px] font-mono text-white flex items-center gap-1">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> 4K
           </div>
-          <span class="absolute bottom-2.5 left-2.5 px-1.5 py-0.5 rounded-md bg-cyan-500/25 backdrop-blur-md text-[8px] font-mono text-cyan-300 font-bold border border-cyan-400/30">
+          <span class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-cyan-500/25 backdrop-blur-md text-[8px] font-mono text-cyan-300 font-bold border border-cyan-400/30">
             .mov
           </span>
         </div>
