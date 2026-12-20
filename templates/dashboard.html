@@ -925,6 +925,10 @@ body {
                 <span>🍄</span> <span>Branding</span>
             </button>
 
+            <button onclick="switchDashboardTab('storefront', true)" class="btn-storefront text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/25 hover:border-emerald-500/40 cursor-pointer">
+                <span>🛍️</span> <span>Storefront</span>
+            </button>
+
             <button id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Dark / Day Mode" class="w-8 h-8 rounded-full border border-slate-200 dark:border-white/10 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/5 transition">
                 <span id="themeIcon">🌙</span>
             </button>
@@ -1045,8 +1049,30 @@ body {
         <span>Install App</span>
     </button>
 </div>
+    <!-- Vault / Storefront View Switcher -->
+    <div id="dashboardTabAnchor" class="flex flex-wrap items-center justify-between gap-3">
+      <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
+        <button type="button" id="dashTabBtnVault" onclick="switchDashboardTab('vault')" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow transition cursor-pointer">
+          📁 Vault Files
+        </button>
+        <button type="button" id="dashTabBtnStore" onclick="switchDashboardTab('storefront')" class="px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5">
+          <span>🛍️</span>
+          <span>Storefront Manager</span>
+          <span class="px-1.5 py-0.5 rounded-full text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">0% FEE</span>
+        </button>
+      </div>
+      <div id="quickStoreLinkBar" class="hidden flex items-center gap-2 text-xs">
+        <a id="quickViewLiveStoreBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 font-bold transition">
+          Open Live Store ↗
+        </a>
+        <button type="button" onclick="copyMainStoreLink()" class="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold transition cursor-pointer">
+          Copy Store Link
+        </button>
+      </div>
+    </div>
+
     <!-- Encrypted Vault Files Table -->
-    <div class="obsidian-card rounded-3xl p-6 sm:p-8 space-y-6">
+    <div id="vaultFilesSection" class="obsidian-card rounded-3xl p-6 sm:p-8 space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <h2 class="text-lg font-black text-white">Your Encrypted Vault Files</h2>
@@ -1095,6 +1121,190 @@ body {
         </table>
       </div>
     </div>
+
+    <!-- ========================================================================= -->
+    <!-- ZERO-FEE CREATOR STOREFRONT MANAGER (PHASE 1)                             -->
+    <!-- ========================================================================= -->
+    <section id="storefrontManagerSection" class="hidden space-y-6">
+
+      <!-- KPI Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="obsidian-card rounded-2xl p-4 space-y-1">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Free Leads Captured</div>
+          <div id="sfStatLeads" class="text-2xl font-black font-mono text-emerald-400">0</div>
+        </div>
+        <div class="obsidian-card rounded-2xl p-4 space-y-1">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Paid Orders</div>
+          <div id="sfStatOrders" class="text-2xl font-black font-mono text-indigo-400">0</div>
+        </div>
+        <div class="obsidian-card rounded-2xl p-4 space-y-1">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Revenue (USD)</div>
+          <div id="sfStatRevUsd" class="text-2xl font-black font-mono text-white">$0.00</div>
+        </div>
+        <div class="obsidian-card rounded-2xl p-4 space-y-1">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Revenue (INR)</div>
+          <div id="sfStatRevInr" class="text-2xl font-black font-mono text-sky-400">₹0.00</div>
+        </div>
+      </div>
+
+      <!-- Store Profile & Branding Inheritance -->
+      <div class="obsidian-card rounded-3xl p-6 sm:p-8 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div>
+            <h2 class="text-lg font-black text-white flex items-center gap-2">
+              <span>🛍️</span><span>Your Zero-Fee Creator Storefront</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Connect your uploaded Vault projects to a public Main Store (<code class="text-indigo-300">/store/@handle</code>) and embed buy cards anywhere with zero code.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-200 cursor-pointer">
+              <input id="sfIsPublished" type="checkbox" class="accent-emerald-500 w-4 h-4">
+              <span>Store Live</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Inherited Branding Preview Bar -->
+        <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-3">
+            <div id="sfBrandLogoPreview" class="w-9 h-9 rounded-xl bg-black/50 border border-white/10 flex items-center justify-center overflow-hidden text-sm">🎨</div>
+            <div>
+              <div class="font-bold text-white">Auto-Inheriting Your <span class="text-purple-300">/branding</span> Identity</div>
+              <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                <span>Accent:</span>
+                <span id="sfBrandAccentSwatch" class="inline-block w-3.5 h-3.5 rounded-full border border-white/20" style="background:#6366f1;"></span>
+                <span id="sfBrandAccentHex" class="font-mono text-slate-300">#6366f1</span>
+                <span id="sfWhiteLabelBadge" class="hidden px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">PRO White-Label Active</span>
+              </div>
+            </div>
+          </div>
+          <button type="button" onclick="openBrandingModal()" class="px-3.5 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/30 text-purple-300 font-bold transition cursor-pointer">
+            Edit Branding
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div>
+            <label class="block font-bold text-slate-300 mb-1.5">Store Handle (@slug)</label>
+            <div class="flex items-center rounded-xl bg-[#0a0f1d] border border-white/15 overflow-hidden">
+              <span class="px-3 py-2.5 text-slate-400 font-mono bg-white/[0.03] border-r border-white/10">/store/@</span>
+              <input id="sfHandle" type="text" placeholder="yourname" class="flex-1 px-3 py-2.5 bg-transparent text-white font-mono focus:outline-none">
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1.5">Display Name</label>
+            <input id="sfDisplayName" type="text" placeholder="Lunar Studios" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1.5">Headline / Tagline</label>
+            <input id="sfHeadline" type="text" placeholder="Premium LUTs, presets & source templates" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1.5">External Main Store / Website URL</label>
+            <input id="sfWebsiteUrl" type="url" placeholder="https://yourstore.com" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-300 mb-1.5">Banner Image URL (optional)</label>
+            <input id="sfBannerUrl" type="url" placeholder="https://..." class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-300 mb-1.5">Bio</label>
+            <textarea id="sfBio" rows="2" placeholder="Tell buyers what you create..." class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400 resize-none"></textarea>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+          <div id="sfProfileStatus" class="text-xs font-semibold text-emerald-400 hidden"></div>
+          <div class="flex flex-wrap items-center gap-2 ml-auto">
+            <button type="button" onclick="copyMainStoreLink()" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-bold transition cursor-pointer">
+              📋 Copy Store Link
+            </button>
+            <a id="sfOpenLiveLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold transition">
+              View Live Store ↗
+            </a>
+            <button type="button" id="sfSaveProfileBtn" onclick="saveStorefrontProfile()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-indigo-600 hover:opacity-95 text-white text-xs font-black shadow-lg transition cursor-pointer">
+              Save Storefront Settings
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vault Products Sync Table -->
+      <div class="obsidian-card rounded-3xl p-6 sm:p-8 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <div>
+            <h3 class="text-base font-black text-white">Products Synced From Your Vault</h3>
+            <p class="text-xs text-slate-400">Free-tier creators can publish <strong class="text-emerald-300">$0 Free Lead Magnets</strong>. Paid products require Plus/Pro + connected PayPal or Cashfree.</p>
+          </div>
+          <span id="sfPayoutHint" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-300">Checking payout...</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="border-b border-white/10 text-slate-400 font-mono text-[10px] uppercase tracking-wider">
+                <th class="py-2.5 px-3">Product / Vault File</th>
+                <th class="py-2.5 px-3">Category</th>
+                <th class="py-2.5 px-3">Price</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3 text-right">Sync &amp; Embed</th>
+              </tr>
+            </thead>
+            <tbody id="sfProductsTableBody" class="divide-y divide-white/5">
+              <tr><td colspan="5" class="py-6 text-center text-slate-400">Loading Vault products...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Promo Codes & Sales Ledger Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Promo Codes Manager -->
+        <div class="lg:col-span-5 obsidian-card rounded-3xl p-6 space-y-4">
+          <h3 class="text-base font-black text-white">Promo Codes</h3>
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <input id="sfCouponCode" type="text" placeholder="CODE (e.g. LAUNCH20)" class="col-span-2 rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 font-mono uppercase text-white focus:outline-none">
+            <input id="sfCouponPct" type="number" min="1" max="100" placeholder="Discount %" class="rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+            <input id="sfCouponMaxUses" type="number" min="0" placeholder="Max uses (0=∞)" class="rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+            <input id="sfCouponExpiry" type="date" class="rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+            <button type="button" onclick="createStoreCoupon()" class="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2 transition cursor-pointer">+ Add Code</button>
+          </div>
+          <div id="sfCouponsList" class="space-y-2 text-xs">
+            <div class="text-slate-400 text-center py-4">No promo codes yet.</div>
+          </div>
+        </div>
+
+        <!-- Live Sales & Leads Ledger -->
+        <div class="lg:col-span-7 obsidian-card rounded-3xl p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-black text-white">Sales &amp; Leads Ledger</h3>
+              <p class="text-[11px] text-slate-400">Every $0 email lead capture and paid PayPal/Cashfree unlock.</p>
+            </div>
+            <button type="button" onclick="exportStoreLedgerCsv()" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-[11px] font-bold transition cursor-pointer">
+              Export CSV
+            </button>
+          </div>
+          <div class="overflow-x-auto max-h-80 overflow-y-auto custom-scroll">
+            <table class="w-full text-left text-[11px]">
+              <thead class="sticky top-0 bg-[#0b1020]">
+                <tr class="border-b border-white/10 text-slate-400 font-mono text-[10px] uppercase">
+                  <th class="py-2 px-2">Buyer</th>
+                  <th class="py-2 px-2">Product</th>
+                  <th class="py-2 px-2">Gateway</th>
+                  <th class="py-2 px-2">Amount</th>
+                  <th class="py-2 px-2">Status</th>
+                </tr>
+              </thead>
+              <tbody id="sfLedgerTableBody" class="divide-y divide-white/5">
+                <tr><td colspan="5" class="py-6 text-center text-slate-400">No orders or leads yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
 
   </main>
 
@@ -1381,23 +1591,31 @@ if (document.readyState === 'loading') {
         return;
       }
 
-      tbody.innerHTML = files.map(f => `
+      tbody.innerHTML = files.map(f => {
+        const listed = Boolean(f.is_listed);
+        const isFree = Boolean(f.is_free_lead_magnet) || Number(f.price_usd || 0) <= 0;
+        const badgeHtml = listed
+          ? `<span class="ml-2 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">${isFree ? 'STORE · FREE' : 'STORE · $' + Number(f.price_usd).toFixed(2)}</span>`
+          : '';
+        return `
         <tr class="hover:bg-white/[0.02] transition">
           <td class="py-3 px-4 font-medium text-white flex items-center gap-2.5">
             <span>📄</span>
             <span class="truncate max-w-sm sm:max-w-md font-semibold">${f.filename}</span>
+            ${badgeHtml}
           </td>
           <td class="py-3 px-4 font-mono opacity-80">${f.size_mb} MB</td>
           <td class="py-3 px-4 font-mono opacity-60">${f.created_at}</td>
-          <td class="py-3 px-4 text-right space-x-2 shrink-0">
+          <td class="py-3 px-4 text-right space-x-1.5 shrink-0 whitespace-nowrap">
             <button onclick="openDriveStudio('${f.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer">Open</button>
+            <button onclick="openStoreProductModal('${f.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 font-bold text-xs transition cursor-pointer" title="Publish or edit storefront listing">${listed ? 'Store ✓' : 'Publish'}</button>
             <button onclick="openRenameModal('${f.id}', '${f.filename.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Rename</button>
             <button onclick="downloadFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Download</button>
             <button onclick="deleteFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold transition cursor-pointer">Delete</button>
             <button onclick="shareFile('${f.id}', '${f.filename.replace(/'/g, "\\'")}')" class="btn-share-file px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-semibold border border-sky-400/30 transition cursor-pointer" title="Direct Share to Apps / Copy Link">Share</button>
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
     }
 // -------------------------------------------------------------
 // NATIVE DIRECT WEB SHARE ENGINE (INVOKES OS/BROWSER SHARE SHEET)
@@ -5389,6 +5607,473 @@ document.addEventListener("DOMContentLoaded", () => {
     setTimeout(syncActivePlanFromYourPlans, 300);
     setTimeout(syncActivePlanFromYourPlans, 1000);
 });
+</script>
+
+<!-- EDIT STOREFRONT PRODUCT MODAL -->
+<div id="storeProductModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+  <div class="obsidian-card max-w-lg w-full rounded-3xl p-6 sm:p-7 border border-emerald-500/30 space-y-4 max-h-[92vh] overflow-y-auto custom-scroll">
+    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+      <h3 class="text-sm font-black text-white">🛍️ Publish / Edit Store Listing</h3>
+      <button type="button" onclick="closeStoreProductModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+    </div>
+
+    <input type="hidden" id="spFileId">
+    <div class="space-y-3 text-xs">
+      <label class="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-400/30 px-3.5 py-2.5 cursor-pointer">
+        <span class="font-bold text-emerald-300">Publish to Public Storefront</span>
+        <input id="spIsListed" type="checkbox" class="accent-emerald-500 w-4 h-4">
+      </label>
+
+      <div>
+        <label class="block font-bold text-slate-300 mb-1">Product Title</label>
+        <input id="spTitle" type="text" placeholder="e.g. Cinema LUT Pack Vol. 2" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">Category</label>
+          <input id="spCategory" type="text" placeholder="Templates" class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">Sort Order</label>
+          <input id="spSortOrder" type="number" value="0" class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-300 mb-1">Cover Image URL (optional)</label>
+        <input id="spCoverUrl" type="url" placeholder="https://... (auto-fallback card if blank)" class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-300 mb-1">Description</label>
+        <textarea id="spDescription" rows="3" placeholder="Describe what buyers get..." class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none resize-none"></textarea>
+      </div>
+
+      <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-2.5">
+        <label class="flex items-center justify-between cursor-pointer">
+          <span class="font-bold text-white">$0 Free Lead Magnet (Email Capture)</span>
+          <input id="spIsFree" type="checkbox" onchange="toggleSpPriceInput()" class="accent-emerald-500 w-4 h-4">
+        </label>
+        <div id="spPriceWrap">
+          <label class="block font-bold text-slate-300 mb-1">Price (USD) — Auto-converted to INR for Indian buyers</label>
+          <input id="spPriceUsd" type="number" step="0.01" min="0" placeholder="9.00" class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 font-mono text-white focus:outline-none">
+        </div>
+      </div>
+
+      <div id="spErrorBox" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-rose-300 font-semibold"></div>
+
+      <div class="flex flex-wrap gap-2 pt-1">
+        <button type="button" onclick="copyDirectBuyLink(document.getElementById('spFileId').value)" class="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold cursor-pointer">Copy Buy Link</button>
+        <button type="button" onclick="openStoreEmbedModal(document.getElementById('spFileId').value)" class="flex-1 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 font-bold cursor-pointer">Embed Code</button>
+      </div>
+
+      <div class="flex gap-2 pt-2 border-t border-white/10">
+        <button type="button" onclick="closeStoreProductModal()" class="flex-1 py-2.5 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 font-bold cursor-pointer">Cancel</button>
+        <button type="button" id="spSaveBtn" onclick="saveStoreProduct()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg cursor-pointer">Save &amp; Sync</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EXTERNAL STORE EMBED CODE MODAL -->
+<div id="storeEmbedModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+  <div class="obsidian-card max-w-xl w-full rounded-3xl p-6 sm:p-7 border border-sky-500/30 space-y-4">
+    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+      <h3 class="text-sm font-black text-white">🔗 Embed Product in Your External Store</h3>
+      <button type="button" onclick="closeStoreEmbedModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+    </div>
+    <p class="text-xs text-slate-400">Paste either snippet into Shopify, WordPress, Framer, Webflow, or any custom HTML page. Checkout opens safely in a new tab.</p>
+    <div class="space-y-2 text-xs">
+      <div class="flex items-center justify-between">
+        <label class="font-bold text-slate-200">Option 1: Responsive &lt;iframe&gt; Buy Card</label>
+        <button type="button" onclick="copyTextValue('embIframeCode')" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-bold cursor-pointer">Copy</button>
+      </div>
+      <textarea id="embIframeCode" readonly rows="3" class="w-full rounded-xl p-3 bg-[#0a0f1d] border border-white/15 font-mono text-[11px] text-slate-200 focus:outline-none"></textarea>
+    </div>
+    <div class="space-y-2 text-xs">
+      <div class="flex items-center justify-between">
+        <label class="font-bold text-slate-200">Option 2: Clean HTML Direct Buy Button</label>
+        <button type="button" onclick="copyTextValue('embHtmlBtnCode')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold cursor-pointer">Copy</button>
+      </div>
+      <textarea id="embHtmlBtnCode" readonly rows="3" class="w-full rounded-xl p-3 bg-[#0a0f1d] border border-white/15 font-mono text-[11px] text-slate-200 focus:outline-none"></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// ZERO-FEE CREATOR STOREFRONT MANAGER (PHASE 1)
+// =====================================================================
+let sfState = { store: null, products: [], coupons: [], ledger: [], payout: {}, branding: {}, tier: 'free', is_pro_whitelabel: false };
+
+function sfEscape(val) {
+  return String(val ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function switchDashboardTab(tab, shouldScroll = false) {
+  const vaultSec = document.getElementById('vaultFilesSection');
+  const storeSec = document.getElementById('storefrontManagerSection');
+  const btnVault = document.getElementById('dashTabBtnVault');
+  const btnStore = document.getElementById('dashTabBtnStore');
+  if (!vaultSec || !storeSec) return;
+
+  if (tab === 'storefront') {
+    vaultSec.classList.add('hidden');
+    storeSec.classList.remove('hidden');
+    btnStore.className = 'px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 shadow transition cursor-pointer flex items-center gap-1.5';
+    btnVault.className = 'px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer';
+    loadStorefrontManager();
+  } else {
+    storeSec.classList.add('hidden');
+    vaultSec.classList.remove('hidden');
+    btnVault.className = 'px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow transition cursor-pointer';
+    btnStore.className = 'px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5';
+  }
+  if (shouldScroll) {
+    document.getElementById('dashboardTabAnchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+async function loadStorefrontManager() {
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  if (!uid) return;
+  try {
+    const [profRes, ledRes] = await Promise.all([
+      fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}`),
+      fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}`)
+    ]);
+    if (!profRes.ok) return;
+    const prof = await profRes.json();
+    const led = ledRes.ok ? await ledRes.json() : { orders: [] };
+    sfState = { ...prof, ledger: led.orders || [] };
+    renderStorefrontManager();
+  } catch (err) {
+    console.warn('Storefront load skipped:', err);
+  }
+}
+
+function renderStorefrontManager() {
+  // Stats
+  document.getElementById('sfStatLeads').textContent = sfState.stats?.total_leads ?? 0;
+  document.getElementById('sfStatOrders').textContent = sfState.stats?.paid_orders ?? 0;
+  document.getElementById('sfStatRevUsd').textContent = `$${Number(sfState.stats?.revenue_usd || 0).toFixed(2)}`;
+  document.getElementById('sfStatRevInr').textContent = `₹${Number(sfState.stats?.revenue_inr || 0).toFixed(2)}`;
+
+  // Branding inheritance preview
+  const accent = sfState.branding?.brand_accent_color || '#6366f1';
+  document.getElementById('sfBrandAccentSwatch').style.background = accent;
+  document.getElementById('sfBrandAccentHex').textContent = accent;
+  const logoBox = document.getElementById('sfBrandLogoPreview');
+  if (sfState.branding?.brand_logo_url) {
+    logoBox.innerHTML = `<img src="${sfEscape(sfState.branding.brand_logo_url)}" alt="Logo" class="w-full h-full object-contain rounded-lg" onerror="this.remove()">`;
+  }
+  document.getElementById('sfWhiteLabelBadge').classList.toggle('hidden', !sfState.is_pro_whitelabel);
+
+  // Payout hint
+  const payoutHint = document.getElementById('sfPayoutHint');
+  if (sfState.payout?.payout_connected) {
+    payoutHint.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300';
+    payoutHint.textContent = `✓ ${sfState.payout.payout_label || sfState.payout.payout_method.toUpperCase()} Ready`;
+  } else if (sfState.payout?.is_paid_tier) {
+    payoutHint.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300';
+    payoutHint.textContent = 'Connect PayPal/Cashfree for paid items';
+  } else {
+    payoutHint.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-300';
+    payoutHint.textContent = 'Free tier: $0 Lead Magnets active';
+  }
+
+  // Profile fields
+  if (sfState.store) {
+    document.getElementById('sfHandle').value = sfState.store.handle || '';
+    document.getElementById('sfDisplayName').value = sfState.store.display_name || '';
+    document.getElementById('sfHeadline').value = sfState.store.headline || '';
+    document.getElementById('sfWebsiteUrl').value = sfState.store.external_website_url || '';
+    document.getElementById('sfBannerUrl').value = sfState.store.banner_url || '';
+    document.getElementById('sfBio').value = sfState.store.bio || '';
+    document.getElementById('sfIsPublished').checked = Boolean(sfState.store.is_published);
+
+    const storeUrl = `/store/@${encodeURIComponent(sfState.store.handle)}`;
+    const liveBtn = document.getElementById('sfOpenLiveLink');
+    liveBtn.href = storeUrl;
+    liveBtn.classList.remove('hidden');
+    document.getElementById('quickViewLiveStoreBtn').href = storeUrl;
+    document.getElementById('quickStoreLinkBar').classList.remove('hidden');
+  }
+
+  // Products table
+  const prodTbody = document.getElementById('sfProductsTableBody');
+  const prods = sfState.products || [];
+  if (!prods.length) {
+    prodTbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">Upload a file to your Vault to publish it as a product.</td></tr>`;
+  } else {
+    prodTbody.innerHTML = prods.map(p => {
+      const priceLabel = p.is_free_lead_magnet || p.price_usd <= 0 ? 'FREE ($0)' : `$${Number(p.price_usd).toFixed(2)}`;
+      const statusPill = p.is_listed
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">Live</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 text-slate-400 border border-white/10">Hidden</span>`;
+      return `
+      <tr class="hover:bg-white/[0.02] transition">
+        <td class="py-3 px-3">
+          <div class="font-bold text-white truncate max-w-[220px]">${sfEscape(p.product_title || p.filename)}</div>
+          <div class="text-[10px] font-mono text-slate-400">${sfEscape(p.ext)} • ${sfEscape(p.size_label)}</div>
+        </td>
+        <td class="py-3 px-3 text-slate-300">${sfEscape(p.category || 'General')}</td>
+        <td class="py-3 px-3 font-mono font-bold ${p.is_free_lead_magnet ? 'text-emerald-300' : 'text-white'}">${priceLabel}</td>
+        <td class="py-3 px-3">${statusPill}</td>
+        <td class="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+          <button type="button" onclick="openStoreProductModal('${sfEscape(p.id)}')" class="px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white font-bold cursor-pointer">Edit</button>
+          <button type="button" onclick="copyDirectBuyLink('${sfEscape(p.id)}')" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-semibold cursor-pointer">Buy Link</button>
+          <button type="button" onclick="openStoreEmbedModal('${sfEscape(p.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 font-semibold cursor-pointer">Embed</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Coupons list
+  const cList = document.getElementById('sfCouponsList');
+  const coupons = sfState.coupons || [];
+  if (!coupons.length) {
+    cList.innerHTML = `<div class="text-slate-400 text-center py-4">No promo codes yet.</div>`;
+  } else {
+    cList.innerHTML = coupons.map(c => `
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-black text-white">${sfEscape(c.code)}</span>
+            <span class="text-[10px] font-bold text-emerald-300">${c.discount_percent}% OFF</span>
+          </div>
+          <div class="text-[10px] text-slate-400 font-mono">Used ${c.used_count}${c.max_uses > 0 ? '/' + c.max_uses : ' (∞)'}${c.expires_at ? ' • Exp ' + sfEscape(c.expires_at) : ''}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="toggleStoreCoupon(${c.id}, ${!c.is_active})" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${c.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-400'}">${c.is_active ? 'Active' : 'Paused'}</button>
+          <button type="button" onclick="deleteStoreCoupon(${c.id})" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-300 text-[10px] font-bold cursor-pointer">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // Ledger table
+  const lBody = document.getElementById('sfLedgerTableBody');
+  const orders = sfState.ledger || [];
+  if (!orders.length) {
+    lBody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">No orders or leads captured yet.</td></tr>`;
+  } else {
+    lBody.innerHTML = orders.map(o => {
+      const sym = o.currency === 'INR' ? '₹' : '$';
+      const amtText = o.gateway === 'free' ? '$0 FREE' : `${sym}${Number(o.amount || 0).toFixed(2)}`;
+      const statusCls = (o.status === 'paid' || o.status === 'completed') ? 'text-emerald-300 bg-emerald-500/15' : 'text-amber-300 bg-amber-500/15';
+      return `
+      <tr class="hover:bg-white/[0.02]">
+        <td class="py-2 px-2">
+          <div class="font-semibold text-white">${sfEscape(o.buyer_email)}</div>
+          <div class="text-[9px] font-mono text-slate-500">${sfEscape(o.created_at)}</div>
+        </td>
+        <td class="py-2 px-2 text-slate-300 truncate max-w-[140px]">${sfEscape(o.product_title)}</td>
+        <td class="py-2 px-2 font-mono uppercase text-sky-300">${sfEscape(o.gateway)}</td>
+        <td class="py-2 px-2 font-mono font-bold text-white">${amtText}${o.coupon_code ? ` <span class="text-[9px] text-indigo-300">(${sfEscape(o.coupon_code)})</span>` : ''}</td>
+        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded font-bold uppercase text-[9px] ${statusCls}">${sfEscape(o.status)}</span></td>
+      </tr>`;
+    }).join('');
+  }
+}
+
+async function saveStorefrontProfile() {
+  const btn = document.getElementById('sfSaveProfileBtn');
+  const statusEl = document.getElementById('sfProfileStatus');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  statusEl.classList.add('hidden');
+  try {
+    const res = await fetch('/api/store/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: currentUserId || localStorage.getItem('user_email'),
+        handle: document.getElementById('sfHandle').value,
+        display_name: document.getElementById('sfDisplayName').value,
+        headline: document.getElementById('sfHeadline').value,
+        external_website_url: document.getElementById('sfWebsiteUrl').value,
+        banner_url: document.getElementById('sfBannerUrl').value,
+        bio: document.getElementById('sfBio').value,
+        is_published: document.getElementById('sfIsPublished').checked
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Could not save store settings');
+    sfState.store = data.store;
+    renderStorefrontManager();
+    statusEl.className = 'text-xs font-semibold text-emerald-400';
+    statusEl.textContent = '✓ Storefront saved & synced!';
+    statusEl.classList.remove('hidden');
+  } catch (err) {
+    statusEl.className = 'text-xs font-semibold text-rose-400';
+    statusEl.textContent = err.message;
+    statusEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Storefront Settings';
+  }
+}
+
+function copyMainStoreLink() {
+  const handle = (sfState.store?.handle || document.getElementById('sfHandle')?.value || '').trim().replace(/^@/, '');
+  if (!handle) { alert('Claim and save your @handle first.'); return; }
+  const url = `${window.location.origin}/store/@${handle}`;
+  navigator.clipboard?.writeText(url).then(() => alert(`Store link copied!\n${url}`)).catch(() => prompt('Store URL:', url));
+}
+
+function copyDirectBuyLink(fileId) {
+  const handle = (sfState.store?.handle || document.getElementById('sfHandle')?.value || '').trim().replace(/^@/, '');
+  const url = handle ? `${window.location.origin}/store/@${handle}?product=${encodeURIComponent(fileId)}` : `${window.location.origin}/embed/product/${encodeURIComponent(fileId)}`;
+  navigator.clipboard?.writeText(url).then(() => alert(`Direct Buy Link copied!\n${url}`)).catch(() => prompt('Direct Buy Link:', url));
+}
+
+function toggleSpPriceInput() {
+  const isFree = document.getElementById('spIsFree').checked;
+  document.getElementById('spPriceWrap').classList.toggle('opacity-40', isFree);
+  document.getElementById('spPriceUsd').disabled = isFree;
+  if (isFree) document.getElementById('spPriceUsd').value = '0';
+}
+
+function openStoreProductModal(fileId) {
+  const file = (sfState.products || []).find(p => p.id === fileId) || (allFiles || []).find(f => f.id === fileId);
+  if (!file) return;
+  document.getElementById('spFileId').value = file.id;
+  document.getElementById('spIsListed').checked = Boolean(file.is_listed);
+  document.getElementById('spTitle').value = file.product_title || file.filename || '';
+  document.getElementById('spCategory').value = file.category || 'General';
+  document.getElementById('spSortOrder').value = file.sort_order || 0;
+  document.getElementById('spCoverUrl').value = file.cover_image_url || '';
+  document.getElementById('spDescription').value = file.product_description || '';
+  const isFree = Boolean(file.is_free_lead_magnet ?? true) || Number(file.price_usd || 0) <= 0;
+  document.getElementById('spIsFree').checked = isFree;
+  document.getElementById('spPriceUsd').value = isFree ? '0' : Number(file.price_usd || 0).toFixed(2);
+  document.getElementById('spErrorBox').classList.add('hidden');
+  toggleSpPriceInput();
+  const modal = document.getElementById('storeProductModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeStoreProductModal() {
+  const modal = document.getElementById('storeProductModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+async function saveStoreProduct() {
+  const fileId = document.getElementById('spFileId').value;
+  const errBox = document.getElementById('spErrorBox');
+  const btn = document.getElementById('spSaveBtn');
+  errBox.classList.add('hidden');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  try {
+    const isFree = document.getElementById('spIsFree').checked;
+    const res = await fetch(`/api/store/product/${encodeURIComponent(fileId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: currentUserId || localStorage.getItem('user_email'),
+        is_listed: document.getElementById('spIsListed').checked,
+        product_title: document.getElementById('spTitle').value,
+        category: document.getElementById('spCategory').value,
+        sort_order: Number(document.getElementById('spSortOrder').value || 0),
+        cover_image_url: document.getElementById('spCoverUrl').value,
+        product_description: document.getElementById('spDescription').value,
+        is_free_lead_magnet: isFree,
+        price_usd: isFree ? 0 : Number(document.getElementById('spPriceUsd').value || 0)
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Could not save product');
+    closeStoreProductModal();
+    await loadDriveData();
+    await loadStorefrontManager();
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save & Sync';
+  }
+}
+
+function openStoreEmbedModal(fileId) {
+  const embedUrl = `${window.location.origin}/embed/product/${encodeURIComponent(fileId)}`;
+  const handle = (sfState.store?.handle || '').trim().replace(/^@/, '');
+  const buyUrl = handle ? `${window.location.origin}/store/@${handle}?product=${encodeURIComponent(fileId)}` : embedUrl;
+  const prod = (sfState.products || []).find(p => p.id === fileId) || (allFiles || []).find(f => f.id === fileId);
+  const title = (prod?.product_title || prod?.filename || 'Get Instant Download').replace(/"/g, '&quot;');
+
+  document.getElementById('embIframeCode').value =
+    `<iframe src="${embedUrl}" width="380" height="460" style="border:0;border-radius:16px;overflow:hidden;max-width:100%;" loading="lazy" allow="payment"></iframe>`;
+  document.getElementById('embHtmlBtnCode').value =
+    `<a href="${buyUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;border-radius:12px;background:linear-gradient(135deg,#10b981,#4f46e5);color:#ffffff;font-family:sans-serif;font-weight:700;text-decoration:none;">Buy ${title}</a>`;
+  const modal = document.getElementById('storeEmbedModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeStoreEmbedModal() {
+  const modal = document.getElementById('storeEmbedModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function copyTextValue(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  navigator.clipboard?.writeText(el.value).then(() => alert('Snippet copied to clipboard!')).catch(() => { el.select(); document.execCommand('copy'); });
+}
+
+async function createStoreCoupon() {
+  const code = (document.getElementById('sfCouponCode').value || '').trim().toUpperCase();
+  const discount_percent = Number(document.getElementById('sfCouponPct').value || 0);
+  const max_uses = Number(document.getElementById('sfCouponMaxUses').value || 0);
+  const expires_at = (document.getElementById('sfCouponExpiry').value || '').trim();
+  if (!code || discount_percent <= 0) { alert('Enter a promo code and discount % (1-100).'); return; }
+  const res = await fetch('/api/store/coupons', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email'), code, discount_percent, max_uses, expires_at })
+  });
+  const data = await res.json();
+  if (!res.ok) { alert(data.detail || 'Could not create promo code.'); return; }
+  document.getElementById('sfCouponCode').value = '';
+  document.getElementById('sfCouponPct').value = '';
+  document.getElementById('sfCouponMaxUses').value = '';
+  document.getElementById('sfCouponExpiry').value = '';
+  await loadStorefrontManager();
+}
+
+async function toggleStoreCoupon(id, isActive) {
+  await fetch(`/api/store/coupons/${id}/toggle`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email'), is_active: isActive })
+  });
+  await loadStorefrontManager();
+}
+
+async function deleteStoreCoupon(id) {
+  if (!confirm('Delete this promo code?')) return;
+  await fetch(`/api/store/coupons/${id}?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email'))}`, { method: 'DELETE' });
+  await loadStorefrontManager();
+}
+
+function exportStoreLedgerCsv() {
+  const rows = sfState.ledger || [];
+  if (!rows.length) { alert('No ledger rows to export yet.'); return; }
+  const header = ['date', 'buyer_email', 'product', 'gateway', 'amount', 'currency', 'coupon', 'status', 'tx_ref'];
+  const csv = [header.join(','), ...rows.map(r => header.map(k => `"${String(r[k === 'date' ? 'created_at' : k === 'product' ? 'product_title' : k === 'coupon' ? 'coupon_code' : k] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'zephyr_store_ledger.csv';
+  a.click();
+}
 </script>
 
 </body>

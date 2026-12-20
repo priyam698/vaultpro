@@ -98,7 +98,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         response: Response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
+        if request.url.path.startswith("/embed/"):
+            response.headers["Content-Security-Policy"] = "frame-ancestors *"
+        else:
+            response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
@@ -3933,8 +3936,26 @@ async def get_drive_files(user_id: str):
         return []
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
-    files = cursor.fetchall()
+    try:
+        cursor.execute("""
+            SELECT id, filename, file_type, size_bytes, created_at,
+                   COALESCE(is_listed, FALSE) AS is_listed,
+                   product_title,
+                   product_description,
+                   COALESCE(category, 'General') AS category,
+                   cover_image_url,
+                   COALESCE(price_usd, 0.00) AS price_usd,
+                   COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                   COALESCE(sort_order, 0) AS sort_order
+            FROM drive_files
+            WHERE user_id = %s
+            ORDER BY created_at DESC
+        """, (user_id,))
+        files = cursor.fetchall()
+    except Exception:
+        conn.rollback()
+        cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
+        files = cursor.fetchall()
     conn.close()
 
     return [
@@ -3944,7 +3965,15 @@ async def get_drive_files(user_id: str):
             "file_type": f["file_type"] or "Unknown",
             "size_bytes": f["size_bytes"],
             "size_mb": round(f["size_bytes"] / (1024 * 1024), 2),
-            "created_at": str(f["created_at"])[:19]
+            "created_at": str(f["created_at"])[:19],
+            "is_listed": bool(f.get("is_listed", False)),
+            "product_title": f.get("product_title") or "",
+            "product_description": f.get("product_description") or "",
+            "category": f.get("category") or "General",
+            "cover_image_url": f.get("cover_image_url") or "",
+            "price_usd": float(f.get("price_usd") or 0.0),
+            "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)),
+            "sort_order": int(f.get("sort_order") or 0),
         }
         for f in files
     ]
@@ -6470,6 +6499,1399 @@ async def post_zephyr_analytics(request: Request):
     db["events"] = db["events"][:25]
     save_analytics_db(db)
     return db
+# ==============================================================================
+# ZERO-FEE CREATOR STOREFRONT (PHASE 1) — MULTI-TENANT, 100% ZERO-CODE
+# ==============================================================================
+RESERVED_STORE_HANDLES = {
+    "admin", "api", "auth", "branding", "changelog", "contact", "dashboard",
+    "dmca", "download", "embed", "encryption", "favicon", "health", "login",
+    "pricing", "privacy", "products", "r2-direct", "security", "share",
+    "sign", "signup", "static", "store", "support", "terms", "whitepaper",
+    "zephyr", "zero-knowledge"
+}
+
+
+def _init_storefront_db():
+    if not DATABASE_URL:
+        return
+    conn = None
+    try:
+        conn = get_db()
+        conn.rollback()
+        cursor = conn.cursor()
+        statements = [
+            """
+            CREATE TABLE IF NOT EXISTS creator_stores (
+                user_id VARCHAR(120) PRIMARY KEY,
+                handle VARCHAR(60) UNIQUE NOT NULL,
+                display_name VARCHAR(120),
+                headline VARCHAR(180),
+                bio TEXT,
+                banner_url TEXT,
+                external_website_url TEXT,
+                is_published BOOLEAN DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """,
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_listed BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS product_title VARCHAR(180);",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS product_description TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS category VARCHAR(60) DEFAULT 'General';",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS cover_image_url TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_usd NUMERIC(10, 2) DEFAULT 0.00;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_free_lead_magnet BOOLEAN DEFAULT TRUE;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;",
+            """
+            CREATE TABLE IF NOT EXISTS store_coupons (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR(120) NOT NULL,
+                code VARCHAR(40) NOT NULL,
+                discount_percent NUMERIC(5, 2) NOT NULL,
+                max_uses INT DEFAULT 0,
+                used_count INT DEFAULT 0,
+                expires_at TIMESTAMP,
+                is_active BOOLEAN DEFAULT TRUE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (user_id, code)
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS store_leads_orders (
+                id SERIAL PRIMARY KEY,
+                creator_user_id VARCHAR(120) NOT NULL,
+                file_id VARCHAR(64),
+                buyer_email VARCHAR(255) NOT NULL,
+                gateway VARCHAR(30) NOT NULL,
+                amount NUMERIC(10, 2) DEFAULT 0.00,
+                currency VARCHAR(10) DEFAULT 'USD',
+                coupon_code VARCHAR(40),
+                tx_ref VARCHAR(64) UNIQUE,
+                unlock_token VARCHAR(80) UNIQUE,
+                status VARCHAR(30) DEFAULT 'pending',
+                coupon_counted BOOLEAN DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_creator_stores_handle ON creator_stores (LOWER(handle));",
+            "CREATE INDEX IF NOT EXISTS idx_drive_files_store ON drive_files (user_id, is_listed);",
+            "CREATE INDEX IF NOT EXISTS idx_store_coupons_user ON store_coupons (user_id, UPPER(code));",
+            "CREATE INDEX IF NOT EXISTS idx_store_orders_creator ON store_leads_orders (creator_user_id, created_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_store_orders_txref ON store_leads_orders (tx_ref);",
+        ]
+        for stmt in statements:
+            try:
+                cursor.execute(stmt)
+                conn.commit()
+            except Exception as ex:
+                conn.rollback()
+                print(f"[STOREFRONT MIGRATION NOTICE]: {ex}", flush=True)
+        cursor.close()
+        print("[STOREFRONT DB]: Schema verified.", flush=True)
+    except Exception as e:
+        print(f"[STOREFRONT DB INIT NOTICE]: {e}", flush=True)
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+_init_storefront_db()
+
+
+def _validate_store_handle(raw_handle: str) -> str:
+    handle = (raw_handle or "").strip().lstrip("@").lower()
+    if not re.match(r"^[a-z0-9][a-z0-9_-]{2,39}$", handle):
+        raise HTTPException(
+            status_code=400,
+            detail="Handle must be 3-40 characters using lowercase letters, numbers, hyphens, or underscores."
+        )
+    if handle in RESERVED_STORE_HANDLES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"The handle '@{handle}' is reserved. Please choose another."
+        )
+    return handle
+
+
+def _sanitize_external_url(url: Optional[str]) -> str:
+    val = (url or "").strip()
+    if not val:
+        return ""
+    if not (val.startswith("https://") or val.startswith("http://")):
+        val = "https://" + val
+    parsed = urllib.parse.urlparse(val)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    return val[:500]
+
+
+def _format_file_size(size_bytes: int) -> str:
+    try:
+        b = max(0, int(size_bytes or 0))
+    except Exception:
+        b = 0
+    if b < 1024:
+        return f"{b} B"
+    if b < 1024 ** 2:
+        return f"{b / 1024:.1f} KB"
+    if b < 1024 ** 3:
+        return f"{b / (1024 ** 2):.2f} MB"
+    return f"{b / (1024 ** 3):.2f} GB"
+
+
+def _extract_file_ext(filename: str) -> str:
+    if not filename or "." not in filename:
+        return "FILE"
+    ext = filename.rsplit(".", 1)[-1].strip().upper()
+    return ext[:8] if ext else "FILE"
+
+
+def _get_live_inr_rate() -> float:
+    try:
+        fx = fetch_live_global_fx() or {}
+        inr = ((fx.get("rates") or {}).get("INR") or {}).get("market_rate")
+        if inr and float(inr) > 10:
+            return float(inr)
+    except Exception:
+        pass
+    return 84.50
+
+
+def _detect_buyer_is_india(request: Request) -> bool:
+    country = (
+        request.headers.get("cf-ipcountry")
+        or request.headers.get("x-vercel-ip-country")
+        or request.headers.get("x-country-code")
+        or ""
+    ).strip().upper()
+    if country == "IN":
+        return True
+    if country and country != "XX":
+        return False
+    accept_lang = (request.headers.get("accept-language") or "").lower()
+    if "en-in" in accept_lang or "hi-in" in accept_lang or "-in" in accept_lang:
+        return True
+    return False
+
+
+def _get_session_email(request: Request) -> str:
+    email = (
+        request.cookies.get("user_email")
+        or request.cookies.get("email")
+        or request.cookies.get("zephyr_email")
+        or request.cookies.get("auth_email")
+        or ""
+    ).strip()
+    if not email and hasattr(request, "session"):
+        try:
+            email = str(request.session.get("user_email") or "").strip()
+        except Exception:
+            email = ""
+    return email
+
+
+def _resolve_authenticated_store_user(request: Request, explicit_user_id: Optional[str] = None) -> dict:
+    """
+    Matches the exact auth/user identification pattern used by /api/drive/* and /api/branding/*,
+    and blocks cross-account IDOR whenever a session/cookie identity is present.
+    """
+    session_email = _get_session_email(request)
+    req_ident = str(explicit_user_id or "").strip() or session_email
+
+    if not req_ident:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT * FROM users WHERE user_id = %s OR LOWER(email) = LOWER(%s) LIMIT 1",
+            (req_ident, req_ident)
+        )
+        user = cursor.fetchone()
+    finally:
+        conn.close()
+
+    if not user:
+        if session_email and explicit_user_id and session_email.lower() != explicit_user_id.lower():
+            raise HTTPException(status_code=403, detail="Unauthorized access to this creator account.")
+        raise HTTPException(status_code=404, detail="Creator account not found.")
+
+    user_dict = dict(user)
+    db_email = str(user_dict.get("email") or "").strip().lower()
+    if session_email and db_email and session_email.lower() != db_email:
+        raise HTTPException(status_code=403, detail="Forbidden: session does not own this storefront.")
+
+    return user_dict
+
+
+def _extract_creator_payout_summary(user_dict: dict) -> dict:
+    is_paid_tier = _is_user_on_paid_plan(user_dict)
+    method = str(user_dict.get("payout_method") or "").strip().lower()
+    enabled = bool(user_dict.get("stripe_payouts_enabled")) and bool(user_dict.get("payout_details"))
+    label = ""
+    if enabled and method in ("paypal", "cashfree", "qr", "upi", "wise", "bank"):
+        try:
+            details = json.loads(user_dict.get("payout_details") or "{}")
+        except Exception:
+            details = {}
+        label = details.get("label") or method.upper()
+    return {
+        "is_paid_tier": is_paid_tier,
+        "payout_connected": enabled and method in ("paypal", "cashfree"),
+        "payout_method": method if (enabled and method in ("paypal", "cashfree")) else "",
+        "payout_label": label,
+        "has_paypal": enabled and method == "paypal",
+        "has_cashfree": enabled and method == "cashfree",
+    }
+
+
+def _send_store_unlock_email_sync(
+    buyer_email: str,
+    product_title: str,
+    download_url: str,
+    store_name: str,
+    amount_label: str,
+    tx_ref: str,
+) -> bool:
+    try:
+        brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
+        system_sender = os.getenv("SENDER_EMAIL", "priyamrana069@gmail.com").strip()
+        if not brevo_api_key or not buyer_email or "@" not in buyer_email:
+            return False
+
+        safe_store = (store_name or "Zephyr Creator Store").replace("<", "&lt;").replace(">", "&gt;")
+        safe_title = (product_title or "Digital Download").replace("<", "&lt;").replace(">", "&gt;")
+        safe_amount = (amount_label or "FREE").replace("<", "&lt;").replace(">", "&gt;")
+
+        html_content = f"""
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+        <body style="margin:0;padding:0;background-color:#070a12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+          <div style="max-width:560px;margin:28px auto;background:#0f1628;border:1px solid #1e293b;border-radius:20px;overflow:hidden;">
+            <div style="background:linear-gradient(135deg,#10b981 0%,#4f46e5 100%);padding:28px;text-align:center;">
+              <h1 style="color:#fff;margin:0;font-size:22px;font-weight:800;">Your Download Is Ready</h1>
+              <p style="color:#e0f2fe;margin:8px 0 0;font-size:13px;">{safe_store} &bull; {safe_amount}</p>
+            </div>
+            <div style="padding:30px;color:#e2e8f0;">
+              <p style="font-size:14px;line-height:1.6;margin-top:0;">
+                Thank you! Your instant access to <strong style="color:#fff;">{safe_title}</strong> has been unlocked.
+              </p>
+              <div style="text-align:center;margin:26px 0;">
+                <a href="{download_url}" style="background:linear-gradient(135deg,#4f46e5,#06b6d4);color:#fff;padding:13px 30px;font-weight:700;text-decoration:none;border-radius:12px;display:inline-block;font-size:14px;">
+                  Download Now
+                </a>
+              </div>
+              <p style="font-size:12px;color:#94a3b8;line-height:1.5;margin-bottom:0;">
+                Reference: <code style="color:#a5b4fc;">{tx_ref}</code><br>
+                Save this email so you can re-download your file anytime.
+              </p>
+            </div>
+          </div>
+        </body>
+        </html>
+        """
+
+        payload = {
+            "sender": {"name": store_name or "Zephyr Storefront", "email": system_sender},
+            "to": [{"email": buyer_email}],
+            "replyTo": {"email": system_sender},
+            "subject": f"Download Ready: {product_title} [{tx_ref}]",
+            "htmlContent": html_content,
+        }
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "api-key": brevo_api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            print(f"[STOREFRONT EMAIL] Sent download link to {buyer_email} (status {resp.status})", flush=True)
+            return True
+    except Exception as ex:
+        print(f"[STOREFRONT EMAIL NOTICE]: {ex}", flush=True)
+        return False
+
+
+def _lookup_valid_coupon(cursor, creator_user_id: str, raw_code: str) -> Optional[dict]:
+    code = (raw_code or "").strip().upper()
+    if not code:
+        return None
+    cursor.execute("""
+        SELECT id, code, discount_percent, max_uses, used_count, expires_at, is_active
+        FROM store_coupons
+        WHERE user_id = %s AND UPPER(code) = %s
+        LIMIT 1
+    """, (creator_user_id, code))
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="Invalid promo code.")
+    coupon = dict(row)
+    if not coupon.get("is_active"):
+        raise HTTPException(status_code=400, detail="This promo code is currently paused.")
+    exp = coupon.get("expires_at")
+    if exp:
+        exp_naive = exp.astimezone(timezone.utc).replace(tzinfo=None) if getattr(exp, "tzinfo", None) else exp
+        if exp_naive < datetime.utcnow():
+            raise HTTPException(status_code=400, detail="This promo code has expired.")
+    max_uses = int(coupon.get("max_uses") or 0)
+    used_count = int(coupon.get("used_count") or 0)
+    if max_uses > 0 and used_count >= max_uses:
+        raise HTTPException(status_code=400, detail="This promo code has reached its usage limit.")
+    return coupon
+
+
+def _increment_coupon_atomic(cursor, coupon_id: int, creator_user_id: str) -> bool:
+    cursor.execute("""
+        UPDATE store_coupons
+        SET used_count = used_count + 1
+        WHERE id = %s AND user_id = %s AND (max_uses = 0 OR used_count < max_uses)
+        RETURNING id
+    """, (coupon_id, creator_user_id))
+    return cursor.fetchone() is not None
+
+
+def _compute_discounted_usd(base_price: float, coupon: Optional[dict]) -> float:
+    base = max(0.0, round(float(base_price or 0.0), 2))
+    if not coupon or base <= 0:
+        return base
+    pct = min(100.0, max(0.0, float(coupon.get("discount_percent") or 0.0)))
+    return round(max(0.0, base * (1.0 - pct / 100.0)), 2)
+
+
+# ----------------- Storefront Manager APIs (Authenticated & Scoped) -----------------
+@app.get("/api/store/profile")
+async def get_store_profile(request: Request, user_id: Optional[str] = None):
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = user_dict["user_id"]
+    tier, _, _ = resolve_user_tier(user_dict)
+    payout = _extract_creator_payout_summary(user_dict)
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT * FROM creator_stores WHERE user_id = %s LIMIT 1", (uid,))
+        store = cursor.fetchone()
+
+        cursor.execute("""
+            SELECT id, filename, file_type, size_bytes, created_at,
+                   COALESCE(is_listed, FALSE) AS is_listed,
+                   product_title, product_description,
+                   COALESCE(category, 'General') AS category,
+                   cover_image_url,
+                   COALESCE(price_usd, 0.00) AS price_usd,
+                   COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                   COALESCE(sort_order, 0) AS sort_order
+            FROM drive_files
+            WHERE user_id = %s
+            ORDER BY sort_order ASC, created_at DESC
+        """, (uid,))
+        files = cursor.fetchall()
+
+        cursor.execute("""
+            SELECT id, code, discount_percent, max_uses, used_count, expires_at, is_active, created_at
+            FROM store_coupons
+            WHERE user_id = %s
+            ORDER BY created_at DESC
+        """, (uid,))
+        coupons = cursor.fetchall()
+
+        cursor.execute("""
+            SELECT COUNT(*) AS total_orders,
+                   COUNT(*) FILTER (WHERE gateway = 'free' AND status IN ('completed', 'paid')) AS total_leads,
+                   COUNT(*) FILTER (WHERE gateway != 'free' AND status IN ('completed', 'paid')) AS paid_orders,
+                   COALESCE(SUM(CASE WHEN currency = 'USD' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_usd,
+                   COALESCE(SUM(CASE WHEN currency = 'INR' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_inr
+            FROM store_leads_orders
+            WHERE creator_user_id = %s
+        """, (uid,))
+        stats = cursor.fetchone() or {}
+    finally:
+        conn.close()
+
+    store_data = None
+    if store:
+        store_data = {
+            "handle": store["handle"],
+            "display_name": store.get("display_name") or "",
+            "headline": store.get("headline") or "",
+            "bio": store.get("bio") or "",
+            "banner_url": store.get("banner_url") or "",
+            "external_website_url": store.get("external_website_url") or "",
+            "is_published": bool(store.get("is_published", False)),
+            "updated_at": str(store.get("updated_at") or "")[:19],
+        }
+
+    return {
+        "user_id": uid,
+        "tier": tier,
+        "is_pro_whitelabel": tier == "pro",
+        "branding": {
+            "brand_title": user_dict.get("brand_title") or "",
+            "brand_logo_url": user_dict.get("brand_logo_url") or "",
+            "brand_accent_color": user_dict.get("brand_accent_color") or "#6366f1",
+        },
+        "payout": payout,
+        "store": store_data,
+        "inr_rate": _get_live_inr_rate(),
+        "products": [
+            {
+                "id": str(f["id"]),
+                "filename": f["filename"],
+                "file_type": f.get("file_type") or "",
+                "ext": _extract_file_ext(f["filename"]),
+                "size_bytes": int(f.get("size_bytes") or 0),
+                "size_label": _format_file_size(f.get("size_bytes") or 0),
+                "is_listed": bool(f.get("is_listed", False)),
+                "product_title": f.get("product_title") or f["filename"],
+                "product_description": f.get("product_description") or "",
+                "category": f.get("category") or "General",
+                "cover_image_url": f.get("cover_image_url") or "",
+                "price_usd": float(f.get("price_usd") or 0.0),
+                "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)),
+                "sort_order": int(f.get("sort_order") or 0),
+            }
+            for f in files
+        ],
+        "coupons": [
+            {
+                "id": c["id"],
+                "code": c["code"],
+                "discount_percent": float(c["discount_percent"]),
+                "max_uses": int(c.get("max_uses") or 0),
+                "used_count": int(c.get("used_count") or 0),
+                "expires_at": str(c["expires_at"])[:10] if c.get("expires_at") else "",
+                "is_active": bool(c.get("is_active", True)),
+            }
+            for c in coupons
+        ],
+        "stats": {
+            "total_orders": int(stats.get("total_orders") or 0),
+            "total_leads": int(stats.get("total_leads") or 0),
+            "paid_orders": int(stats.get("paid_orders") or 0),
+            "revenue_usd": round(float(stats.get("revenue_usd") or 0.0), 2),
+            "revenue_inr": round(float(stats.get("revenue_inr") or 0.0), 2),
+        },
+    }
+
+
+@app.post("/api/store/profile")
+async def save_store_profile(request: Request, payload: dict):
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    uid = user_dict["user_id"]
+
+    handle = _validate_store_handle(payload.get("handle") or "")
+    display_name = str(payload.get("display_name") or "").strip()[:120]
+    headline = str(payload.get("headline") or "").strip()[:180]
+    bio = str(payload.get("bio") or "").strip()[:1500]
+    banner_url = _sanitize_external_url(payload.get("banner_url"))
+    external_website_url = _sanitize_external_url(payload.get("external_website_url"))
+    is_published = bool(payload.get("is_published", False))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT user_id FROM creator_stores WHERE LOWER(handle) = %s AND user_id != %s LIMIT 1",
+            (handle, uid)
+        )
+        if cursor.fetchone():
+            raise HTTPException(status_code=409, detail=f"@{handle} is already claimed by another creator.")
+
+        cursor.execute("""
+            INSERT INTO creator_stores (
+                user_id, handle, display_name, headline, bio,
+                banner_url, external_website_url, is_published, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (user_id) DO UPDATE SET
+                handle = EXCLUDED.handle,
+                display_name = EXCLUDED.display_name,
+                headline = EXCLUDED.headline,
+                bio = EXCLUDED.bio,
+                banner_url = EXCLUDED.banner_url,
+                external_website_url = EXCLUDED.external_website_url,
+                is_published = EXCLUDED.is_published,
+                updated_at = CURRENT_TIMESTAMP
+            RETURNING handle, display_name, headline, bio, banner_url, external_website_url, is_published
+        """, (uid, handle, display_name, headline, bio, banner_url, external_website_url, is_published))
+        saved = cursor.fetchone()
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to save store profile: {str(e)}")
+    finally:
+        conn.close()
+
+    base_url = _get_public_base_url(request)
+    return {
+        "success": True,
+        "store": {
+            "handle": saved["handle"],
+            "display_name": saved.get("display_name") or "",
+            "headline": saved.get("headline") or "",
+            "bio": saved.get("bio") or "",
+            "banner_url": saved.get("banner_url") or "",
+            "external_website_url": saved.get("external_website_url") or "",
+            "is_published": bool(saved.get("is_published", False)),
+        },
+        "store_url": f"{base_url}/store/@{saved['handle']}",
+    }
+
+
+@app.post("/api/store/product/{file_id}")
+async def update_store_product(file_id: str, request: Request, payload: dict):
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    uid = user_dict["user_id"]
+
+    is_listed = bool(payload.get("is_listed", False))
+    product_title = str(payload.get("product_title") or "").strip()[:180]
+    product_description = str(payload.get("product_description") or "").strip()[:2000]
+    category = str(payload.get("category") or "General").strip()[:60] or "General"
+    cover_image_url = _sanitize_external_url(payload.get("cover_image_url"))
+    is_free = bool(payload.get("is_free_lead_magnet", False))
+    try:
+        price_usd = round(max(0.0, float(payload.get("price_usd") or 0.0)), 2)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid price value.")
+    try:
+        sort_order = int(payload.get("sort_order") or 0)
+    except Exception:
+        sort_order = 0
+
+    if is_free or price_usd <= 0.0:
+        is_free = True
+        price_usd = 0.0
+    else:
+        if price_usd < 1.0:
+            raise HTTPException(status_code=400, detail="Paid product minimum price is $1.00 USD (or select $0 Free Lead Magnet).")
+        payout = _extract_creator_payout_summary(user_dict)
+        if is_listed and not payout["is_paid_tier"]:
+            raise HTTPException(
+                status_code=403,
+                detail="Upgrade Required: Paid storefront products require Zephyr Plus ($3/mo) or Pro ($5/mo), matching Escrow rules. Free $0 Lead Magnets are available on all tiers."
+            )
+        if is_listed and not payout["payout_connected"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Connect a verified PayPal or Cashfree payout account in the Escrow panel before publishing paid products."
+            )
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT id, filename FROM drive_files WHERE id = %s AND user_id = %s LIMIT 1",
+            (file_id, uid)
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
+
+        final_title = product_title or existing["filename"]
+        cursor.execute("""
+            UPDATE drive_files
+            SET is_listed = %s,
+                product_title = %s,
+                product_description = %s,
+                category = %s,
+                cover_image_url = %s,
+                price_usd = %s,
+                is_free_lead_magnet = %s,
+                sort_order = %s
+            WHERE id = %s AND user_id = %s
+        """, (
+            is_listed, final_title, product_description, category,
+            cover_image_url, price_usd, is_free, sort_order,
+            file_id, uid
+        ))
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update product: {str(e)}")
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "product": {
+            "id": file_id,
+            "is_listed": is_listed,
+            "product_title": final_title,
+            "product_description": product_description,
+            "category": category,
+            "cover_image_url": cover_image_url,
+            "price_usd": price_usd,
+            "is_free_lead_magnet": is_free,
+            "sort_order": sort_order,
+        }
+    }
+
+
+@app.post("/api/store/coupons")
+async def create_store_coupon(request: Request, payload: dict):
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    uid = user_dict["user_id"]
+
+    code = str(payload.get("code") or "").strip().upper()
+    if not re.match(r"^[A-Z0-9_-]{3,24}$", code):
+        raise HTTPException(status_code=400, detail="Coupon code must be 3-24 uppercase letters, numbers, hyphens, or underscores.")
+
+    try:
+        discount_percent = round(float(payload.get("discount_percent") or 0), 2)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid discount percentage.")
+    if discount_percent <= 0 or discount_percent > 100:
+        raise HTTPException(status_code=400, detail="Discount percent must be between 1 and 100.")
+
+    try:
+        max_uses = max(0, int(payload.get("max_uses") or 0))
+    except Exception:
+        max_uses = 0
+
+    expires_at = None
+    raw_exp = str(payload.get("expires_at") or "").strip()
+    if raw_exp:
+        try:
+            expires_at = datetime.fromisoformat(raw_exp.replace("Z", "+00:00"))
+            if getattr(expires_at, "tzinfo", None):
+                expires_at = expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+            expires_at = expires_at.replace(hour=23, minute=59, second=59)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid expiry date format (use YYYY-MM-DD).")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            INSERT INTO store_coupons (user_id, code, discount_percent, max_uses, expires_at, is_active)
+            VALUES (%s, %s, %s, %s, %s, TRUE)
+            RETURNING id, code, discount_percent, max_uses, used_count, expires_at, is_active
+        """, (uid, code, discount_percent, max_uses, expires_at))
+        row = cursor.fetchone()
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        if "unique" in str(e).lower():
+            raise HTTPException(status_code=409, detail=f"Promo code '{code}' already exists.")
+        raise HTTPException(status_code=500, detail=f"Could not create coupon: {str(e)}")
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "coupon": {
+            "id": row["id"],
+            "code": row["code"],
+            "discount_percent": float(row["discount_percent"]),
+            "max_uses": int(row.get("max_uses") or 0),
+            "used_count": int(row.get("used_count") or 0),
+            "expires_at": str(row["expires_at"])[:10] if row.get("expires_at") else "",
+            "is_active": bool(row.get("is_active", True)),
+        }
+    }
+
+
+@app.patch("/api/store/coupons/{coupon_id}/toggle")
+async def toggle_store_coupon(coupon_id: int, request: Request, payload: dict):
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    uid = user_dict["user_id"]
+    is_active = bool(payload.get("is_active", True))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "UPDATE store_coupons SET is_active = %s WHERE id = %s AND user_id = %s RETURNING id, is_active",
+            (is_active, coupon_id, uid)
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Coupon not found.")
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return {"success": True, "id": coupon_id, "is_active": bool(row["is_active"])}
+
+
+@app.delete("/api/store/coupons/{coupon_id}")
+async def delete_store_coupon(coupon_id: int, request: Request, user_id: Optional[str] = None):
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = user_dict["user_id"]
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "DELETE FROM store_coupons WHERE id = %s AND user_id = %s RETURNING id",
+            (coupon_id, uid)
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Coupon not found.")
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return {"success": True, "deleted_id": coupon_id}
+
+
+@app.get("/api/store/ledger")
+async def get_store_ledger(request: Request, user_id: Optional[str] = None):
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = user_dict["user_id"]
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            SELECT o.id, o.file_id, o.buyer_email, o.gateway, o.amount, o.currency,
+                   o.coupon_code, o.tx_ref, o.status, o.created_at,
+                   COALESCE(df.product_title, df.filename, 'Deleted File') AS product_title
+            FROM store_leads_orders o
+            LEFT JOIN drive_files df ON df.id = o.file_id AND df.user_id = o.creator_user_id
+            WHERE o.creator_user_id = %s
+            ORDER BY o.created_at DESC
+            LIMIT 250
+        """, (uid,))
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
+
+    return {
+        "orders": [
+            {
+                "id": r["id"],
+                "file_id": r.get("file_id") or "",
+                "product_title": r.get("product_title") or "Digital Product",
+                "buyer_email": r["buyer_email"],
+                "gateway": r["gateway"],
+                "amount": float(r.get("amount") or 0.0),
+                "currency": r.get("currency") or "USD",
+                "coupon_code": r.get("coupon_code") or "",
+                "tx_ref": r.get("tx_ref") or "",
+                "status": r.get("status") or "pending",
+                "created_at": str(r.get("created_at") or "")[:19],
+            }
+            for r in rows
+        ]
+    }
+
+
+# ----------------- Public Storefront, Embed & Checkout Routes -----------------
+def _serialize_public_product(row: dict, inr_rate: float) -> dict:
+    price_usd = 0.0 if row.get("is_free_lead_magnet") else round(float(row.get("price_usd") or 0.0), 2)
+    is_free = bool(row.get("is_free_lead_magnet")) or price_usd <= 0.0
+    return {
+        "id": str(row["id"]),
+        "filename": row["filename"],
+        "ext": _extract_file_ext(row["filename"]),
+        "file_type": row.get("file_type") or "",
+        "size_bytes": int(row.get("size_bytes") or 0),
+        "size_label": _format_file_size(row.get("size_bytes") or 0),
+        "title": row.get("product_title") or row["filename"],
+        "description": row.get("product_description") or "",
+        "category": row.get("category") or "General",
+        "cover_image_url": row.get("cover_image_url") or "",
+        "price_usd": price_usd,
+        "price_inr": 0.0 if is_free else round(max(1.0, price_usd * inr_rate), 2),
+        "is_free": is_free,
+    }
+
+
+@app.get("/store/@{handle}", response_class=HTMLResponse)
+async def public_creator_storefront(request: Request, handle: str):
+    clean_handle = (handle or "").strip().lstrip("@").lower()
+    inr_rate = _get_live_inr_rate()
+    is_india_default = _detect_buyer_is_india(request)
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            SELECT cs.*, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
+                   u.brand_title, u.brand_logo_url, u.brand_bg_url, u.brand_accent_color,
+                   u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.email AS creator_email
+            FROM creator_stores cs
+            JOIN users u ON u.user_id = cs.user_id
+            WHERE LOWER(cs.handle) = %s
+            LIMIT 1
+        """, (clean_handle,))
+        store = cursor.fetchone()
+        if not store or not store.get("is_published"):
+            return render_template("storefront.html", request, {
+                "not_found": True,
+                "requested_handle": clean_handle,
+                "store": None,
+                "products": [],
+                "categories": [],
+                "payout": {},
+                "accent_color": "#6366f1",
+                "hide_zephyr_badge": False,
+                "is_india_default": is_india_default,
+                "inr_rate": inr_rate,
+                "unlocked_tx": None,
+                "preselect_product": "",
+            })
+
+        cursor.execute("""
+            SELECT id, filename, file_type, size_bytes, product_title, product_description,
+                   COALESCE(category, 'General') AS category, cover_image_url,
+                   COALESCE(price_usd, 0.00) AS price_usd,
+                   COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                   COALESCE(sort_order, 0) AS sort_order
+            FROM drive_files
+            WHERE user_id = %s AND is_listed = TRUE
+            ORDER BY sort_order ASC, created_at DESC
+        """, (store["user_id"],))
+        product_rows = cursor.fetchall()
+
+        unlocked_tx = None
+        q_unlocked = request.query_params.get("unlocked")
+        q_tx_ref = (request.query_params.get("tx_ref") or "").strip()
+        q_file_id = (request.query_params.get("file_id") or "").strip()
+        if q_unlocked == "true" and q_tx_ref:
+            cursor.execute("""
+                SELECT o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                       COALESCE(df.product_title, df.filename, 'Your Download') AS product_title
+                FROM store_leads_orders o
+                LEFT JOIN drive_files df ON df.id = o.file_id
+                WHERE o.tx_ref = %s AND o.creator_user_id = %s AND o.status IN ('paid', 'completed')
+                LIMIT 1
+            """, (q_tx_ref, store["user_id"]))
+            u_row = cursor.fetchone()
+            if u_row:
+                unlocked_tx = {
+                    "tx_ref": u_row["tx_ref"],
+                    "file_id": u_row["file_id"] or q_file_id,
+                    "product_title": u_row["product_title"],
+                    "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
+                }
+    finally:
+        conn.close()
+
+    tier, _, _ = resolve_user_tier(dict(store))
+    payout = _extract_creator_payout_summary(dict(store))
+    products = [_serialize_public_product(dict(r), inr_rate) for r in product_rows]
+    # Enforce exact Escrow tier parity for paid listings shown publicly
+    visible_products = [
+        p for p in products if p["is_free"] or (payout["is_paid_tier"] and payout["payout_connected"])
+    ]
+    categories = sorted({p["category"] for p in visible_products if p["category"]})
+
+    return render_template("storefront.html", request, {
+        "not_found": False,
+        "requested_handle": clean_handle,
+        "store": {
+            "handle": store["handle"],
+            "display_name": store.get("display_name") or store.get("brand_title") or f"@{store['handle']}",
+            "headline": store.get("headline") or "",
+            "bio": store.get("bio") or "",
+            "banner_url": store.get("banner_url") or store.get("brand_bg_url") or "",
+            "logo_url": store.get("brand_logo_url") or "",
+            "external_website_url": store.get("external_website_url") or "",
+        },
+        "products": visible_products,
+        "categories": categories,
+        "payout": payout,
+        "accent_color": store.get("brand_accent_color") or "#6366f1",
+        "hide_zephyr_badge": tier == "pro",
+        "is_india_default": is_india_default,
+        "inr_rate": inr_rate,
+        "unlocked_tx": unlocked_tx,
+        "preselect_product": (request.query_params.get("product") or "").strip(),
+        "payment_error": (request.query_params.get("payment_error") or "").strip(),
+    })
+
+
+@app.get("/embed/product/{file_id}", response_class=HTMLResponse)
+async def embed_store_product(request: Request, file_id: str):
+    inr_rate = _get_live_inr_rate()
+    is_india_default = _detect_buyer_is_india(request)
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            SELECT df.*, cs.handle AS store_handle, cs.display_name AS store_name,
+                   u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
+                   u.brand_title, u.brand_logo_url, u.brand_accent_color,
+                   u.payout_method, u.payout_details, u.stripe_payouts_enabled
+            FROM drive_files df
+            JOIN users u ON u.user_id = df.user_id
+            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
+            WHERE df.id = %s AND df.is_listed = TRUE
+            LIMIT 1
+        """, (file_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    if not row:
+        return render_template("embed_product.html", request, {
+            "not_found": True,
+            "product": None,
+            "store_handle": "",
+            "store_name": "",
+            "logo_url": "",
+            "accent_color": "#6366f1",
+            "payout": {},
+            "hide_zephyr_badge": False,
+            "is_india_default": is_india_default,
+            "inr_rate": inr_rate,
+        })
+
+    row_dict = dict(row)
+    tier, _, _ = resolve_user_tier(row_dict)
+    payout = _extract_creator_payout_summary(row_dict)
+    product = _serialize_public_product(row_dict, inr_rate)
+    if not product["is_free"] and not (payout["is_paid_tier"] and payout["payout_connected"]):
+        return render_template("embed_product.html", request, {
+            "not_found": True,
+            "product": None,
+            "store_handle": row_dict.get("store_handle") or "",
+            "store_name": row_dict.get("store_name") or "",
+            "logo_url": row_dict.get("brand_logo_url") or "",
+            "accent_color": row_dict.get("brand_accent_color") or "#6366f1",
+            "payout": payout,
+            "hide_zephyr_badge": tier == "pro",
+            "is_india_default": is_india_default,
+            "inr_rate": inr_rate,
+        })
+
+    return render_template("embed_product.html", request, {
+        "not_found": False,
+        "product": product,
+        "store_handle": row_dict.get("store_handle") or "",
+        "store_name": row_dict.get("store_name") or row_dict.get("brand_title") or "Zephyr Creator",
+        "logo_url": row_dict.get("brand_logo_url") or "",
+        "accent_color": row_dict.get("brand_accent_color") or "#6366f1",
+        "payout": payout,
+        "hide_zephyr_badge": tier == "pro",
+        "is_india_default": is_india_default,
+        "inr_rate": inr_rate,
+    })
+
+
+@app.post("/api/store/coupon/validate")
+async def validate_store_coupon(payload: dict):
+    file_id = str(payload.get("file_id") or "").strip()
+    raw_code = str(payload.get("code") or "").strip().upper()
+    if not file_id or not raw_code:
+        raise HTTPException(status_code=400, detail="Enter a promo code to apply.")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT user_id, price_usd, is_free_lead_magnet FROM drive_files WHERE id = %s AND is_listed = TRUE LIMIT 1",
+            (file_id,)
+        )
+        file_row = cursor.fetchone()
+        if not file_row:
+            raise HTTPException(status_code=404, detail="Product not found.")
+        coupon = _lookup_valid_coupon(cursor, file_row["user_id"], raw_code)
+    finally:
+        conn.close()
+
+    base_usd = 0.0 if file_row.get("is_free_lead_magnet") else float(file_row.get("price_usd") or 0.0)
+    final_usd = _compute_discounted_usd(base_usd, coupon)
+    inr_rate = _get_live_inr_rate()
+    return {
+        "valid": True,
+        "code": coupon["code"],
+        "discount_percent": float(coupon["discount_percent"]),
+        "original_usd": round(base_usd, 2),
+        "final_usd": final_usd,
+        "final_inr": 0.0 if final_usd <= 0 else round(max(1.0, final_usd * inr_rate), 2),
+        "is_free_now": final_usd <= 0.0,
+    }
+
+
+@app.post("/api/store/free-unlock")
+async def store_free_unlock(request: Request, payload: dict):
+    file_id = str(payload.get("file_id") or "").strip()
+    buyer_email = str(payload.get("buyer_email") or "").strip().lower()
+    raw_coupon = str(payload.get("coupon_code") or "").strip().upper()
+
+    if not file_id:
+        raise HTTPException(status_code=400, detail="Missing product file_id.")
+    if not buyer_email or "@" not in buyer_email or "." not in buyer_email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address to unlock your download.")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
+                   cs.display_name AS store_name, u.brand_title
+            FROM drive_files df
+            JOIN users u ON u.user_id = df.user_id
+            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
+            WHERE df.id = %s AND df.is_listed = TRUE
+            LIMIT 1
+        """, (file_id,))
+        file_row = cursor.fetchone()
+        if not file_row:
+            raise HTTPException(status_code=404, detail="Product is not available.")
+
+        base_usd = 0.0 if file_row.get("is_free_lead_magnet") else float(file_row.get("price_usd") or 0.0)
+        coupon = None
+        coupon_code_used = ""
+        if base_usd > 0:
+            if not raw_coupon:
+                raise HTTPException(status_code=400, detail="This product requires payment or a 100% off promo code.")
+            coupon = _lookup_valid_coupon(cursor, file_row["user_id"], raw_coupon)
+            discounted = _compute_discounted_usd(base_usd, coupon)
+            if discounted > 0:
+                raise HTTPException(status_code=400, detail="This promo code does not reduce the price to $0.")
+            if not _increment_coupon_atomic(cursor, coupon["id"], file_row["user_id"]):
+                raise HTTPException(status_code=400, detail="This promo code has just reached its usage limit.")
+            coupon_code_used = coupon["code"]
+        elif raw_coupon:
+            coupon_code_used = raw_coupon
+
+        tx_ref = f"FREE{uuid.uuid4().hex[:8].upper()}"
+        unlock_token = secrets.token_urlsafe(32)
+        cursor.execute("""
+            INSERT INTO store_leads_orders (
+                creator_user_id, file_id, buyer_email, gateway, amount, currency,
+                coupon_code, tx_ref, unlock_token, status, coupon_counted
+            )
+            VALUES (%s, %s, %s, 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s)
+        """, (
+            file_row["user_id"], file_id, buyer_email, coupon_code_used or None,
+            tx_ref, unlock_token, bool(coupon)
+        ))
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Could not unlock download: {str(e)}")
+    finally:
+        conn.close()
+
+    base_url = _get_public_base_url(request)
+    download_path = f"/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(unlock_token)}"
+    full_download_url = f"{base_url}{download_path}"
+    store_name = file_row.get("store_name") or file_row.get("brand_title") or "Zephyr Creator Store"
+    prod_title = file_row.get("product_title") or file_row.get("filename") or "Digital Download"
+
+    # Non-blocking email dispatch (never blocks instant download)
+    asyncio.create_task(
+        asyncio.to_thread(
+            _send_store_unlock_email_sync,
+            buyer_email, prod_title, full_download_url, store_name, "FREE", tx_ref
+        )
+    )
+
+    return {
+        "success": True,
+        "tx_ref": tx_ref,
+        "unlock_token": unlock_token,
+        "download_url": download_path,
+        "product_title": prod_title,
+    }
+
+
+@app.post("/api/store/checkout")
+async def store_paid_checkout(request: Request, payload: dict):
+    file_id = str(payload.get("file_id") or "").strip()
+    buyer_email = str(payload.get("buyer_email") or "").strip().lower()
+    raw_coupon = str(payload.get("coupon_code") or "").strip().upper()
+    preferred_gateway = str(payload.get("gateway") or "").strip().lower()
+
+    if not file_id:
+        raise HTTPException(status_code=400, detail="Missing product file_id.")
+    if not buyer_email or "@" not in buyer_email or "." not in buyer_email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address for receipt & download delivery.")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
+                   u.email AS creator_email, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
+                   u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.brand_title,
+                   cs.display_name AS store_name
+            FROM drive_files df
+            JOIN users u ON u.user_id = df.user_id
+            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
+            WHERE df.id = %s AND df.is_listed = TRUE
+            LIMIT 1
+        """, (file_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Product not found.")
+
+        row_dict = dict(row)
+        base_usd = 0.0 if row_dict.get("is_free_lead_magnet") else float(row_dict.get("price_usd") or 0.0)
+        coupon = _lookup_valid_coupon(cursor, row_dict["user_id"], raw_coupon) if raw_coupon else None
+        final_usd = _compute_discounted_usd(base_usd, coupon)
+    finally:
+        conn.close()
+
+    # If free or 100% discounted by coupon, route directly to free unlock
+    if final_usd <= 0.0:
+        return await store_free_unlock(request, {
+            "file_id": file_id,
+            "buyer_email": buyer_email,
+            "coupon_code": raw_coupon,
+        })
+
+    payout = _extract_creator_payout_summary(row_dict)
+    if not payout["is_paid_tier"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Creator must be on an active Zephyr Plus ($3) or Pro ($5) plan to accept paid storefront orders."
+        )
+    if not payout["payout_connected"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Creator has not connected a verified PayPal or Cashfree payout account yet."
+        )
+
+    active_gateway = payout["payout_method"]
+    if preferred_gateway and preferred_gateway in ("paypal", "cashfree") and preferred_gateway != active_gateway:
+        pretty_active = "Cashfree (INR / UPI)" if active_gateway == "cashfree" else "PayPal (USD)"
+        raise HTTPException(
+            status_code=400,
+            detail=f"This creator currently accepts payouts via {pretty_active}. Please switch to {pretty_active} to continue."
+        )
+
+    # Convert USD -> INR before invoking untouched create_escrow_checkout for Cashfree
+    if active_gateway == "cashfree":
+        charge_amount = _convert_usd_to_inr(final_usd)
+        charge_currency = "INR"
+    else:
+        charge_amount = max(1.0, final_usd)
+        charge_currency = "USD"
+
+    prod_title = row_dict.get("product_title") or row_dict.get("filename") or "Digital Download"
+    escrow_result = await create_escrow_checkout({
+        "creator_user_id": row_dict["user_id"],
+        "creator_email": row_dict.get("creator_email") or "",
+        "file_id": file_id,
+        "file_name": prod_title,
+        "price_usd": charge_amount,
+        "buyer_email": buyer_email,
+        "buyer_name": buyer_email.split("@")[0][:60] or "Zephyr Buyer",
+    })
+
+    tx_ref = escrow_result.get("tx_ref") or ""
+    unlock_token = secrets.token_urlsafe(32)
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            INSERT INTO store_leads_orders (
+                creator_user_id, file_id, buyer_email, gateway, amount, currency,
+                coupon_code, tx_ref, unlock_token, status, coupon_counted
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE)
+            ON CONFLICT (tx_ref) DO NOTHING
+        """, (
+            row_dict["user_id"], file_id, buyer_email, active_gateway,
+            charge_amount, charge_currency, coupon["code"] if coupon else None,
+            tx_ref, unlock_token
+        ))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+    finally:
+        conn.close()
+
+    return escrow_result
+
+
+@app.get("/download/{file_id}")
+async def storefront_paid_return_download(
+    request: Request,
+    file_id: str,
+    unlocked: str = "",
+    tx_ref: str = "",
+    payment_error: str = "",
+    canceled: str = "",
+):
+    """
+    Receives return redirects from the UNTOUCHED /api/escrow/paypal/capture and
+    /api/escrow/cashfree/verify endpoints, atomically marks the storefront order PAID,
+    counts coupon usage once, dispatches a non-blocking unlock email, and sends the
+    buyer directly to their storefront unlock state.
+    """
+    clean_tx = (tx_ref or "").strip()
+    store_handle = ""
+
+    conn = get_db()
+    cursor = conn.cursor()
+    email_job = None
+    try:
+        cursor.execute("""
+            SELECT df.id, df.user_id, df.filename, df.product_title,
+                   cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title
+            FROM drive_files df
+            JOIN users u ON u.user_id = df.user_id
+            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
+            WHERE df.id = %s
+            LIMIT 1
+        """, (file_id,))
+        file_row = cursor.fetchone()
+        if file_row:
+            store_handle = file_row.get("store_handle") or ""
+
+        if payment_error or canceled:
+            if store_handle:
+                err_q = urllib.parse.quote(payment_error or "Payment canceled")
+                return RedirectResponse(url=f"/store/@{urllib.parse.quote(store_handle)}?payment_error={err_q}")
+            return HTMLResponse(
+                f"<html><body style='background:#05070d;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;'><div style='max-width:440px;background:#0f1628;border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:28px;text-align:center;'><h2>Payment Not Completed</h2><p style='color:#94a3b8;font-size:14px;'>{payment_error or 'Checkout was canceled before completion.'}</p><a href='/' style='display:inline-block;margin-top:12px;color:#38bdf8;'>Return Home</a></div></body></html>",
+                status_code=200,
+            )
+
+        if unlocked == "true" and clean_tx:
+            cursor.execute(
+                "SELECT payment_status, file_id FROM escrow_payment_sessions WHERE tx_ref = %s LIMIT 1",
+                (clean_tx,)
+            )
+            sess = cursor.fetchone()
+            if sess and sess.get("payment_status") == "PAID" and str(sess.get("file_id")) == str(file_id):
+                cursor.execute("""
+                    UPDATE store_leads_orders
+                    SET status = 'paid'
+                    WHERE tx_ref = %s AND file_id = %s AND status = 'pending'
+                    RETURNING id, creator_user_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted
+                """, (clean_tx, file_id))
+                newly_paid = cursor.fetchone()
+                if newly_paid:
+                    if newly_paid.get("coupon_code") and not newly_paid.get("coupon_counted"):
+                        cursor.execute(
+                            "SELECT id FROM store_coupons WHERE user_id = %s AND UPPER(code) = %s LIMIT 1",
+                            (newly_paid["creator_user_id"], str(newly_paid["coupon_code"]).upper())
+                        )
+                        c_row = cursor.fetchone()
+                        if c_row and _increment_coupon_atomic(cursor, c_row["id"], newly_paid["creator_user_id"]):
+                            cursor.execute("UPDATE store_leads_orders SET coupon_counted = TRUE WHERE id = %s", (newly_paid["id"],))
+                    conn.commit()
+
+                    base_url = _get_public_base_url(request)
+                    dl_url = f"{base_url}/api/store/download/{urllib.parse.quote(file_id)}?tx_ref={urllib.parse.quote(clean_tx)}"
+                    store_name = (file_row.get("store_name") if file_row else None) or (file_row.get("brand_title") if file_row else None) or "Zephyr Storefront"
+                    prod_title = (file_row.get("product_title") if file_row else None) or (file_row.get("filename") if file_row else None) or "Digital Download"
+                    curr = newly_paid.get("currency") or "USD"
+                    amt_sym = "₹" if curr == "INR" else "$"
+                    amount_label = f"{amt_sym}{float(newly_paid.get('amount') or 0):.2f} {curr}"
+                    email_job = (newly_paid["buyer_email"], prod_title, dl_url, store_name, amount_label, clean_tx)
+
+                if email_job:
+                    asyncio.create_task(asyncio.to_thread(_send_store_unlock_email_sync, *email_job))
+
+                if store_handle:
+                    return RedirectResponse(
+                        url=f"/store/@{urllib.parse.quote(store_handle)}?unlocked=true&tx_ref={urllib.parse.quote(clean_tx)}&file_id={urllib.parse.quote(file_id)}"
+                    )
+
+                dl_path = f"/api/store/download/{urllib.parse.quote(file_id)}?tx_ref={urllib.parse.quote(clean_tx)}"
+                prod_title = (file_row.get("product_title") if file_row else None) or (file_row.get("filename") if file_row else None) or "Digital Download"
+                return HTMLResponse(
+                    f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Download Ready | Zephyr</title></head>
+                    <body style='margin:0;background:#05070d;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;'>
+                    <div style='max-width:460px;width:100%;background:rgba(15,22,40,0.95);border:1px solid rgba(16,185,129,0.35);border-radius:24px;padding:32px;text-align:center;box-shadow:0 25px 60px rgba(0,0,0,0.7);'>
+                      <div style='width:56px;height:56px;border-radius:16px;background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);color:#34d399;font-size:26px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;'>✓</div>
+                      <h1 style='margin:0 0 8px;font-size:22px;'>Payment Confirmed</h1>
+                      <p style='margin:0 0 22px;color:#94a3b8;font-size:14px;'>Your download for <strong style='color:#fff;'>{prod_title}</strong> is unlocked.</p>
+                      <a href='{dl_path}' style='display:block;padding:14px 20px;border-radius:14px;background:linear-gradient(135deg,#10b981,#4f46e5);color:#fff;font-weight:800;text-decoration:none;font-size:14px;'>Download File Now</a>
+                      <p style='margin:16px 0 0;font-size:11px;color:#64748b;font-family:monospace;'>Ref: {clean_tx}</p>
+                    </div></body></html>""",
+                    status_code=200,
+                )
+    except Exception:
+        conn.rollback()
+    finally:
+        conn.close()
+
+    if store_handle:
+        return RedirectResponse(url=f"/store/@{urllib.parse.quote(store_handle)}?product={urllib.parse.quote(file_id)}")
+    return RedirectResponse(url=f"/embed/product/{urllib.parse.quote(file_id)}")
+
+
+@app.get("/api/store/download/{file_id}")
+async def store_authorized_download(file_id: str, tx_ref: str = "", token: str = ""):
+    if not tx_ref and not token:
+        raise HTTPException(status_code=403, detail="Missing unlock token or payment reference.")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        authorized = False
+        if token:
+            cursor.execute("""
+                SELECT id FROM store_leads_orders
+                WHERE file_id = %s AND unlock_token = %s AND status IN ('paid', 'completed')
+                LIMIT 1
+            """, (file_id, token.strip()))
+            authorized = cursor.fetchone() is not None
+        if not authorized and tx_ref:
+            cursor.execute("""
+                SELECT payment_status FROM escrow_payment_sessions
+                WHERE tx_ref = %s AND file_id = %s AND payment_status = 'PAID'
+                LIMIT 1
+            """, (tx_ref.strip(), file_id))
+            if cursor.fetchone():
+                authorized = True
+            else:
+                cursor.execute("""
+                    SELECT id FROM store_leads_orders
+                    WHERE tx_ref = %s AND file_id = %s AND status IN ('paid', 'completed')
+                    LIMIT 1
+                """, (tx_ref.strip(), file_id))
+                authorized = cursor.fetchone() is not None
+
+        if not authorized:
+            raise HTTPException(status_code=403, detail="Download not authorized. Please complete checkout first.")
+
+        cursor.execute("SELECT filename, s3_key FROM drive_files WHERE id = %s LIMIT 1", (file_id,))
+        file_row = cursor.fetchone()
+        if not file_row:
+            raise HTTPException(status_code=404, detail="File no longer exists in the creator vault.")
+    finally:
+        conn.close()
+
+    try:
+        presigned_url = s3_client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": R2_BUCKET_NAME,
+                "Key": file_row["s3_key"],
+                "ResponseContentDisposition": f'attachment; filename="{file_row["filename"]}"',
+            },
+            ExpiresIn=3600,
+        )
+        return RedirectResponse(url=presigned_url)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not generate download link: {str(e)}")
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

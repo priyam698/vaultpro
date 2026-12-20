@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if store %}{{ store.display_name }} (@{{ store.handle }}) | Digital Storefront{% else %}Storefront Not Found | Zephyr{% endif %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M18 22C36 16 74 16 86 22C70 32 40 34 18 34Z' fill='%2338bdf8'/%3E%3Cpath d='M86 22L30 76L46 76L86 34Z' fill='%23818cf8'/%3E%3Cpath d='M14 78C26 68 58 66 82 76C66 84 32 84 14 78Z' fill='%2338bdf8'/%3E%3C/svg%3E">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --brand-accent: {{ accent_color or '#6366f1' }};
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #05070d;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+    .store-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 18% 8%, color-mix(in srgb, var(--brand-accent) 22%, transparent) 0%, transparent 50%),
+        radial-gradient(ellipse at 85% 15%, rgba(16, 185, 129, 0.10) 0%, transparent 45%),
+        radial-gradient(ellipse at 50% 90%, rgba(56, 189, 248, 0.08) 0%, transparent 50%),
+        linear-gradient(180deg, #060913 0%, #030408 100%);
+    }
+    .obsidian-panel {
+      background: linear-gradient(180deg, rgba(16, 22, 38, 0.90) 0%, rgba(9, 12, 22, 0.96) 100%);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .brand-btn {
+      background: linear-gradient(135deg, var(--brand-accent) 0%, #4f46e5 100%);
+      box-shadow: 0 10px 25px -8px color-mix(in srgb, var(--brand-accent) 55%, transparent);
+    }
+    .brand-btn:hover {
+      filter: brightness(1.08);
+    }
+    .cat-pill-active {
+      background: var(--brand-accent);
+      border-color: var(--brand-accent);
+      color: #ffffff;
+    }
+    .cover-fallback {
+      background:
+        radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--brand-accent) 28%, transparent), transparent 60%),
+        radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.18), transparent 60%),
+        linear-gradient(135deg, #0b1120 0%, #070a14 100%);
+    }
+    .gateway-recommended {
+      border-color: rgba(16, 185, 129, 0.65) !important;
+      background: rgba(16, 185, 129, 0.10) !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white">
+  <div class="store-backdrop"></div>
+
+  {% if not_found %}
+  <main class="relative z-10 flex-1 flex items-center justify-center p-6">
+    <div class="obsidian-panel rounded-3xl max-w-md w-full p-8 text-center space-y-4">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-3xl">🛍️</div>
+      <h1 class="text-xl font-black text-white">Storefront Not Found</h1>
+      <p class="text-sm text-slate-400 leading-relaxed">
+        The creator storefront <span class="font-mono text-slate-200">@{{ requested_handle }}</span> is not published yet or does not exist.
+      </p>
+      <a href="/" class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">
+        Back to Zephyr
+      </a>
+    </div>
+  </main>
+  {% else %}
+
+  <!-- Top Storefront Bar -->
+  <header class="relative z-20 border-b border-white/10 bg-[#05070d]/70 backdrop-blur-xl sticky top-0">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <a href="/store/@{{ store.handle }}" class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 p-1.5 flex items-center justify-center overflow-hidden shrink-0">
+          {% if store.logo_url %}
+            <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" class="w-full h-full object-contain rounded-lg" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+            <svg viewBox="0 0 100 100" fill="none" class="hidden w-full h-full">
+              <path d="M18 22C36 16 74 16 86 22C70 32 40 34 18 34Z" fill="#38bdf8"/>
+              <path d="M86 22L30 76L46 76L86 34Z" fill="#818cf8"/>
+              <path d="M14 78C26 68 58 66 82 76C66 84 32 84 14 78Z" fill="#38bdf8"/>
+            </svg>
+          {% else %}
+            <svg viewBox="0 0 100 100" fill="none" class="w-full h-full">
+              <path d="M18 22C36 16 74 16 86 22C70 32 40 34 18 34Z" fill="#38bdf8"/>
+              <path d="M86 22L30 76L46 76L86 34Z" fill="#818cf8"/>
+              <path d="M14 78C26 68 58 66 82 76C66 84 32 84 14 78Z" fill="#38bdf8"/>
+            </svg>
+          {% endif %}
+        </div>
+        <div class="min-w-0">
+          <div class="font-extrabold text-sm text-white truncate">{{ store.display_name }}</div>
+          <div class="text-[11px] font-mono text-slate-400 truncate">@{{ store.handle }}</div>
+        </div>
+      </a>
+
+      <!-- Region / Currency Switcher -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="inline-flex items-center rounded-xl bg-white/5 border border-white/10 p-0.5 text-[11px] font-bold">
+          <button type="button" id="currBtnInr" onclick="setBuyerRegion('IN')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            IN · ₹ INR
+          </button>
+          <button type="button" id="currBtnUsd" onclick="setBuyerRegion('GLOBAL')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Global · $ USD
+          </button>
+        </div>
+        {% if store.external_website_url %}
+        <a href="{{ store.external_website_url }}" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 transition">
+          Website ↗
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+
+    {% if unlocked_tx %}
+    <div class="obsidian-panel rounded-3xl p-5 sm:p-6 border border-emerald-500/40 bg-emerald-500/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5 text-center sm:text-left">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center text-xl font-bold shrink-0">✓</div>
+        <div>
+          <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider">Payment Verified • Unlocked</div>
+          <div class="text-sm font-black text-white mt-0.5">{{ unlocked_tx.product_title }}</div>
+          <div class="text-[11px] text-slate-300 mt-0.5 font-mono">Ref: {{ unlocked_tx.tx_ref }} • Download link also sent to your email</div>
+        </div>
+      </div>
+      <a href="{{ unlocked_tx.download_url }}" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs text-center shadow-lg transition shrink-0">
+        Download Now ↓
+      </a>
+    </div>
+    {% endif %}
+
+    {% if payment_error %}
+    <div class="obsidian-panel rounded-2xl p-4 border border-rose-500/40 bg-rose-500/10 text-rose-200 text-xs font-semibold text-center">
+      Checkout notice: {{ payment_error }}
+    </div>
+    {% endif %}
+
+    <!-- Creator Profile Hero -->
+    <section class="obsidian-panel rounded-3xl overflow-hidden">
+      <div class="h-32 sm:h-44 relative cover-fallback overflow-hidden">
+        {% if store.banner_url %}
+          <img src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" class="w-full h-full object-cover opacity-85" onerror="this.style.display='none';">
+        {% endif %}
+        <div class="absolute inset-0 bg-gradient-to-t from-[#090c16] via-[#090c16]/40 to-transparent"></div>
+      </div>
+      <div class="px-6 sm:px-8 pb-7 -mt-10 relative flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="flex flex-col sm:flex-row sm:items-end gap-4">
+          <div class="w-20 h-20 rounded-2xl bg-[#0b1120] border border-white/15 shadow-2xl p-2 flex items-center justify-center overflow-hidden shrink-0">
+            {% if store.logo_url %}
+              <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" class="w-full h-full object-contain rounded-xl" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+              <span class="hidden text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
+            {% else %}
+              <span class="text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
+            {% endif %}
+          </div>
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight">{{ store.display_name }}</h1>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                0% Fee Direct Store
+              </span>
+            </div>
+            {% if store.headline %}
+              <p class="text-sm font-semibold text-slate-200">{{ store.headline }}</p>
+            {% endif %}
+            {% if store.bio %}
+              <p class="text-xs text-slate-400 max-w-2xl leading-relaxed">{{ store.bio }}</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 text-[11px] font-mono text-slate-400">
+          <span class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">{{ products|length }} product{{ '' if products|length == 1 else 's' }}</span>
+          <button type="button" onclick="copyStoreLink()" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-sans font-semibold transition cursor-pointer">
+            Share Store
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filters & Search -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <button type="button" data-cat="ALL" onclick="filterCategory('ALL')" class="cat-pill cat-pill-active px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/10 bg-white/5 text-slate-200 whitespace-nowrap transition cursor-pointer">
+          All ({{ products|length }})
+        </button>
+        {% for cat in categories %}
+        <button type="button" data-cat="{{ cat }}" onclick="filterCategory(this.dataset.cat)" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition cursor-pointer">
+          {{ cat }}
+        </button>
+        {% endfor %}
+      </div>
+      <div class="relative w-full sm:w-64">
+        <input type="text" id="storeSearchInput" oninput="applyFilters()" placeholder="Search products..." class="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
+      </div>
+    </div>
+
+    <!-- Product Grid -->
+    {% if products %}
+    <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      {% for p in products %}
+      <article class="product-card obsidian-panel rounded-3xl overflow-hidden flex flex-col justify-between transition hover:-translate-y-1 hover:border-white/20"
+               data-id="{{ p.id }}"
+               data-cat="{{ p.category }}"
+               data-search="{{ (p.title ~ ' ' ~ p.description ~ ' ' ~ p.category ~ ' ' ~ p.ext)|lower }}">
+        <div>
+          <!-- Cover Image with Graceful Dark-Glass Fallback -->
+          <div class="h-44 relative cover-fallback overflow-hidden border-b border-white/10">
+            {% if p.cover_image_url %}
+              <img src="{{ p.cover_image_url }}" alt="{{ p.title }}" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none';">
+            {% endif %}
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
+              <div class="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-white">
+                <svg class="w-6 h-6 opacity-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                </svg>
+              </div>
+              <span class="font-mono text-xs font-black tracking-wider text-white/90 px-2.5 py-0.5 rounded-md bg-white/10 border border-white/10">.{{ p.ext }}</span>
+            </div>
+            <!-- Format & Category Badges -->
+            <div class="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/15 text-[10px] font-mono font-bold text-sky-300">{{ p.ext }}</span>
+              <span class="px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/15 text-[10px] font-mono font-semibold text-slate-200">{{ p.size_label }}</span>
+            </div>
+            <div class="absolute top-3 right-3 z-20">
+              {% if p.is_free %}
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/90 text-slate-950 text-[10px] font-black uppercase tracking-wide shadow">Free</span>
+              {% else %}
+                <span class="px-2.5 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold price-display"
+                      data-usd="{{ '%.2f'|format(p.price_usd) }}"
+                      data-inr="{{ '%.0f'|format(p.price_inr) }}">
+                  ${{ '%.2f'|format(p.price_usd) }}
+                </span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="p-5 space-y-2">
+            <span class="inline-block text-[10px] font-mono uppercase tracking-wider text-indigo-300 font-bold">{{ p.category }}</span>
+            <h2 class="text-base font-black text-white leading-snug line-clamp-2">{{ p.title }}</h2>
+            {% if p.description %}
+              <p class="text-xs text-slate-400 leading-relaxed line-clamp-3">{{ p.description }}</p>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="px-5 pb-5 pt-2 flex items-center justify-between gap-3">
+          <div>
+            {% if p.is_free %}
+              <div class="text-lg font-black text-emerald-400">$0 <span class="text-[11px] font-semibold text-slate-400">Free</span></div>
+            {% else %}
+              <div class="text-lg font-black text-white font-mono price-display"
+                   data-usd="{{ '%.2f'|format(p.price_usd) }}"
+                   data-inr="{{ '%.0f'|format(p.price_inr) }}">
+                ${{ '%.2f'|format(p.price_usd) }}
+              </div>
+            {% endif %}
+          </div>
+          <button type="button" onclick="openCheckoutModal('{{ p.id }}')" class="brand-btn px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer">
+            {% if p.is_free %}Get Free Download{% else %}Buy Now{% endif %}
+          </button>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="obsidian-panel rounded-3xl p-10 text-center space-y-2">
+      <div class="text-3xl">📦</div>
+      <h3 class="text-base font-black text-white">No Products Published Yet</h3>
+      <p class="text-xs text-slate-400">Check back soon — this creator is preparing digital drops.</p>
+    </div>
+    {% endif %}
+
+    <!-- Official Trust Badges Row (reused from index.html) -->
+    <section class="obsidian-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="text-center sm:text-left">
+        <div class="text-xs font-black text-white">Verified Instant Checkout • 0% Zephyr Platform Fee</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Payments route directly to the creator's verified PayPal (Global) or Cashfree (India — UPI/Cards) account.</div>
+      </div>
+      <div class="flex items-center gap-1.5 flex-wrap justify-center">
+        <span class="h-6 px-2 rounded-md bg-white flex items-center justify-center shadow-sm">
+          <img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg"
+               onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';"
+               alt="PayPal" class="h-3.5 w-auto object-contain">
+        </span>
+        <span class="h-6 px-2 rounded-md bg-[#240253] border border-purple-400/30 flex items-center justify-center shadow-sm">
+          <img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png"
+               onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';"
+               alt="Cashfree Payments" class="h-3.5 w-auto object-contain">
+        </span>
+        <span class="h-6 px-1.5 rounded-md bg-white flex items-center justify-center shadow-sm">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg"
+               alt="UPI" class="h-3 w-auto object-contain">
+        </span>
+        <span class="h-6 px-1.5 rounded-md bg-white flex items-center justify-center shadow-sm">
+          <img src="https://cdn.simpleicons.org/visa/1434CB"
+               onerror="this.onerror=null;this.className='h-3 w-auto object-contain';this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';"
+               alt="Visa" class="h-6 w-auto object-contain">
+        </span>
+        <span class="h-6 px-1.5 rounded-md bg-white flex items-center justify-center shadow-sm">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg"
+               alt="Mastercard" class="h-3.5 w-auto object-contain">
+        </span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Product Checkout Modal -->
+  <div id="checkoutModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div class="obsidian-panel rounded-3xl max-w-md w-full p-6 space-y-4 border border-white/15 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+        <div class="min-w-0">
+          <div id="cmCategory" class="text-[10px] font-mono uppercase tracking-wider text-indigo-300 font-bold"></div>
+          <h3 id="cmTitle" class="text-base font-black text-white leading-snug mt-0.5">Product</h3>
+          <div id="cmMeta" class="text-[11px] font-mono text-slate-400 mt-0.5"></div>
+        </div>
+        <button type="button" onclick="closeCheckoutModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-bold shrink-0 cursor-pointer">✕</button>
+      </div>
+
+      <p id="cmDesc" class="text-xs text-slate-300 leading-relaxed hidden"></p>
+
+      <!-- Price Summary -->
+      <div class="rounded-2xl bg-black/40 border border-white/10 p-3.5 flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-300">Total</span>
+        <div class="text-right">
+          <div id="cmPriceOriginal" class="hidden text-[11px] font-mono text-slate-500 line-through"></div>
+          <div id="cmPriceFinal" class="text-lg font-black font-mono text-emerald-400">$0.00</div>
+        </div>
+      </div>
+
+      <!-- Email Input -->
+      <div class="space-y-1.5">
+        <label for="cmBuyerEmail" class="block text-xs font-bold text-slate-200">Your Email Address</label>
+        <input id="cmBuyerEmail" type="email" placeholder="you@example.com" class="w-full rounded-xl bg-[#0b1020] border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400">
+        <p class="text-[10px] text-slate-400">Instant access here + download link emailed for safekeeping.</p>
+      </div>
+
+      <!-- Promo Code Input (Paid Products) -->
+      <div id="cmCouponWrap" class="space-y-1.5 hidden">
+        <label for="cmCouponInput" class="block text-xs font-bold text-slate-200">Promo Code (optional)</label>
+        <div class="flex items-center gap-2">
+          <input id="cmCouponInput" type="text" placeholder="SAVE20" class="flex-1 rounded-xl bg-[#0b1020] border border-white/15 px-3.5 py-2 text-xs font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400">
+          <button type="button" onclick="applyStoreCoupon()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition cursor-pointer">Apply</button>
+        </div>
+        <div id="cmCouponStatus" class="hidden text-[11px] font-semibold"></div>
+      </div>
+
+      <div id="cmErrorBox" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-300 font-semibold"></div>
+
+      <!-- Free Unlock Action -->
+      <div id="cmFreeActions" class="hidden space-y-2">
+        <button type="button" id="cmFreeUnlockBtn" onclick="submitFreeUnlock()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition cursor-pointer">
+          Unlock &amp; Download Free ↓
+        </button>
+      </div>
+
+      <!-- Geo-Smart Paid Gateway Actions -->
+      <div id="cmPaidActions" class="hidden space-y-2.5">
+        <div id="cmGatewayButtons" class="space-y-2"></div>
+        <div id="cmGatewayNote" class="text-[10px] text-slate-400 text-center"></div>
+      </div>
+
+      <!-- Instant Download Success Panel -->
+      <div id="cmUnlockedBox" class="hidden rounded-2xl bg-emerald-500/10 border border-emerald-500/40 p-4 text-center space-y-2.5">
+        <div class="text-xs font-black text-emerald-300">✓ Unlocked! Your download is ready</div>
+        <a id="cmDownloadLink" href="#" class="block w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
+          Download File Now ↓
+        </a>
+        <div id="cmTxRefLabel" class="text-[10px] font-mono text-slate-400"></div>
+      </div>
+
+      <!-- Official Trust Badges -->
+      <div class="pt-2 border-t border-white/10 flex items-center justify-center gap-1.5 flex-wrap">
+        <span class="h-5 px-1.5 rounded bg-white flex items-center"><img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-3 w-auto object-contain"></span>
+        <span class="h-5 px-1.5 rounded bg-[#240253] flex items-center"><img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-3 w-auto object-contain"></span>
+        <span class="h-5 px-1.5 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-2.5 w-auto object-contain"></span>
+        <span class="h-5 px-1.5 rounded bg-white flex items-center"><img src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-4 w-auto object-contain"></span>
+        <span class="h-5 px-1.5 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-3 w-auto object-contain"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Server Data -->
+  <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
+  <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product} | tojson }}</script>
+
+  <script>
+    const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
+    const STORE_PAYOUT = JSON.parse(document.getElementById('storePayoutJson').textContent || '{}');
+    const STORE_META = JSON.parse(document.getElementById('storeMetaJson').textContent || '{}');
+
+    let buyerRegion = STORE_META.is_india_default ? 'IN' : 'GLOBAL';
+    let activeCategory = 'ALL';
+    let activeProduct = null;
+    let appliedCoupon = null;
+
+    // Client-side timezone refinement for geo-smart routing
+    (function refineRegion() {
+      try {
+        const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+        const lang = (navigator.language || '').toLowerCase();
+        if (tz.includes('kolkata') || tz.includes('calcutta') || lang.endsWith('-in')) {
+          buyerRegion = 'IN';
+        }
+      } catch (e) {}
+      renderRegionToggle();
+    })();
+
+    function setBuyerRegion(region) {
+      buyerRegion = region === 'IN' ? 'IN' : 'GLOBAL';
+      renderRegionToggle();
+      if (activeProduct) updateModalPricingAndButtons();
+    }
+
+    function renderRegionToggle() {
+      const inrBtn = document.getElementById('currBtnInr');
+      const usdBtn = document.getElementById('currBtnUsd');
+      if (inrBtn && usdBtn) {
+        if (buyerRegion === 'IN') {
+          inrBtn.className = 'px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black transition cursor-pointer';
+          usdBtn.className = 'px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition cursor-pointer';
+        } else {
+          usdBtn.className = 'px-2.5 py-1 rounded-lg bg-indigo-500 text-white font-black transition cursor-pointer';
+          inrBtn.className = 'px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition cursor-pointer';
+        }
+      }
+      document.querySelectorAll('.price-display').forEach(el => {
+        const usd = el.dataset.usd || '0.00';
+        const inr = el.dataset.inr || '0';
+        el.textContent = buyerRegion === 'IN' ? `₹${inr}` : `$${usd}`;
+      });
+    }
+
+    function filterCategory(cat) {
+      activeCategory = cat;
+      document.querySelectorAll('.cat-pill').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.classList.add('cat-pill-active');
+        } else {
+          btn.classList.remove('cat-pill-active');
+        }
+      });
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const q = (document.getElementById('storeSearchInput')?.value || '').trim().toLowerCase();
+      document.querySelectorAll('.product-card').forEach(card => {
+        const matchCat = activeCategory === 'ALL' || card.dataset.cat === activeCategory;
+        const matchText = !q || (card.dataset.search || '').includes(q);
+        card.style.display = (matchCat && matchText) ? '' : 'none';
+      });
+    }
+
+    function copyStoreLink() {
+      const url = `${window.location.origin}/store/@${STORE_META.handle}`;
+      navigator.clipboard?.writeText(url).then(() => alert('Store link copied!\n' + url)).catch(() => prompt('Copy store link:', url));
+    }
+
+    function showCmError(msg) {
+      const box = document.getElementById('cmErrorBox');
+      if (!box) return;
+      if (!msg) { box.classList.add('hidden'); box.textContent = ''; return; }
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function openCheckoutModal(fileId) {
+      const prod = STORE_PRODUCTS.find(p => p.id === fileId);
+      if (!prod) return;
+      activeProduct = prod;
+      appliedCoupon = null;
+
+      document.getElementById('cmCategory').textContent = prod.category || 'Digital Product';
+      document.getElementById('cmTitle').textContent = prod.title || prod.filename;
+      document.getElementById('cmMeta').textContent = `${prod.ext} • ${prod.size_label}`;
+      const descEl = document.getElementById('cmDesc');
+      if (prod.description) { descEl.textContent = prod.description; descEl.classList.remove('hidden'); }
+      else { descEl.classList.add('hidden'); }
+
+      document.getElementById('cmCouponInput').value = '';
+      document.getElementById('cmCouponStatus').classList.add('hidden');
+      document.getElementById('cmUnlockedBox').classList.add('hidden');
+      showCmError('');
+
+      updateModalPricingAndButtons();
+
+      const modal = document.getElementById('checkoutModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCheckoutModal() {
+      const modal = document.getElementById('checkoutModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      activeProduct = null;
+    }
+
+    function updateModalPricingAndButtons() {
+      if (!activeProduct) return;
+      const origEl = document.getElementById('cmPriceOriginal');
+      const finalEl = document.getElementById('cmPriceFinal');
+      const couponWrap = document.getElementById('cmCouponWrap');
+      const freeActions = document.getElementById('cmFreeActions');
+      const paidActions = document.getElementById('cmPaidActions');
+
+      const baseUsd = Number(activeProduct.price_usd || 0);
+      const baseInr = Number(activeProduct.price_inr || 0);
+      const finalUsd = appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd;
+      const finalInr = appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr;
+      const isFreeNow = activeProduct.is_free || finalUsd <= 0;
+
+      if (appliedCoupon && baseUsd > 0) {
+        origEl.textContent = buyerRegion === 'IN' ? `₹${Math.round(baseInr)}` : `$${baseUsd.toFixed(2)}`;
+        origEl.classList.remove('hidden');
+      } else {
+        origEl.classList.add('hidden');
+      }
+
+      if (isFreeNow) {
+        finalEl.textContent = buyerRegion === 'IN' ? '₹0 (FREE)' : '$0.00 (FREE)';
+        freeActions.classList.remove('hidden');
+        paidActions.classList.add('hidden');
+        couponWrap.classList.toggle('hidden', activeProduct.is_free);
+        return;
+      }
+
+      couponWrap.classList.remove('hidden');
+      freeActions.classList.add('hidden');
+      paidActions.classList.remove('hidden');
+      finalEl.textContent = buyerRegion === 'IN' ? `₹${Math.round(finalInr)} INR` : `$${finalUsd.toFixed(2)} USD`;
+
+      const gwBox = document.getElementById('cmGatewayButtons');
+      const gwNote = document.getElementById('cmGatewayNote');
+      const inrLabel = `₹${Math.round(finalInr)}`;
+      const usdLabel = `$${finalUsd.toFixed(2)}`;
+
+      const cashfreeBtn = `
+        <button type="button" onclick="startPaidCheckout('cashfree')"
+                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${buyerRegion === 'IN' ? 'gateway-recommended' : ''}">
+          <span>Pay with Cashfree (UPI / Cards) ${buyerRegion === 'IN' ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
+          <span class="font-mono text-emerald-300">${inrLabel}</span>
+        </button>`;
+      const paypalBtn = `
+        <button type="button" onclick="startPaidCheckout('paypal')"
+                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${buyerRegion !== 'IN' ? 'gateway-recommended' : ''}">
+          <span>Pay with PayPal (Global) ${buyerRegion !== 'IN' ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
+          <span class="font-mono text-sky-300">${usdLabel}</span>
+        </button>`;
+
+      gwBox.innerHTML = buyerRegion === 'IN' ? (cashfreeBtn + paypalBtn) : (paypalBtn + cashfreeBtn);
+      if (STORE_PAYOUT.has_paypal && !STORE_PAYOUT.has_cashfree) {
+        gwNote.textContent = 'Creator payout connected: PayPal (USD).';
+      } else if (STORE_PAYOUT.has_cashfree && !STORE_PAYOUT.has_paypal) {
+        gwNote.textContent = 'Creator payout connected: Cashfree Easy Split (INR / UPI).';
+      } else {
+        gwNote.textContent = '0% Zephyr platform fee — routed directly to creator.';
+      }
+    }
+
+    async function applyStoreCoupon() {
+      if (!activeProduct) return;
+      const code = (document.getElementById('cmCouponInput').value || '').trim().toUpperCase();
+      const statusEl = document.getElementById('cmCouponStatus');
+      if (!code) return;
+      statusEl.className = 'text-[11px] font-semibold text-slate-400';
+      statusEl.textContent = 'Validating...';
+      statusEl.classList.remove('hidden');
+
+      try {
+        const res = await fetch('/api/store/coupon/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file_id: activeProduct.id, code })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Invalid promo code');
+        appliedCoupon = data;
+        statusEl.className = 'text-[11px] font-semibold text-emerald-400';
+        statusEl.textContent = `✓ ${data.code} applied (${data.discount_percent}% off)`;
+        updateModalPricingAndButtons();
+      } catch (err) {
+        appliedCoupon = null;
+        statusEl.className = 'text-[11px] font-semibold text-rose-400';
+        statusEl.textContent = err.message;
+        updateModalPricingAndButtons();
+      }
+    }
+
+    async function submitFreeUnlock() {
+      if (!activeProduct) return;
+      showCmError('');
+      const email = (document.getElementById('cmBuyerEmail').value || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        showCmError('Please enter a valid email address to unlock your free download.');
+        return;
+      }
+      const btn = document.getElementById('cmFreeUnlockBtn');
+      btn.disabled = true;
+      btn.textContent = 'Unlocking...';
+      try {
+        const res = await fetch('/api/store/free-unlock', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            file_id: activeProduct.id,
+            buyer_email: email,
+            coupon_code: appliedCoupon ? appliedCoupon.code : ''
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not unlock download');
+        document.getElementById('cmFreeActions').classList.add('hidden');
+        document.getElementById('cmDownloadLink').href = data.download_url;
+        document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
+        document.getElementById('cmUnlockedBox').classList.remove('hidden');
+      } catch (err) {
+        showCmError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Unlock & Download Free ↓';
+      }
+    }
+
+    async function startPaidCheckout(gateway) {
+      if (!activeProduct) return;
+      showCmError('');
+      const email = (document.getElementById('cmBuyerEmail').value || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        showCmError('Please enter a valid email address for receipt and download delivery.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/store/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            file_id: activeProduct.id,
+            buyer_email: email,
+            gateway,
+            coupon_code: appliedCoupon ? appliedCoupon.code : ''
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Checkout failed');
+
+        if (data.download_url) {
+          document.getElementById('cmPaidActions').classList.add('hidden');
+          document.getElementById('cmDownloadLink').href = data.download_url;
+          document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
+          document.getElementById('cmUnlockedBox').classList.remove('hidden');
+          return;
+        }
+        if (data.mode === 'cashfree_checkout' && data.payment_session_id) {
+          if (typeof window.Cashfree !== 'function') {
+            await new Promise((resolve, reject) => {
+              const s = document.createElement('script');
+              s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+              s.onload = resolve;
+              s.onerror = () => reject(new Error('Could not load Cashfree Checkout SDK.'));
+              document.head.appendChild(s);
+            });
+          }
+          const cashfree = window.Cashfree({ mode: data.cashfree_env === 'production' ? 'production' : 'sandbox' });
+          await cashfree.checkout({ paymentSessionId: data.payment_session_id, redirectTarget: '_self' });
+          return;
+        }
+        if (data.checkout_url || data.url) {
+          window.location.href = data.checkout_url || data.url;
+        }
+      } catch (err) {
+        showCmError(err.message);
+      }
+    }
+
+    // Auto-open product modal when ?product={file_id} is in URL (Direct Buy Link)
+    window.addEventListener('DOMContentLoaded', () => {
+      renderRegionToggle();
+      const targetProd = STORE_META.preselect_product || new URLSearchParams(window.location.search).get('product');
+      if (targetProd) {
+        setTimeout(() => openCheckoutModal(targetProd), 120);
+      }
+    });
+  </script>
+  {% endif %}
+
+  {% if not hide_zephyr_badge %}
+  <footer class="relative z-10 border-t border-white/10 py-5 text-center">
+    <a href="/" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-semibold text-slate-300 transition">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+      <span>0% Fee Storefront &middot; Powered by <strong class="text-white">Zephyr</strong></span>
+    </a>
+  </footer>
+  {% endif %}
+</body>
+</html>

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if product %}{{ product.title }} | Checkout Card{% else %}Product Unavailable{% endif %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root { --brand-accent: {{ accent_color or '#6366f1' }}; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f8fafc;
+    }
+    .embed-card {
+      background: linear-gradient(180deg, rgba(16, 22, 38, 0.96) 0%, rgba(9, 12, 22, 0.99) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .cover-fallback {
+      background:
+        radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--brand-accent) 30%, transparent), transparent 60%),
+        radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.2), transparent 60%),
+        linear-gradient(135deg, #0b1120 0%, #070a14 100%);
+    }
+    .brand-btn {
+      background: linear-gradient(135deg, var(--brand-accent) 0%, #4f46e5 100%);
+    }
+    .gw-rec {
+      border-color: rgba(16, 185, 129, 0.65) !important;
+      background: rgba(16, 185, 129, 0.10) !important;
+    }
+  </style>
+</head>
+<body class="p-2">
+  {% if not_found %}
+  <div class="embed-card rounded-2xl p-6 text-center max-w-sm mx-auto">
+    <p class="text-sm font-bold text-white">Product Unavailable</p>
+    <p class="text-xs text-slate-400 mt-1">This embedded product is not currently listed.</p>
+  </div>
+  {% else %}
+  <div class="embed-card rounded-2xl overflow-hidden max-w-sm w-full mx-auto">
+    <!-- Cover with graceful fallback -->
+    <div class="h-36 relative cover-fallback overflow-hidden border-b border-white/10">
+      {% if product.cover_image_url %}
+        <img src="{{ product.cover_image_url }}" alt="{{ product.title }}" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none';">
+      {% endif %}
+      <div class="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
+        <svg class="w-8 h-8 text-white/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+        </svg>
+        <span class="font-mono text-[11px] font-black text-white/90 px-2 py-0.5 rounded bg-white/10">.{{ product.ext }}</span>
+      </div>
+      <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
+        <span class="px-2 py-0.5 rounded bg-black/75 text-[10px] font-mono font-bold text-sky-300">{{ product.ext }}</span>
+        <span class="px-2 py-0.5 rounded bg-black/75 text-[10px] font-mono text-slate-200">{{ product.size_label }}</span>
+      </div>
+      {% if store_handle %}
+      <a href="/store/@{{ store_handle }}" target="_blank" rel="noopener noreferrer" class="absolute top-2.5 right-2.5 z-20 px-2 py-0.5 rounded-full bg-black/75 text-[10px] font-semibold text-slate-200 hover:text-white transition">
+        @{{ store_handle }} ↗
+      </a>
+      {% endif %}
+    </div>
+
+    <div class="p-4 space-y-3">
+      <div>
+        <div class="flex items-start justify-between gap-2">
+          <h1 class="text-sm font-black text-white leading-snug">{{ product.title }}</h1>
+          <span id="embPriceBadge" class="shrink-0 text-xs font-black font-mono {% if product.is_free %}text-emerald-400{% else %}text-white{% endif %}">
+            {% if product.is_free %}FREE{% else %}${{ '%.2f'|format(product.price_usd) }}{% endif %}
+          </span>
+        </div>
+        {% if product.description %}
+          <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">{{ product.description }}</p>
+        {% endif %}
+      </div>
+
+      {% if not product.is_free %}
+      <div class="flex items-center justify-between gap-2">
+        <div class="inline-flex rounded-lg bg-white/5 border border-white/10 p-0.5 text-[10px] font-bold">
+          <button type="button" id="embInrBtn" onclick="setEmbedRegion('IN')" class="px-2 py-0.5 rounded cursor-pointer">₹ INR</button>
+          <button type="button" id="embUsdBtn" onclick="setEmbedRegion('GLOBAL')" class="px-2 py-0.5 rounded cursor-pointer">$ USD</button>
+        </div>
+        <div class="flex items-center gap-1 flex-1">
+          <input id="embCoupon" type="text" placeholder="Promo" class="w-full rounded-lg bg-[#0b1020] border border-white/15 px-2.5 py-1 text-[10px] font-mono uppercase text-white placeholder-slate-500 focus:outline-none">
+          <button type="button" onclick="applyEmbedCoupon()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white cursor-pointer">Apply</button>
+        </div>
+      </div>
+      <div id="embCouponMsg" class="hidden text-[10px] font-semibold"></div>
+      {% endif %}
+
+      <input id="embEmail" type="email" placeholder="Enter email for instant download" class="w-full rounded-xl bg-[#0b1020] border border-white/15 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400">
+
+      <div id="embErr" class="hidden rounded-lg bg-rose-500/10 border border-rose-500/30 px-2.5 py-1.5 text-[11px] text-rose-300 font-semibold"></div>
+
+      <div id="embActions" class="space-y-1.5">
+        {% if product.is_free %}
+          <button type="button" id="embFreeBtn" onclick="embedFreeUnlock()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition cursor-pointer">
+            Get Free Download ↓
+          </button>
+        {% endif %}
+      </div>
+
+      <div id="embUnlocked" class="hidden rounded-xl bg-emerald-500/10 border border-emerald-500/40 p-3 text-center space-y-2">
+        <div class="text-[11px] font-black text-emerald-300">✓ Ready to Download</div>
+        <a id="embDownloadLink" href="#" target="_blank" rel="noopener noreferrer" class="block w-full py-2 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">
+          Download Now ↓
+        </a>
+      </div>
+
+      <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1">
+          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-2.5 w-auto"></span>
+          <span class="h-4 px-1 rounded bg-[#240253] flex items-center"><img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-2.5 w-auto"></span>
+          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-2 w-auto"></span>
+          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-3.5 w-auto"></span>
+          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-2.5 w-auto"></span>
+        </div>
+        {% if not hide_zephyr_badge %}
+          <a href="/" target="_blank" rel="noopener noreferrer" class="text-[9px] font-semibold text-slate-400 hover:text-white">0% Fee · Zephyr</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <script type="application/json" id="embProductJson">{{ product | tojson }}</script>
+  <script type="application/json" id="embMetaJson">{{ {'is_india': is_india_default, 'payout': payout} | tojson }}</script>
+  <script>
+    const EMB_PROD = JSON.parse(document.getElementById('embProductJson').textContent || '{}');
+    const EMB_META = JSON.parse(document.getElementById('embMetaJson').textContent || '{}');
+    let embRegion = EMB_META.is_india ? 'IN' : 'GLOBAL';
+    let embCoupon = null;
+
+    try {
+      const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+      if (tz.includes('kolkata') || tz.includes('calcutta')) embRegion = 'IN';
+    } catch (e) {}
+
+    function showEmbErr(msg) {
+      const el = document.getElementById('embErr');
+      if (!msg) { el.classList.add('hidden'); return; }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function setEmbedRegion(r) {
+      embRegion = r === 'IN' ? 'IN' : 'GLOBAL';
+      renderEmbedActions();
+    }
+
+    function renderEmbedActions() {
+      if (EMB_PROD.is_free) return;
+      const inrBtn = document.getElementById('embInrBtn');
+      const usdBtn = document.getElementById('embUsdBtn');
+      if (inrBtn && usdBtn) {
+        inrBtn.className = embRegion === 'IN' ? 'px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-black cursor-pointer' : 'px-2 py-0.5 rounded text-slate-300 cursor-pointer';
+        usdBtn.className = embRegion !== 'IN' ? 'px-2 py-0.5 rounded bg-indigo-500 text-white font-black cursor-pointer' : 'px-2 py-0.5 rounded text-slate-300 cursor-pointer';
+      }
+      const finalUsd = embCoupon ? Number(embCoupon.final_usd) : Number(EMB_PROD.price_usd || 0);
+      const finalInr = embCoupon ? Number(embCoupon.final_inr) : Number(EMB_PROD.price_inr || 0);
+      const badge = document.getElementById('embPriceBadge');
+      const box = document.getElementById('embActions');
+
+      if (finalUsd <= 0) {
+        badge.textContent = 'FREE';
+        badge.className = 'shrink-0 text-xs font-black font-mono text-emerald-400';
+        box.innerHTML = `<button type="button" onclick="embedFreeUnlock()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">Get Free Download ↓</button>`;
+        return;
+      }
+
+      badge.textContent = embRegion === 'IN' ? `₹${Math.round(finalInr)}` : `$${finalUsd.toFixed(2)}`;
+      const cf = `<button type="button" onclick="embedPaidCheckout('cashfree')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion === 'IN' ? 'gw-rec' : ''}"><span>Cashfree (UPI/Cards)</span><span class="font-mono text-emerald-300">₹${Math.round(finalInr)}</span></button>`;
+      const pp = `<button type="button" onclick="embedPaidCheckout('paypal')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion !== 'IN' ? 'gw-rec' : ''}"><span>PayPal (Global)</span><span class="font-mono text-sky-300">$${finalUsd.toFixed(2)}</span></button>`;
+      box.innerHTML = embRegion === 'IN' ? (cf + pp) : (pp + cf);
+    }
+
+    async function applyEmbedCoupon() {
+      const code = (document.getElementById('embCoupon').value || '').trim().toUpperCase();
+      const msg = document.getElementById('embCouponMsg');
+      if (!code) return;
+      try {
+        const res = await fetch('/api/store/coupon/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file_id: EMB_PROD.id, code })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Invalid code');
+        embCoupon = data;
+        msg.className = 'text-[10px] font-semibold text-emerald-400';
+        msg.textContent = `✓ ${data.code} (${data.discount_percent}% off)`;
+        msg.classList.remove('hidden');
+      } catch (err) {
+        embCoupon = null;
+        msg.className = 'text-[10px] font-semibold text-rose-400';
+        msg.textContent = err.message;
+        msg.classList.remove('hidden');
+      }
+      renderEmbedActions();
+    }
+
+    async function embedFreeUnlock() {
+      showEmbErr('');
+      const email = (document.getElementById('embEmail').value || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) { showEmbErr('Enter a valid email address.'); return; }
+      try {
+        const res = await fetch('/api/store/free-unlock', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file_id: EMB_PROD.id, buyer_email: email, coupon_code: embCoupon ? embCoupon.code : '' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Unlock failed');
+        document.getElementById('embActions').classList.add('hidden');
+        document.getElementById('embDownloadLink').href = data.download_url;
+        document.getElementById('embUnlocked').classList.remove('hidden');
+      } catch (err) {
+        showEmbErr(err.message);
+      }
+    }
+
+    async function embedPaidCheckout(gateway) {
+      showEmbErr('');
+      const email = (document.getElementById('embEmail').value || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) { showEmbErr('Enter a valid email address.'); return; }
+      try {
+        const res = await fetch('/api/store/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file_id: EMB_PROD.id, buyer_email: email, gateway, coupon_code: embCoupon ? embCoupon.code : '' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Checkout failed');
+        if (data.download_url) {
+          document.getElementById('embActions').classList.add('hidden');
+          document.getElementById('embDownloadLink').href = data.download_url;
+          document.getElementById('embUnlocked').classList.remove('hidden');
+          return;
+        }
+        // Inside third-party iframes: always open payment gateways in a new tab
+        if (data.mode === 'cashfree_checkout' && data.payment_session_id) {
+          if (typeof window.Cashfree !== 'function') {
+            await new Promise((resolve, reject) => {
+              const s = document.createElement('script');
+              s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+              s.onload = resolve;
+              s.onerror = () => reject(new Error('Could not load Cashfree SDK.'));
+              document.head.appendChild(s);
+            });
+          }
+          const cashfree = window.Cashfree({ mode: data.cashfree_env === 'production' ? 'production' : 'sandbox' });
+          await cashfree.checkout({ paymentSessionId: data.payment_session_id, redirectTarget: '_blank' });
+          return;
+        }
+        if (data.checkout_url || data.url) {
+          window.open(data.checkout_url || data.url, '_blank', 'noopener');
+        }
+      } catch (err) {
+        showEmbErr(err.message);
+      }
+    }
+
+    renderEmbedActions();
+  </script>
+  {% endif %}
+</body>
+</html>
