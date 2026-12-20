@@ -53,6 +53,37 @@
     body.light-theme #embPriceBadge {
       color: #047857 !important;
     }
+    body.light-theme .cover-fallback {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.14), transparent 60%),
+        radial-gradient(circle at 80% 80%, rgba(79, 70, 229, 0.14), transparent 60%),
+        linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%) !important;
+      border-bottom: 1px solid #cbd5e1 !important;
+    }
+    body.light-theme .cover-fallback svg,
+    body.light-theme .cover-fallback .emb-fallback-ext {
+      color: #0f172a !important;
+    }
+    body.light-theme .cover-fallback .emb-fallback-ext {
+      background: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+    }
+    body.light-theme .emb-curr-switcher {
+      background: #f1f5f9 !important;
+      border: 1px solid #cbd5e1 !important;
+    }
+    body.light-theme .emb-curr-switcher button {
+      color: #334155 !important;
+    }
+    body.light-theme .emb-curr-switcher button.emb-curr-active {
+      background: #059669 !important;
+      color: #ffffff !important;
+    }
+    body.light-theme #embCouponApplyBtn {
+      background: #f8fafc !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
     body.light-theme #embEmail,
     body.light-theme #embCoupon {
       background: #ffffff !important;
@@ -63,6 +94,26 @@
     body.light-theme #embCoupon::placeholder {
       color: #64748b !important;
     }
+    body.light-theme #embErr {
+      background: #ffe4e6 !important;
+      border-color: #fecdd3 !important;
+      color: #be123c !important;
+    }
+    body.light-theme #embUnlocked {
+      background: #d1fae5 !important;
+      border-color: #6ee7b7 !important;
+    }
+    body.light-theme #embUnlocked .text-emerald-300 {
+      color: #047857 !important;
+    }
+    body.light-theme #embDownloadLink {
+      background: linear-gradient(135deg, #059669 0%, #4f46e5 100%) !important;
+      color: #ffffff !important;
+    }
+    body.light-theme .sf-trust-badge {
+      border: 1px solid rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+    }
     body.light-theme #embActions button {
       background: #ffffff !important;
       border: 1px solid #cbd5e1 !important;
@@ -72,10 +123,22 @@
       background: #d1fae5 !important;
       border-color: #059669 !important;
     }
+    body.light-theme #embActions button .text-emerald-300 {
+      color: #047857 !important;
+    }
+    body.light-theme #embActions button .text-sky-300 {
+      color: #0369a1 !important;
+    }
     body.light-theme #embActions #embFreeBtn {
       background: linear-gradient(135deg, #059669 0%, #4f46e5 100%) !important;
       color: #ffffff !important;
       border: none !important;
+    }
+    body.light-theme .emb-zephyr-badge {
+      color: #475569 !important;
+    }
+    body.light-theme .emb-zephyr-badge:hover {
+      color: #0f172a !important;
     }
   </style>
   <link rel="icon" href="/static/icon.ico" sizes="any">
@@ -98,7 +161,7 @@
         <svg class="w-8 h-8 text-white/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
         </svg>
-        <span class="font-mono text-[11px] font-black text-white/90 px-2 py-0.5 rounded bg-white/10">.{{ product.ext }}</span>
+        <span class="emb-fallback-ext font-mono text-[11px] font-black text-white/90 px-2 py-0.5 rounded bg-white/10">.{{ product.ext }}</span>
       </div>
       <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
         <span class="px-2 py-0.5 rounded bg-black/75 text-[10px] font-mono font-bold text-sky-300">{{ product.ext }}</span>
@@ -126,13 +189,13 @@
 
       {% if not product.is_free %}
       <div class="flex items-center justify-between gap-2">
-        <div class="inline-flex rounded-lg bg-white/5 border border-white/10 p-0.5 text-[10px] font-bold">
+        <div class="emb-curr-switcher inline-flex rounded-lg bg-white/5 border border-white/10 p-0.5 text-[10px] font-bold">
           <button type="button" id="embInrBtn" onclick="setEmbedRegion('IN')" class="px-2 py-0.5 rounded cursor-pointer">₹ INR</button>
           <button type="button" id="embUsdBtn" onclick="setEmbedRegion('GLOBAL')" class="px-2 py-0.5 rounded cursor-pointer">$ USD</button>
         </div>
         <div class="flex items-center gap-1 flex-1">
           <input id="embCoupon" type="text" placeholder="Promo" class="w-full rounded-lg bg-[#0b1020] border border-white/15 px-2.5 py-1 text-[10px] font-mono uppercase text-white placeholder-slate-500 focus:outline-none">
-          <button type="button" onclick="applyEmbedCoupon()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white cursor-pointer">Apply</button>
+          <button id="embCouponApplyBtn" type="button" onclick="applyEmbedCoupon()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white cursor-pointer">Apply</button>
         </div>
       </div>
       <div id="embCouponMsg" class="hidden text-[10px] font-semibold"></div>
@@ -159,14 +222,14 @@
 
       <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
         <div class="flex items-center gap-1">
-          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-2.5 w-auto"></span>
-          <span class="h-4 px-1 rounded bg-[#240253] flex items-center"><img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-2.5 w-auto"></span>
-          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-2 w-auto"></span>
-          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-3.5 w-auto"></span>
-          <span class="h-4 px-1 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-2.5 w-auto"></span>
+          <span class="sf-trust-badge h-4 px-1 rounded bg-white flex items-center"><img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-2.5 w-auto"></span>
+          <span class="sf-trust-badge h-4 px-1 rounded bg-[#240253] flex items-center"><img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-2.5 w-auto"></span>
+          <span class="sf-trust-badge h-4 px-1 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-2 w-auto"></span>
+          <span class="sf-trust-badge h-4 px-1 rounded bg-white flex items-center"><img src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-3.5 w-auto"></span>
+          <span class="sf-trust-badge h-4 px-1 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-2.5 w-auto"></span>
         </div>
         {% if not hide_zephyr_badge %}
-          <a href="/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-400 hover:text-white"><img src="/static/icon-192.png" alt="Zephyr" class="w-3.5 h-3.5 object-contain shrink-0"><span>0% Fee · Zephyr</span></a>
+          <a href="/" target="_blank" rel="noopener noreferrer" class="emb-zephyr-badge inline-flex items-center gap-1 text-[9px] font-semibold text-slate-400 hover:text-white"><img src="/static/icon-192.png" alt="Zephyr" class="w-3.5 h-3.5 object-contain shrink-0"><span>0% Fee · Zephyr</span></a>
         {% endif %}
       </div>
     </div>
@@ -205,8 +268,8 @@
       const inrBtn = document.getElementById('embInrBtn');
       const usdBtn = document.getElementById('embUsdBtn');
       if (inrBtn && usdBtn) {
-        inrBtn.className = embRegion === 'IN' ? 'px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-black cursor-pointer' : 'px-2 py-0.5 rounded text-slate-300 cursor-pointer';
-        usdBtn.className = embRegion !== 'IN' ? 'px-2 py-0.5 rounded bg-indigo-500 text-white font-black cursor-pointer' : 'px-2 py-0.5 rounded text-slate-300 cursor-pointer';
+        inrBtn.className = embRegion === 'IN' ? 'emb-curr-active px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-black cursor-pointer' : 'px-2 py-0.5 rounded text-slate-300 cursor-pointer';
+        usdBtn.className = embRegion !== 'IN' ? 'emb-curr-active px-2 py-0.5 rounded bg-indigo-500 text-white font-black cursor-pointer' : 'px-2 py-0.5 rounded text-slate-300 cursor-pointer';
       }
       const finalUsd = embCoupon ? Number(embCoupon.final_usd) : Number(EMB_PROD.price_usd || 0);
       const finalInr = embCoupon ? Number(embCoupon.final_inr) : Number(EMB_PROD.price_inr || 0);
