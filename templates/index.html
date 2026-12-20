@@ -594,59 +594,27 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme12">
+  <link rel="stylesheet" href="/static/style.css?v=theme13">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
 
   <!-- Full-Window Ambient Studio Backdrop -->
   <div class="site-mountain-backdrop"></div>
 
-  <!-- Full-Viewport Flagship Tech Backdrop (Liquid Waves, Grid, Beams, Orbital Rings, Cursor Spotlight) -->
+  <!-- Linear / Vercel / Raycast 3-Layer Full-Screen Surface -->
   <div id="zephyrFullBgLayer" class="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-    <!-- Breathing Silk Aurora Clouds Underneath -->
-    <div class="zp-aurora-orb zp-aurora-1 absolute -top-36 -left-28 w-[640px] h-[640px] rounded-full"></div>
-    <div class="zp-aurora-orb zp-aurora-2 absolute top-[28%] -right-36 w-[680px] h-[680px] rounded-full"></div>
-    <div class="zp-aurora-orb zp-aurora-3 absolute -bottom-44 left-[22%] w-[660px] h-[660px] rounded-full"></div>
+    <!-- Layer A: Top-Center Architectural Spotlight + 3 Diffused Mesh Blobs -->
+    <div class="zp-mesh-spotlight absolute inset-0"></div>
+    <div class="zp-mesh-blob zp-mesh-indigo absolute -top-40 -left-24 w-[680px] h-[680px] rounded-full"></div>
+    <div class="zp-mesh-blob zp-mesh-emerald absolute top-[30%] -right-32 w-[640px] h-[640px] rounded-full"></div>
+    <div class="zp-mesh-blob zp-mesh-violet absolute -bottom-44 left-[20%] w-[620px] h-[620px] rounded-full"></div>
 
-    <!-- Layer 2a: Crisp 56px Architectural Grid -->
-    <div class="zp-full-grid absolute inset-0"></div>
+    <!-- Layer B: Whisper-Quiet 48px Grid + Cursor-Illuminated 48px Grid -->
+    <div class="zp-grid-base absolute inset-0"></div>
+    <div id="zephyrLitGrid" class="zp-grid-lit absolute inset-0"></div>
 
-    <!-- Layer 1: Slow Liquid-Silk Sine-Ribbon Wave Canvas -->
-    <canvas id="zephyrWaveCanvas" class="fixed inset-0 w-full h-full pointer-events-none"></canvas>
-
-    <!-- Layer 3: 2 Slow-Rotating Concentric Dashed SVG Orbital Rings -->
-    <svg class="hidden md:block pointer-events-none absolute -top-24 -right-24 w-[520px] h-[520px]" viewBox="0 0 520 520" fill="none" aria-hidden="true">
-      <g class="zp-orbit-outer">
-        <circle cx="260" cy="260" r="242" class="zp-orbit-stroke" stroke-width="1.2" stroke-dasharray="8 10"/>
-        <circle cx="502" cy="260" r="3.5" class="zp-orbit-node"/>
-      </g>
-      <g class="zp-orbit-inner">
-        <circle cx="260" cy="260" r="186" class="zp-orbit-stroke" stroke-width="1" stroke-dasharray="5 9"/>
-        <circle cx="74" cy="260" r="3" class="zp-orbit-node-em"/>
-      </g>
-    </svg>
-
-    <svg class="hidden lg:block pointer-events-none absolute -bottom-44 -left-40 w-[680px] h-[680px]" viewBox="0 0 680 680" fill="none" aria-hidden="true">
-      <g class="zp-orbit-outer">
-        <circle cx="340" cy="340" r="318" class="zp-orbit-stroke" stroke-width="1.2" stroke-dasharray="9 12"/>
-        <circle cx="340" cy="22" r="3.8" class="zp-orbit-node-em"/>
-      </g>
-      <g class="zp-orbit-inner">
-        <circle cx="340" cy="340" r="244" class="zp-orbit-stroke" stroke-width="1" stroke-dasharray="6 10"/>
-        <circle cx="584" cy="340" r="3.2" class="zp-orbit-node"/>
-      </g>
-    </svg>
-
-    <!-- Layer 2b: 6 Slow-Gliding Light Beams (4 Horizontal, 2 Vertical) -->
-    <div class="zp-beam-h zp-beam-h-indigo zp-beam-1 absolute top-[18%] left-0"></div>
-    <div class="zp-beam-h zp-beam-h-emerald zp-beam-2 absolute top-[41%] left-0"></div>
-    <div class="zp-beam-h zp-beam-h-sky zp-beam-3 absolute top-[66%] left-0"></div>
-    <div class="zp-beam-h zp-beam-h-indigo zp-beam-4 absolute top-[86%] left-0"></div>
-    <div class="zp-beam-v zp-beam-v-indigo zp-beam-v1 absolute top-0 left-[22%]"></div>
-    <div class="zp-beam-v zp-beam-v-emerald zp-beam-v2 absolute top-0 left-[78%]"></div>
-
-    <!-- Layer 4: Silky Cursor-Following Ambient Spotlight (Desktop Only) -->
-    <div id="zephyrCursorSpotlight" class="zp-cursor-spotlight fixed top-0 left-0 w-[520px] h-[520px] rounded-full pointer-events-none" style="transform: translate3d(-999px, -999px, 0);"></div>
+    <!-- Layer C: Tactile Micro Film-Grain Overlay -->
+    <div class="zp-film-grain absolute inset-0"></div>
   </div>
   <div id="google_translate_element" style="display:none"></div>
 
@@ -655,32 +623,6 @@
 
     <!-- Ambient Dual-Orb Glow Aura -->
     <div class="hero-ambient-aura absolute inset-0 pointer-events-none"></div>
-
-    <!-- Subtle Hero Dot-Grid -->
-    <div class="hero-ambient-dots absolute inset-0 pointer-events-none"></div>
-
-    <!-- Delicate Dashed Curved Transfer Trails -->
-    <svg class="hero-curve-svg absolute inset-0 w-full h-full hidden lg:block pointer-events-none" viewBox="0 0 1440 760" preserveAspectRatio="none" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="zpTrailEmeraldIndigo" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#10b981"/>
-          <stop offset="100%" stop-color="#6366f1"/>
-        </linearGradient>
-        <linearGradient id="zpTrailIndigoCyan" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#6366f1"/>
-          <stop offset="100%" stop-color="#0ea5e9"/>
-        </linearGradient>
-      </defs>
-      <!-- Curve 1: Top-left Sculpture card -> Transfer widget -->
-      <path d="M 210 120 C 370 95, 560 115, 760 220" stroke="url(#zpTrailEmeraldIndigo)" stroke-width="1.5" stroke-dasharray="5 7" stroke-linecap="round"/>
-      <circle cx="760" cy="220" r="3.5" fill="#6366f1"/>
-      <circle cx="760" cy="220" r="8" fill="#6366f1" fill-opacity="0.28"/>
-
-      <!-- Curve 2: Upper-center-left WAV card -> Transfer widget -->
-      <path d="M 555 156 C 650 156, 700 185, 815 242" stroke="url(#zpTrailIndigoCyan)" stroke-width="1.5" stroke-dasharray="4 6" stroke-linecap="round"/>
-      <circle cx="815" cy="242" r="3.5" fill="#10b981"/>
-      <circle cx="815" cy="242" r="8" fill="#10b981" fill-opacity="0.28"/>
-    </svg>
 
     <!-- 1. Top-Left Margin: Curated Ceramic Sculpture Still -->
     <div class="hero-artifact-item absolute top-[94px] left-[2.5%]">
@@ -1746,12 +1688,6 @@
     <!-- Subtle Section Ambient Glows (contained inside section) -->
     <div class="pointer-events-none absolute -top-24 left-1/4 w-[500px] h-[300px] bg-emerald-500/[0.07] rounded-full blur-[120px]"></div>
     <div class="pointer-events-none absolute -bottom-24 right-1/4 w-[500px] h-[300px] bg-indigo-500/[0.09] rounded-full blur-[120px]"></div>
-
-    <!-- Faint Curved SVG Accent Line Behind Left Browser Mockup -->
-    <svg class="hero-curve-svg hidden lg:block pointer-events-none absolute left-0 top-12 w-[56%] h-[82%] z-0" viewBox="0 0 700 520" preserveAspectRatio="none" fill="none" aria-hidden="true">
-      <path d="M -20 420 C 140 310, 260 110, 680 60" stroke="url(#zpTrailEmeraldIndigo)" stroke-width="1.5" stroke-dasharray="5 8" stroke-linecap="round"/>
-      <circle cx="680" cy="60" r="3" fill="#6366f1"/>
-    </svg>
 
     <!-- Safe Corner Edge Pills (xl+ only) -->
     <div class="hidden xl:flex zp-edge-float-2 zp-delay-3 zp-edge-chip pointer-events-none select-none absolute top-14 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
@@ -7613,137 +7549,56 @@ document.addEventListener('change', function(event) {
     }
 });
 </script>
-  <!-- Flagship Liquid-Silk Wave Canvas + Cursor Spotlight Controller -->
+  <!-- Cursor-Illuminated Architectural Grid Controller (gentle figure-8 when idle/mobile) -->
   <script>
-    (function initZephyrWavesAndSpotlight() {
-      const canvas = document.getElementById('zephyrWaveCanvas');
-      if (!canvas || !canvas.getContext) return;
-      const ctx = canvas.getContext('2d');
-      const spotlight = document.getElementById('zephyrCursorSpotlight');
+    (function initZephyrLitGrid() {
+      const litGrid = document.getElementById('zephyrLitGrid');
+      if (!litGrid) return;
+
       const isFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
-
-      let width = 0;
-      let height = 0;
-      let dpr = 1;
+      let currX = window.innerWidth * 0.5;
+      let currY = window.innerHeight * 0.3;
+      let targetX = currX;
+      let targetY = currY;
+      let lastMoveAt = 0;
       let rafId = null;
-      let resizeTimer = null;
 
-      // Smooth cursor spotlight state (desktop only)
-      let targetX = -999;
-      let targetY = -999;
-      let currX = -999;
-      let currY = -999;
-      let pointerActive = false;
-
-      if (isFinePointer && spotlight) {
+      if (isFinePointer) {
         window.addEventListener('pointermove', function (e) {
-          targetX = e.clientX - 260;
-          targetY = e.clientY - 260;
-          if (!pointerActive) {
-            currX = targetX;
-            currY = targetY;
-            pointerActive = true;
-          }
+          targetX = e.clientX;
+          targetY = e.clientY;
+          lastMoveAt = performance.now();
         }, { passive: true });
       }
 
-      const waveConfigs = [
-        { yRatio: 0.44, amp: 32, freq: 0.0022, speed: 0.0044, phase: 0.0, secondaryAmp: 12, secondaryFreq: 0.0048 },
-        { yRatio: 0.56, amp: 38, freq: 0.0019, speed: 0.0058, phase: 1.7, secondaryAmp: 14, secondaryFreq: 0.0041 },
-        { yRatio: 0.69, amp: 34, freq: 0.0025, speed: 0.0068, phase: 3.1, secondaryAmp: 11, secondaryFreq: 0.0052 },
-        { yRatio: 0.81, amp: 28, freq: 0.0021, speed: 0.0076, phase: 4.6, secondaryAmp: 10, secondaryFreq: 0.0044 }
-      ];
-
-      function resizeCanvas() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        canvas.style.width = width + 'px';
-        canvas.style.height = height + 'px';
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-
-      function render() {
-        const isLight = document.body.classList.contains('light-theme');
-        ctx.clearRect(0, 0, width, height);
-
-        const palette = isLight
-          ? [
-              { stroke: 'rgba(79, 70, 229, 0.24)', fillTop: 'rgba(79, 70, 229, 0.11)', fillBot: 'rgba(79, 70, 229, 0)' },
-              { stroke: 'rgba(5, 150, 105, 0.20)', fillTop: 'rgba(5, 150, 105, 0.09)', fillBot: 'rgba(5, 150, 105, 0)' },
-              { stroke: 'rgba(2, 132, 199, 0.18)', fillTop: 'rgba(2, 132, 199, 0.08)', fillBot: 'rgba(2, 132, 199, 0)' },
-              { stroke: 'rgba(124, 58, 237, 0.16)', fillTop: 'rgba(124, 58, 237, 0.07)', fillBot: 'rgba(124, 58, 237, 0)' }
-            ]
-          : [
-              { stroke: 'rgba(99, 102, 241, 0.38)', fillTop: 'rgba(99, 102, 241, 0.15)', fillBot: 'rgba(99, 102, 241, 0)' },
-              { stroke: 'rgba(16, 185, 129, 0.30)', fillTop: 'rgba(16, 185, 129, 0.12)', fillBot: 'rgba(16, 185, 129, 0)' },
-              { stroke: 'rgba(56, 189, 248, 0.28)', fillTop: 'rgba(56, 189, 248, 0.11)', fillBot: 'rgba(56, 189, 248, 0)' },
-              { stroke: 'rgba(168, 85, 247, 0.24)', fillTop: 'rgba(168, 85, 247, 0.09)', fillBot: 'rgba(168, 85, 247, 0)' }
-            ];
-
-        const step = Math.max(12, Math.floor(width / 80));
-
-        for (let i = 0; i < waveConfigs.length; i++) {
-          const w = waveConfigs[i];
-          const colors = palette[i];
-          w.phase += w.speed;
-          const baseY = height * w.yRatio;
-
-          // Build wave path
-          ctx.beginPath();
-          for (let x = 0; x <= width + step; x += step) {
-            const y = baseY
-              + Math.sin(x * w.freq + w.phase) * w.amp
-              + Math.cos(x * w.secondaryFreq - w.phase * 0.7) * w.secondaryAmp;
-            if (x === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-
-          // Top glowing stroke
-          ctx.strokeStyle = colors.stroke;
-          ctx.lineWidth = i < 2 ? 1.85 : 1.5;
-          ctx.stroke();
-
-          // Soft vertical gradient fill fading downward
-          ctx.lineTo(width + step, height);
-          ctx.lineTo(0, height);
-          ctx.closePath();
-
-          const grad = ctx.createLinearGradient(0, baseY - w.amp - 10, 0, Math.min(height, baseY + 260));
-          grad.addColorStop(0, colors.fillTop);
-          grad.addColorStop(1, colors.fillBot);
-          ctx.fillStyle = grad;
-          ctx.fill();
+      function tick(ts) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        // Ambient figure-8 drift when idle (> 3.2s) or on touch devices
+        if (!isFinePointer || (ts - lastMoveAt > 3200)) {
+          const t = ts * 0.00028;
+          targetX = w * 0.5 + Math.sin(t) * Math.min(w * 0.28, 320);
+          targetY = h * 0.38 + Math.sin(t * 2) * Math.min(h * 0.16, 130);
         }
 
-        // Smooth lerp for cursor spotlight
-        if (pointerActive && spotlight) {
-          currX += (targetX - currX) * 0.08;
-          currY += (targetY - currY) * 0.08;
-          spotlight.style.transform = 'translate3d(' + currX.toFixed(1) + 'px, ' + currY.toFixed(1) + 'px, 0)';
-        }
+        currX += (targetX - currX) * 0.06;
+        currY += (targetY - currY) * 0.06;
+        litGrid.style.setProperty('--mx', currX.toFixed(1) + 'px');
+        litGrid.style.setProperty('--my', currY.toFixed(1) + 'px');
 
-        rafId = window.requestAnimationFrame(render);
+        rafId = window.requestAnimationFrame(tick);
       }
-
-      resizeCanvas();
-      window.addEventListener('resize', function () {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(resizeCanvas, 120);
-      }, { passive: true });
 
       document.addEventListener('visibilitychange', function () {
         if (document.hidden && rafId) {
           window.cancelAnimationFrame(rafId);
           rafId = null;
         } else if (!document.hidden && !rafId) {
-          rafId = window.requestAnimationFrame(render);
+          rafId = window.requestAnimationFrame(tick);
         }
       });
 
-      rafId = window.requestAnimationFrame(render);
+      rafId = window.requestAnimationFrame(tick);
     })();
   </script>
 </body>

@@ -1172,199 +1172,100 @@ body.light-theme #heroArtifactsLayer .hero-artifact-indigo {
   50% { transform: translateY(5px); }
 }
 /* ========================================================================= */
-/* 9. FULL-VIEWPORT FLAGSHIP TECH BACKDROP (WAVES, GRID, BEAMS, ORBITS)      */
+/* 9. LINEAR / VERCEL / RAYCAST 3-LAYER FULL-SCREEN BACKGROUND               */
 /* ========================================================================= */
-/* Layer 2a: Crisp 56px x 56px Architectural Grid */
-.zp-full-grid {
+/* Base surface behind fixed layers */
+#zephyrFullBgLayer {
+  background-color: #060913;
+}
+body.light-theme #zephyrFullBgLayer {
+  background-color: #eef4fb;
+}
+
+/* Layer A: Top-center spotlight + 3 broad diffused fluid mesh blobs */
+.zp-mesh-spotlight {
+  background: radial-gradient(ellipse 68% 44% at 50% -6%, rgba(79, 70, 229, 0.28) 0%, rgba(124, 58, 237, 0.10) 42%, transparent 72%);
+}
+body.light-theme .zp-mesh-spotlight {
+  background: radial-gradient(ellipse 68% 44% at 50% -6%, rgba(79, 70, 229, 0.15) 0%, rgba(14, 165, 233, 0.08) 45%, transparent 74%);
+}
+
+@keyframes zpMeshDrift1 {
+  0% { transform: translate3d(0px, 0px, 0) scale(1); }
+  100% { transform: translate3d(70px, 50px, 0) scale(1.08); }
+}
+@keyframes zpMeshDrift2 {
+  0% { transform: translate3d(0px, 0px, 0) scale(1); }
+  100% { transform: translate3d(-80px, -55px, 0) scale(1.07); }
+}
+@keyframes zpMeshDrift3 {
+  0% { transform: translate3d(0px, 0px, 0) scale(1); }
+  100% { transform: translate3d(65px, -48px, 0) scale(1.08); }
+}
+
+.zp-mesh-blob {
+  filter: blur(130px);
+  -webkit-filter: blur(130px);
+  will-change: transform;
+}
+.zp-mesh-indigo {
+  background: radial-gradient(circle, rgba(79, 70, 229, 0.24) 0%, transparent 70%);
+  animation: zpMeshDrift1 24s ease-in-out infinite alternate;
+}
+.zp-mesh-emerald {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.16) 0%, transparent 70%);
+  animation: zpMeshDrift2 28s ease-in-out infinite alternate;
+}
+.zp-mesh-violet {
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.16) 0%, transparent 70%);
+  animation: zpMeshDrift3 32s ease-in-out infinite alternate;
+}
+body.light-theme .zp-mesh-indigo {
+  background: radial-gradient(circle, rgba(79, 70, 229, 0.14) 0%, transparent 70%);
+}
+body.light-theme .zp-mesh-emerald {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, transparent 70%);
+}
+body.light-theme .zp-mesh-violet {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.12) 0%, transparent 70%);
+}
+
+/* Layer B: Whisper-quiet 48px base grid + cursor-illuminated 48px grid */
+.zp-grid-base {
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 56px 56px;
-  -webkit-mask-image: radial-gradient(ellipse 92% 88% at 50% 48%, black 45%, transparent 100%);
-  mask-image: radial-gradient(ellipse 92% 88% at 50% 48%, black 45%, transparent 100%);
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
-body.light-theme .zp-full-grid {
+body.light-theme .zp-grid-base {
   background-image:
-    linear-gradient(to right, rgba(15, 23, 42, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.07) 1px, transparent 1px);
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
 }
 
-/* Subtle breathing silk aurora clouds underneath waves */
-@keyframes zpAuroraSilk1 {
-  0% { transform: translate3d(0px, 0px, 0) scale(1); }
-  100% { transform: translate3d(90px, 72px, 0) scale(1.07); }
+.zp-grid-lit {
+  background-image:
+    linear-gradient(to right, rgba(129, 140, 248, 0.18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(129, 140, 248, 0.18) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(420px circle at var(--mx, 50%) var(--my, 30%), black 0%, transparent 72%);
+  mask-image: radial-gradient(420px circle at var(--mx, 50%) var(--my, 30%), black 0%, transparent 72%);
+  will-change: mask-image, -webkit-mask-image;
 }
-@keyframes zpAuroraSilk2 {
-  0% { transform: translate3d(0px, 0px, 0) scale(1); }
-  100% { transform: translate3d(-105px, -78px, 0) scale(1.08); }
-}
-@keyframes zpAuroraSilk3 {
-  0% { transform: translate3d(0px, 0px, 0) scale(1); }
-  100% { transform: translate3d(84px, -70px, 0) scale(1.05); }
-}
-
-.zp-aurora-orb {
-  opacity: 0.24;
-  filter: blur(140px);
-  -webkit-filter: blur(140px);
-  will-change: transform;
-}
-.zp-aurora-1 {
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.90) 0%, transparent 70%);
-  animation: zpAuroraSilk1 30s ease-in-out infinite alternate;
-}
-.zp-aurora-2 {
-  opacity: 0.20;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.85) 0%, rgba(20, 184, 166, 0.45) 45%, transparent 72%);
-  animation: zpAuroraSilk2 36s ease-in-out infinite alternate;
-}
-.zp-aurora-3 {
-  opacity: 0.24;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.72) 0%, rgba(139, 92, 246, 0.50) 48%, transparent 74%);
-  animation: zpAuroraSilk3 42s ease-in-out infinite alternate;
-}
-body.light-theme .zp-aurora-orb {
-  opacity: 1 !important;
-}
-body.light-theme .zp-aurora-1 {
-  background: radial-gradient(circle, rgba(79, 70, 229, 0.11) 0%, transparent 70%) !important;
-}
-body.light-theme .zp-aurora-2 {
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.10) 0%, transparent 70%) !important;
-}
-body.light-theme .zp-aurora-3 {
-  background: radial-gradient(circle, rgba(14, 165, 233, 0.09) 0%, transparent 72%) !important;
+body.light-theme .zp-grid-lit {
+  background-image:
+    linear-gradient(to right, rgba(79, 70, 229, 0.15) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 70, 229, 0.15) 1px, transparent 1px);
 }
 
-/* Layer 2b: 6 Slow-Gliding Light Beams (4 horizontal, 2 vertical) */
-@keyframes zpBeamGlideX {
-  0% { transform: translate3d(-280px, 0, 0); opacity: 0; }
-  7% { opacity: 1; }
-  93% { opacity: 1; }
-  100% { transform: translate3d(calc(100vw + 280px), 0, 0); opacity: 0; }
+/* Layer C: Tactile Micro Film-Grain Overlay (eliminates banding) */
+.zp-film-grain {
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
 }
-@keyframes zpBeamGlideY {
-  0% { transform: translate3d(0, -240px, 0); opacity: 0; }
-  7% { opacity: 1; }
-  93% { opacity: 1; }
-  100% { transform: translate3d(0, calc(100vh + 240px), 0); opacity: 0; }
-}
-.zp-beam-h {
-  height: 2px;
-  border-radius: 9999px;
-  will-change: transform, opacity;
-  filter: drop-shadow(0 0 6px rgba(129, 140, 248, 0.45));
-}
-.zp-beam-v {
-  width: 2px;
-  border-radius: 9999px;
-  will-change: transform, opacity;
-  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
-}
-.zp-beam-h-indigo {
-  background: linear-gradient(90deg, transparent, rgba(129, 140, 248, 0.25), #818cf8);
-}
-.zp-beam-h-emerald {
-  background: linear-gradient(90deg, transparent, rgba(52, 211, 153, 0.25), #34d399);
-}
-.zp-beam-h-sky {
-  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.25), #38bdf8);
-}
-.zp-beam-v-indigo {
-  background: linear-gradient(180deg, transparent, rgba(129, 140, 248, 0.25), #818cf8);
-}
-.zp-beam-v-emerald {
-  background: linear-gradient(180deg, transparent, rgba(52, 211, 153, 0.25), #34d399);
-}
-body.light-theme .zp-beam-h,
-body.light-theme .zp-beam-v {
-  filter: none;
-}
-body.light-theme .zp-beam-h-indigo {
-  background: linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.20), #4f46e5);
-}
-body.light-theme .zp-beam-h-emerald {
-  background: linear-gradient(90deg, transparent, rgba(5, 150, 105, 0.20), #059669);
-}
-body.light-theme .zp-beam-h-sky {
-  background: linear-gradient(90deg, transparent, rgba(2, 132, 199, 0.20), #0284c7);
-}
-body.light-theme .zp-beam-v-indigo {
-  background: linear-gradient(180deg, transparent, rgba(79, 70, 229, 0.20), #4f46e5);
-}
-body.light-theme .zp-beam-v-emerald {
-  background: linear-gradient(180deg, transparent, rgba(5, 150, 105, 0.20), #059669);
-}
-.zp-beam-1 { width: 240px; animation: zpBeamGlideX 13s linear infinite; }
-.zp-beam-2 { width: 200px; animation: zpBeamGlideX 16s linear infinite; animation-delay: -5.5s; }
-.zp-beam-3 { width: 260px; animation: zpBeamGlideX 18s linear infinite; animation-delay: -11s; }
-.zp-beam-4 { width: 190px; animation: zpBeamGlideX 12s linear infinite; animation-delay: -8s; }
-.zp-beam-v1 { height: 220px; animation: zpBeamGlideY 15s linear infinite; animation-delay: -3s; }
-.zp-beam-v2 { height: 190px; animation: zpBeamGlideY 17s linear infinite; animation-delay: -9.5s; }
-
-/* Layer 3: Slow-Rotating Concentric Dashed SVG Orbital Rings */
-@keyframes zpOrbitSpinCW {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-@keyframes zpOrbitSpinCCW {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(-360deg); }
-}
-.zp-orbit-outer {
-  transform-origin: center;
-  animation: zpOrbitSpinCW 50s linear infinite;
-  will-change: transform;
-}
-.zp-orbit-inner {
-  transform-origin: center;
-  animation: zpOrbitSpinCCW 38s linear infinite;
-  will-change: transform;
-}
-.zp-orbit-stroke {
-  stroke: rgba(129, 140, 248, 0.16);
-}
-body.light-theme .zp-orbit-stroke {
-  stroke: rgba(79, 70, 229, 0.14);
-}
-.zp-orbit-node {
-  fill: #818cf8;
-  filter: drop-shadow(0 0 6px rgba(129, 140, 248, 0.85));
-}
-.zp-orbit-node-em {
-  fill: #34d399;
-  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.85));
-}
-body.light-theme .zp-orbit-node {
-  fill: #4f46e5;
-  filter: none;
-}
-body.light-theme .zp-orbit-node-em {
-  fill: #059669;
-  filter: none;
-}
-
-/* Layer 4: Silky Cursor-Following Ambient Spotlight (Desktop Only) */
-.zp-cursor-spotlight {
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.14) 0%, transparent 70%);
-  filter: blur(90px);
-  -webkit-filter: blur(90px);
-  will-change: transform;
-}
-body.light-theme .zp-cursor-spotlight {
-  background: radial-gradient(circle, rgba(79, 70, 229, 0.10) 0%, transparent 70%);
-}
-@media (hover: none), (pointer: coarse) {
-  .zp-cursor-spotlight {
-    display: none !important;
-  }
-}
-
-.zp-edge-ring {
-  border: 1px solid rgba(255, 255, 255, 0.05);
-}
-body.light-theme .zp-edge-ring {
-  border-color: rgba(15, 23, 42, 0.06);
+body.light-theme .zp-film-grain {
+  opacity: 0.022;
 }
 
 .zp-section-divider {
@@ -1375,10 +1276,10 @@ body.light-theme .zp-section-divider {
 }
 
 .zp-pricing-spotlight {
-  background: radial-gradient(ellipse 68% 58% at 50% 45%, rgba(99, 102, 241, 0.14) 0%, rgba(16, 185, 129, 0.08) 45%, transparent 75%);
+  background: radial-gradient(ellipse 68% 58% at 50% 45%, rgba(99, 102, 241, 0.12) 0%, rgba(16, 185, 129, 0.06) 45%, transparent 75%);
 }
 body.light-theme .zp-pricing-spotlight {
-  background: radial-gradient(ellipse 68% 58% at 50% 45%, rgba(79, 70, 229, 0.07) 0%, rgba(5, 150, 105, 0.05) 45%, transparent 75%);
+  background: radial-gradient(ellipse 68% 58% at 50% 45%, rgba(79, 70, 229, 0.06) 0%, rgba(5, 150, 105, 0.04) 45%, transparent 75%);
 }
 
 /* ========================================================================= */
@@ -1386,15 +1287,15 @@ body.light-theme .zp-pricing-spotlight {
 /* ========================================================================= */
 @keyframes zephyrFloatA {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -8px, 0); }
+  50% { transform: translate3d(0, -6px, 0); }
 }
 @keyframes zephyrFloatB {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(6px, -7px, 0); }
+  50% { transform: translate3d(4px, -6px, 0); }
 }
 @keyframes zephyrFloatC {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-6px, 7px, 0); }
+  50% { transform: translate3d(-4px, 6px, 0); }
 }
 
 .hero-drift-1,
@@ -1404,12 +1305,12 @@ body.light-theme .zp-pricing-spotlight {
 }
 .hero-drift-2,
 .zp-edge-float-2 {
-  animation: zephyrFloatB 17s ease-in-out infinite !important;
+  animation: zephyrFloatB 16s ease-in-out infinite !important;
   will-change: transform;
 }
 .hero-drift-3,
 .zp-edge-float-3 {
-  animation: zephyrFloatC 19s ease-in-out infinite !important;
+  animation: zephyrFloatC 18s ease-in-out infinite !important;
   will-change: transform;
 }
 
