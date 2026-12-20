@@ -522,11 +522,8 @@
     }
 
     body.light-theme #creator-storefront {
-      background:
-        radial-gradient(ellipse 75% 45% at 15% 0%, rgba(16, 185, 129, 0.06) 0%, transparent 55%),
-        radial-gradient(ellipse 70% 45% at 85% 5%, rgba(79, 70, 229, 0.06) 0%, transparent 55%),
-        #eef2f7 !important;
-      border-color: #cbd5e1 !important;
+      background: transparent !important;
+      border-color: rgba(203, 213, 225, 0.70) !important;
     }
 
     body.light-theme #creator-storefront h2,
@@ -597,12 +594,40 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme8">
+  <link rel="stylesheet" href="/static/style.css?v=theme9">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
 
   <!-- Full-Window Ambient Studio Backdrop -->
   <div class="site-mountain-backdrop"></div>
+
+  <!-- Full-Viewport Fixed Ambient Backdrop (continuous across full scroll) -->
+  <div id="zephyrFullBgLayer" class="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+    <!-- Continuous 28px Micro Dot-Grid -->
+    <div class="zp-full-dots absolute inset-0"></div>
+
+    <!-- 3 Multi-Zone Drifting Aurora Glow Orbs -->
+    <div class="zp-aurora-orb zp-aurora-1 absolute -top-32 -left-24 w-[520px] h-[520px] rounded-full"></div>
+    <div class="zp-aurora-orb zp-aurora-2 absolute top-[34%] -right-32 w-[560px] h-[560px] rounded-full"></div>
+    <div class="zp-aurora-orb zp-aurora-3 absolute -bottom-36 left-[8%] w-[540px] h-[540px] rounded-full"></div>
+
+    <!-- Far Outer-Edge Geometric Rings & Micro-Particles (xl+ only) -->
+    <div class="hidden xl:block">
+      <!-- Left Edge Rings & Dots -->
+      <div class="zp-edge-ring absolute top-[22%] -left-16 w-40 h-40 rounded-full"></div>
+      <div class="zp-edge-ring absolute bottom-[26%] -left-20 w-52 h-52 rounded-full"></div>
+      <span class="absolute top-[18%] left-[2.2%] w-1.5 h-1.5 rounded-full bg-indigo-400/60 shadow-[0_0_8px_rgba(129,140,248,0.8)]"></span>
+      <span class="absolute top-[52%] left-[1.6%] w-1 h-1 rounded-full bg-emerald-400/60 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
+      <span class="absolute top-[78%] left-[3.2%] w-1.5 h-1.5 rounded-full bg-sky-400/55 shadow-[0_0_8px_rgba(56,189,248,0.8)]"></span>
+
+      <!-- Right Edge Rings & Dots -->
+      <div class="zp-edge-ring absolute top-[44%] -right-16 w-44 h-44 rounded-full"></div>
+      <div class="zp-edge-ring absolute top-[12%] -right-24 w-48 h-48 rounded-full"></div>
+      <span class="absolute top-[28%] right-[2.0%] w-1.5 h-1.5 rounded-full bg-emerald-400/60 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
+      <span class="absolute top-[63%] right-[1.8%] w-1 h-1 rounded-full bg-indigo-400/60 shadow-[0_0_8px_rgba(129,140,248,0.8)]"></span>
+      <span class="absolute top-[86%] right-[3.0%] w-1.5 h-1.5 rounded-full bg-purple-400/55 shadow-[0_0_8px_rgba(192,132,252,0.8)]"></span>
+    </div>
+  </div>
   <div id="google_translate_element" style="display:none"></div>
 
   <!-- WeTransfer-Inspired Curated Studio Artifacts Layer (confined to hero viewport) -->
@@ -1483,8 +1508,21 @@
   <!-- ========================================================================= -->
   <!-- SECTION 1.5: PAY-TO-UNLOCK ESCROW SHOWCASE                                -->
   <!-- ========================================================================= -->
-  <section id="escrow" class="relative z-20 py-24 border-b border-white/[0.08]">
-  <div class="max-w-7xl mx-auto px-6">
+  <section id="escrow" class="relative z-10 py-24 bg-transparent border-b zp-section-divider overflow-hidden">
+    <!-- Subtle Emerald Ambient Glow Behind Escrow Preview Card -->
+    <div class="pointer-events-none absolute top-1/2 left-[24%] -translate-y-1/2 w-[380px] h-[340px] rounded-full bg-emerald-500/[0.08] blur-[100px]" aria-hidden="true"></div>
+
+    <!-- Safe Corner Edge Chips (xl+ only) -->
+    <div class="hidden xl:flex zp-edge-float-1 zp-edge-chip pointer-events-none select-none absolute top-8 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <svg class="w-3 h-3 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+      <span>AES-256 Escrow</span>
+    </div>
+    <div class="hidden xl:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute bottom-8 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <svg class="w-3 h-3 text-indigo-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+      <span>100% Direct Payout</span>
+    </div>
+
+  <div class="relative z-10 max-w-7xl mx-auto px-6">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
 
       <!-- Left: Premium Escrow Card Mockup -->
@@ -1684,10 +1722,26 @@
   <!-- ========================================================================= -->
   <!-- SECTION 1.8: ZERO-FEE CREATOR STOREFRONT SHOWCASE                         -->
   <!-- ========================================================================= -->
-  <section id="creator-storefront" class="relative z-20 py-20 lg:py-24 bg-[#070913]/95 backdrop-blur-xl border-y border-white/[0.08] overflow-hidden">
+  <section id="creator-storefront" class="relative z-10 py-20 lg:py-24 bg-transparent border-y zp-section-divider overflow-hidden">
     <!-- Subtle Section Ambient Glows (contained inside section) -->
     <div class="pointer-events-none absolute -top-24 left-1/4 w-[500px] h-[300px] bg-emerald-500/[0.07] rounded-full blur-[120px]"></div>
     <div class="pointer-events-none absolute -bottom-24 right-1/4 w-[500px] h-[300px] bg-indigo-500/[0.09] rounded-full blur-[120px]"></div>
+
+    <!-- Faint Curved SVG Accent Line Behind Left Browser Mockup -->
+    <svg class="hero-curve-svg hidden lg:block pointer-events-none absolute left-0 top-12 w-[56%] h-[82%] z-0" viewBox="0 0 700 520" preserveAspectRatio="none" fill="none" aria-hidden="true">
+      <path d="M -20 420 C 140 310, 260 110, 680 60" stroke="url(#zpTrailEmeraldIndigo)" stroke-width="1.5" stroke-dasharray="5 8" stroke-linecap="round"/>
+      <circle cx="680" cy="60" r="3" fill="#6366f1"/>
+    </svg>
+
+    <!-- Safe Corner Edge Pills (xl+ only) -->
+    <div class="hidden xl:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute top-8 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+      <span>0% Platform Fee · .cube / .zip</span>
+    </div>
+    <div class="hidden xl:flex zp-edge-float-3 zp-edge-chip pointer-events-none select-none absolute bottom-10 right-[3%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+      <span>Instant R2 Unlock</span>
+    </div>
 
     <div class="relative z-10 max-w-7xl mx-auto px-6">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
@@ -2000,8 +2054,13 @@
     <!-- ================================================================= -->
     <!-- ZEPHYR DEVICE INSTALL SHOWCASE (Light & Dark Theme Optimized) -->
     <!-- ================================================================= -->
-    <section class="relative z-20 py-20 border-b border-white/[0.08]">
-        <div class="max-w-7xl mx-auto px-6">
+    <section class="relative z-10 py-20 bg-transparent border-b zp-section-divider overflow-hidden">
+        <!-- Ambient Corner Chip -->
+        <div class="hidden xl:flex zp-edge-float-1 zp-edge-chip pointer-events-none select-none absolute top-8 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span>Offline PWA · &lt; 2 MB</span>
+        </div>
+        <div class="relative z-10 max-w-7xl mx-auto px-6">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
 
                 <!-- Left: PWA Installation Showcase (Browser Prompt -> Desktop Dock -> Home Screen) -->
@@ -2306,8 +2365,17 @@
   <!-- ========================================================================= -->
   <!-- SECTION 3: KEEP EVERYTHING IN SYNC                                        -->
   <!-- ========================================================================= -->
-  <section class="relative z-20 py-20 border-b border-white/[0.08]">
-    <div class="max-w-7xl mx-auto px-6">
+  <section class="relative z-10 py-20 bg-transparent border-b zp-section-divider overflow-hidden">
+    <!-- Ambient Edge Chips -->
+    <div class="hidden xl:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute top-8 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+      <span>Zero-Knowledge Vault</span>
+    </div>
+    <div class="hidden xl:flex zp-edge-float-3 zp-edge-chip pointer-events-none select-none absolute bottom-8 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+      <span>SHA-256 Verified</span>
+    </div>
+    <div class="relative z-10 max-w-7xl mx-auto px-6">
       
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         
@@ -2481,8 +2549,17 @@
   <!-- ========================================================================= -->
   <!-- SECTION 4.5: ZEPHYR E-SIGN STUDIO SHOWCASE CARD                           -->
   <!-- ========================================================================= -->
-  <section class="relative z-20 py-8">
-    <div class="max-w-7xl mx-auto px-6">
+  <section class="relative z-10 py-8 bg-transparent overflow-hidden">
+    <!-- Safe Outer Corner Chips (wide desktop so E-Sign card stays untouched) -->
+    <div class="hidden min-[1480px]:flex zp-edge-float-1 zp-edge-chip pointer-events-none select-none absolute top-3 right-[2%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+      <span>.pdf · Signed</span>
+    </div>
+    <div class="hidden min-[1480px]:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute bottom-3 left-[2%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+      <span>SHA-256 Verified</span>
+    </div>
+    <div class="relative z-10 max-w-7xl mx-auto px-6">
       
       <div class="rounded-[36px] obsidian-panel p-8 sm:p-12 lg:p-14 relative overflow-hidden shadow-2xl">
         
@@ -2633,7 +2710,13 @@
   <!-- ========================================================================= -->
   <!-- SECTION 6: PRICING PLANS (WITH ZERO-FEE CREATOR STOREFRONT PERKS)         -->
   <!-- ========================================================================= -->
-  <section id="pricing" class="relative z-20 max-w-7xl mx-auto px-6 py-16 border-t border-white/[0.08] w-full">
+  <section id="pricing" class="relative z-10 max-w-7xl mx-auto px-6 py-16 bg-transparent border-t zp-section-divider w-full">
+    <!-- Soft Centered Indigo/Emerald Spotlight Glow Behind Pricing Grid -->
+    <div class="zp-pricing-spotlight pointer-events-none absolute inset-x-0 top-12 bottom-4 rounded-full -z-10" aria-hidden="true"></div>
+    <div class="hidden xl:flex zp-edge-float-3 zp-edge-chip pointer-events-none select-none absolute top-8 right-6 items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+      <span>Cloudflare R2 Edge</span>
+    </div>
     <div class="text-center mb-14">
       <span class="text-xs font-black uppercase tracking-wider text-indigo-500 bg-indigo-500/10 px-3.5 py-1.5 rounded-full border border-indigo-500/20">
         Simple, Transparent Pricing
