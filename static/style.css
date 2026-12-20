@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* ZEPHYR UNIFIED SEMANTIC THEME ENGINE (SINGLE SOURCE OF TRUTH)             */
+/* ZEPHYR UNIFIED SEMANTIC THEME ENGINE (v=theme2 — SINGLE SOURCE OF TRUTH)  */
 /* Dark Mode: Obsidian Glass  |  Light Mode: Cool-Slate WCAG AA/AAA (>=4.5)  */
 /* ========================================================================= */
 
@@ -14,6 +14,9 @@
   --zp-text-muted: #94a3b8;
   --zp-nav-bg: rgba(3, 7, 18, 0.84);
   --zp-shadow-card: 0 24px 60px -18px rgba(0, 0, 0, 0.80), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
 }
 
 html {
@@ -26,7 +29,7 @@ body {
   transition: background-color 0.28s ease, color 0.28s ease;
 }
 
-/* Custom Obsidian Scrollbar */
+/* Custom Scrollbar */
 .custom-scroll::-webkit-scrollbar,
 ::-webkit-scrollbar {
   width: 6px;
@@ -66,7 +69,7 @@ body {
 }
 
 /* ========================================================================= */
-/* 2. THE 4 DOCK BUTTONS: COLOR FLOATING HOVER (DARK MODE)                   */
+/* 2. DOCK BUTTONS: COLOR FLOATING HOVER (DARK MODE)                         */
 /* ========================================================================= */
 .nav-dock-btn {
   transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
@@ -106,7 +109,7 @@ body {
 }
 
 /* ========================================================================= */
-/* 3. UNIFIED LIGHT THEME TOKENS (REDUCED-GLARE COOL SLATE #eef4fb)          */
+/* 3. LIGHT THEME SEMANTIC TOKENS (REDUCED-GLARE COOL SLATE #eef4fb)         */
 /* ========================================================================= */
 body.light-theme {
   color-scheme: light;
@@ -119,6 +122,9 @@ body.light-theme {
   --zp-text-muted: #475569;
   --zp-nav-bg: rgba(255, 255, 255, 0.88);
   --zp-shadow-card: 0 12px 32px -14px rgba(15, 23, 42, 0.13), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
 
   background-color: var(--zp-canvas) !important;
   color: var(--zp-text) !important;
@@ -187,25 +193,52 @@ body.light-theme .obsidian-panel {
 }
 
 /* ========================================================================= */
-/* 4. GLOBAL PASTEL-TO-JEWEL CONTRAST REMAPPING (LIGHT MODE NON-SOLID ONLY)  */
+/* 4. LAYER 1 — DEFAULT LIGHT-MODE READABILITY (ZERO WHITE-ON-WHITE!)        */
+/*    Every light-on-dark utility defaults to crisp dark ink on light cards. */
 /* ========================================================================= */
+body.light-theme .text-white,
+body.light-theme .text-slate-50,
+body.light-theme .text-slate-100,
+body.light-theme .text-slate-200,
+body.light-theme .text-gray-50,
+body.light-theme .text-gray-100,
+body.light-theme .text-gray-200,
+body.light-theme .text-zinc-50,
+body.light-theme .text-zinc-100,
+body.light-theme .text-zinc-200,
+body.light-theme [class*="text-white/9"],
+body.light-theme [class*="text-white/8"] {
+  color: #0f172a !important;
+}
+
+body.light-theme [class*="text-white/7"],
+body.light-theme [class*="text-white/6"],
+body.light-theme .text-slate-300,
+body.light-theme .text-gray-300 {
+  color: #334155 !important;
+}
+
+body.light-theme [class*="text-white/5"],
+body.light-theme [class*="text-white/4"],
+body.light-theme .text-slate-400,
+body.light-theme .text-gray-400 {
+  color: #475569 !important;
+}
+
+/* Pastel-to-Jewel Contrast Remapping (Light Mode non-solid surfaces) */
 body.light-theme .text-indigo-200,
 body.light-theme .text-indigo-300,
 body.light-theme .text-indigo-400 {
   color: #4338ca !important;
 }
-body.light-theme .text-indigo-200 {
-  color: #3730a3 !important;
-}
+body.light-theme .text-indigo-200 { color: #3730a3 !important; }
 
 body.light-theme .text-emerald-200,
 body.light-theme .text-emerald-300,
 body.light-theme .text-emerald-400 {
   color: #047857 !important;
 }
-body.light-theme .text-emerald-200 {
-  color: #065f46 !important;
-}
+body.light-theme .text-emerald-200 { color: #065f46 !important; }
 
 body.light-theme .text-rose-200,
 body.light-theme .text-rose-300,
@@ -243,13 +276,6 @@ body.light-theme .text-violet-400 {
   color: #6d28d9 !important;
 }
 
-body.light-theme .text-slate-300,
-body.light-theme .text-slate-400,
-body.light-theme .text-gray-300,
-body.light-theme .text-gray-400 {
-  color: #475569 !important;
-}
-
 /* Form Controls: Always Crisp in Light Mode */
 body.light-theme input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
 body.light-theme textarea,
@@ -267,63 +293,76 @@ body.light-theme select option {
   color: #0f172a !important;
 }
 
+/* Secondary buttons with dark/translucent Dark-Mode fills -> Crisp bordered white in Light Mode */
+body.light-theme button.bg-slate-800,
+body.light-theme button.bg-white\/5,
+body.light-theme button.bg-white\/10,
+body.light-theme a.bg-white\/5,
+body.light-theme a.bg-white\/10 {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light-theme button.bg-slate-800:hover,
+body.light-theme button.bg-white\/5:hover,
+body.light-theme button.bg-white\/10:hover,
+body.light-theme a.bg-white\/5:hover,
+body.light-theme a.bg-white\/10:hover {
+  background-color: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+}
+
 /* ========================================================================= */
-/* 5. SOLID / GRADIENT BUTTON & DARK SHOWCASE PROTECTION (BOTH MODES!)       */
-/*    Prevents bare `.text-white` overrides from turning CTAs black!         */
+/* 5. LAYER 2 — HIGHER-SPECIFICITY SOLID / GRADIENT / DARK-SURFACE GUARD     */
+/*    MUST STAY AFTER LAYER 1 SO CTAs & DARK MOCKUPS ALWAYS KEEP WHITE TEXT! */
 /* ========================================================================= */
 .keep-white,
 .keep-white *,
-body.light-theme .keep-white,
-body.light-theme .keep-white *,
-body.light-theme a.bg-indigo-600,
-body.light-theme button.bg-indigo-600,
-body.light-theme a.bg-indigo-500,
-body.light-theme button.bg-indigo-500,
-body.light-theme a.bg-emerald-600,
-body.light-theme button.bg-emerald-600,
-body.light-theme a.bg-purple-600,
-body.light-theme button.bg-purple-600,
-body.light-theme a.bg-purple-500,
-body.light-theme button.bg-purple-500,
-body.light-theme a.bg-blue-600,
-body.light-theme button.bg-blue-600,
-body.light-theme a.bg-rose-600,
-body.light-theme button.bg-rose-600,
-body.light-theme a.bg-red-600,
-body.light-theme button.bg-red-600,
-body.light-theme a.bg-sky-600,
-body.light-theme button.bg-sky-600,
-body.light-theme a.bg-slate-900,
-body.light-theme button.bg-slate-900,
-body.light-theme button.bg-indigo-600\/80,
-body.light-theme a[class*="bg-gradient-to-"]:not(.nav-storefront-pill):not(#navStorefrontPill),
-body.light-theme button[class*="bg-gradient-to-"],
-body.light-theme .sf-btn-primary,
-body.light-theme .brand-btn,
-body.light-theme #dashTabBtnVault.bg-indigo-600,
-body.light-theme #dashTabBtnStore.zp-tab-active {
+body.light-theme :is(
+  .bg-indigo-500, .bg-indigo-600, .bg-indigo-700,
+  .bg-emerald-600, .bg-emerald-700,
+  .bg-blue-500, .bg-blue-600, .bg-blue-700,
+  .bg-purple-500, .bg-purple-600, .bg-purple-700,
+  .bg-violet-600, .bg-rose-600, .bg-red-600,
+  .bg-sky-600, .bg-slate-900, .bg-slate-950, .bg-black,
+  .btn-primary, .btn-gradient, .keep-white,
+  .sf-btn-primary, .brand-btn,
+  .zp-tab-active, .zp-dropzone-browse,
+  .cat-pill-active, .sf-curr-active, .emb-curr-active,
+  .sf-mock-browser
+):not(input):not(select):not(textarea) {
   color: #ffffff !important;
 }
 
-body.light-theme a.bg-indigo-600 span,
-body.light-theme button.bg-indigo-600 span,
-body.light-theme a.bg-emerald-600 span,
-body.light-theme button.bg-emerald-600 span,
-body.light-theme a.bg-purple-600 span,
-body.light-theme button.bg-purple-600 span,
-body.light-theme a.bg-blue-600 span,
-body.light-theme button.bg-blue-600 span,
-body.light-theme a.bg-rose-600 span,
-body.light-theme button.bg-rose-600 span,
-body.light-theme a.bg-red-600 span,
-body.light-theme button.bg-red-600 span,
-body.light-theme a[class*="bg-gradient-to-"]:not(.nav-storefront-pill):not(#navStorefrontPill) span,
-body.light-theme button[class*="bg-gradient-to-"] span,
-body.light-theme .sf-btn-primary span,
-body.light-theme .brand-btn span,
-body.light-theme #dashTabBtnStore.zp-tab-active span,
-body.light-theme #dashTabBtnVault.bg-indigo-600 span {
+body.light-theme :is(
+  .bg-indigo-500, .bg-indigo-600, .bg-indigo-700,
+  .bg-emerald-600, .bg-emerald-700,
+  .bg-blue-500, .bg-blue-600, .bg-blue-700,
+  .bg-purple-500, .bg-purple-600, .bg-purple-700,
+  .bg-violet-600, .bg-rose-600, .bg-red-600,
+  .bg-sky-600, .bg-slate-900, .bg-slate-950, .bg-black,
+  .btn-primary, .btn-gradient, .keep-white,
+  .sf-btn-primary, .brand-btn,
+  .zp-tab-active, .zp-dropzone-browse,
+  .cat-pill-active, .sf-curr-active, .emb-curr-active
+) :is(span, p, div, svg, a, strong, b) {
   color: #ffffff !important;
+}
+
+/* Solid Tailwind gradients (excluding soft /5 /10 /15 /20 /25 /30 /40 tint cards!) */
+body.light-theme :is(a, button, div, span)[class*="bg-gradient-"]:not([class*="/5"]):not([class*="/10"]):not([class*="/15"]):not([class*="/20"]):not([class*="/25"]):not([class*="/30"]):not([class*="/40"]):not(.nav-storefront-pill):not(#navStorefrontPill):not(.hero-gradient-text):not(.hero-accent-gradient):not(.hero-title-gradient):not(.bg-clip-text) {
+  color: #ffffff !important;
+}
+body.light-theme :is(a, button)[class*="bg-gradient-"]:not([class*="/10"]):not([class*="/15"]):not([class*="/20"]):not([class*="/25"]):not([class*="/30"]):not(.nav-storefront-pill):not(#navStorefrontPill):not(.bg-clip-text) :is(span, svg, strong) {
+  color: #ffffff !important;
+}
+
+/* Protect active bright emerald buttons where dark ink IS intended, unless overridden */
+body.light-theme button.bg-emerald-500:not(.sf-btn-primary):not(.zp-tab-active):not(.sf-curr-active):not(.emb-curr-active) {
+  color: #052e16 !important;
+}
+body.light-theme button.bg-emerald-500:not(.sf-btn-primary):not(.zp-tab-active):not(.sf-curr-active):not(.emb-curr-active) span {
+  color: #052e16 !important;
 }
 
 /* Protect active Storefront Manager tab & inner 0% FEE pill */
@@ -343,6 +382,9 @@ body.light-theme #dashTabBtnStore.zp-tab-active .zp-tab-fee-pill,
 /* Protect intentionally dark browser mockup (.sf-mock-browser) in Light Mode */
 body.light-theme .sf-mock-browser,
 body.light-theme .sf-mock-browser .text-white {
+  color: #f8fafc !important;
+}
+body.light-theme .sf-mock-browser :is(div, span, p, strong, a).text-white {
   color: #f8fafc !important;
 }
 body.light-theme .sf-mock-browser .text-slate-200,
@@ -366,6 +408,15 @@ body.light-theme .sf-mock-browser .text-indigo-300 {
   color: #a5b4fc !important;
 }
 
+/* Special fix: bg-emerald-500 pill on Storefront currency switcher & primary CTA */
+body.light-theme #currBtnInr.sf-curr-active,
+body.light-theme #currBtnUsd.sf-curr-active,
+body.light-theme #embInrBtn.emb-curr-active,
+body.light-theme #embUsdBtn.emb-curr-active {
+  background: #059669 !important;
+  color: #ffffff !important;
+}
+
 /* ========================================================================= */
 /* 6. EXPLICIT DASHBOARD & SHARED COMPONENT POLISH                           */
 /* ========================================================================= */
@@ -380,6 +431,9 @@ body.light-theme .sf-mock-browser .text-indigo-300 {
 body.light-theme .zp-btn-change-method {
   background: #ffffff !important;
   border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light-theme .zp-btn-change-method span {
   color: #0f172a !important;
 }
 body.light-theme .zp-btn-change-method:hover {
@@ -398,6 +452,10 @@ body.light-theme .zp-btn-change-method:hover {
 body.light-theme .zp-btn-remove-account {
   background: #fff1f2 !important;
   border: 1px solid #fecdd3 !important;
+  color: #be123c !important;
+}
+body.light-theme .zp-btn-remove-account span,
+body.light-theme .zp-btn-remove-account svg {
   color: #be123c !important;
 }
 body.light-theme .zp-btn-remove-account:hover {
@@ -440,6 +498,23 @@ body.light-theme .zp-dropzone-browse {
   border: none !important;
 }
 
+/* Dashboard Storefront Manager inputs/banners/KPI cards */
+body.light-theme #storefrontManagerSection .bg-\[\#0a0f1d\],
+body.light-theme #storefrontManagerSection .bg-black\/50,
+body.light-theme #storeProductModal .bg-\[\#0a0f1d\],
+body.light-theme #storeEmbedModal .bg-\[\#0a0f1d\] {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light-theme #sfStatRevUsd {
+  color: #0f172a !important;
+}
+body.light-theme #sfBrandLogoPreview {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
 /* Unified Footer Contrast (Light Mode) */
 body.light-theme footer {
   background-color: rgba(255, 255, 255, 0.90) !important;
@@ -477,15 +552,16 @@ body.light-theme footer a.rounded-xl:hover {
   color: #0f172a !important;
 }
 
-/* Secondary Outline & Trust Badge Utilities */
+/* Trust Badges */
 body.light-theme .sf-trust-badge {
   border: 1px solid rgba(15, 23, 42, 0.12) !important;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
 }
 
-
-/* Secondary Outline & Trust Badge Utilities */
-body.light-theme .sf-trust-badge {
-  border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+/* Embedded iframe product cards stay transparent in both modes */
+html:has(body.zp-embed-transparent),
+body.zp-embed-transparent,
+body.zp-embed-transparent.light-theme {
+  background: transparent !important;
+  background-image: none !important;
 }
