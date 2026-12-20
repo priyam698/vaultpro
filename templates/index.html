@@ -551,21 +551,7 @@
       border-radius: 6px;
     }
 
-    body.light-theme #creator-storefront .sf-mock-browser {
-      background: #0b1020 !important;
-      color: #f8fafc !important;
-      border-color: rgba(15, 23, 42, 0.18) !important;
-      box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.28) !important;
-    }
-
-    body.light-theme #creator-storefront .sf-mock-browser .text-emerald-400,
-    body.light-theme #creator-storefront .sf-mock-browser .text-emerald-300 {
-      color: #34d399 !important;
-    }
-
-    body.light-theme #creator-storefront .sf-mock-browser p {
-      color: #cbd5e1 !important;
-    }
+    /* Adaptive .sf-mock-browser Day Mode styles live in /static/style.css */
 
     body.light-theme #creator-storefront a[href="/storefront"].rounded-full {
       background: linear-gradient(135deg, #059669 0%, #4f46e5 100%) !important;
@@ -611,7 +597,7 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme5">
+  <link rel="stylesheet" href="/static/style.css?v=theme6">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
 
@@ -1652,10 +1638,10 @@
         
         <!-- Left Column: Full-Height Interactive Storefront Browser Mockup -->
         <div class="lg:col-span-6 flex">
-          <div class="sf-mock-browser force-dark-surface w-full rounded-3xl bg-[#0b1020]/95 border border-white/15 shadow-[0_35px_90px_-20px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.12)] overflow-hidden flex flex-col justify-between">
+          <div class="sf-mock-browser w-full rounded-3xl bg-[#0b1020]/95 border border-white/15 shadow-[0_35px_90px_-20px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.12)] overflow-hidden flex flex-col justify-between">
             
             <!-- Browser Top Bar -->
-            <div class="px-4 py-3 bg-[#060913] border-b border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="sf-mock-topbar px-4 py-3 bg-[#060913] border-b border-white/10 flex flex-wrap items-center justify-between gap-2.5">
               <div class="flex items-center gap-1.5 shrink-0">
                 <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
                 <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
@@ -1663,17 +1649,17 @@
               </div>
 
               <!-- Address Bar -->
-              <div class="flex-1 min-w-[160px] mx-1 px-3 py-1 rounded-lg bg-white/[0.05] border border-white/10 flex items-center gap-2 text-[10px] font-mono text-slate-300 truncate">
+              <div class="sf-mock-url flex-1 min-w-[160px] mx-1 px-3 py-1 rounded-lg bg-white/[0.05] border border-white/10 flex items-center gap-2 text-[10px] font-mono text-slate-300 truncate">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
                 <span class="truncate">zephyr-drive.onrender.com/store/<strong class="text-white">@lunarstudios</strong></span>
               </div>
 
               <!-- Working Region / Currency Toggle -->
-              <div class="inline-flex items-center rounded-lg bg-white/[0.05] border border-white/10 p-0.5 text-[10px] font-bold shrink-0">
-                <button type="button" id="mockBtnInr" onclick="setHeroMockCurrency('IN')" class="px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer">
+              <div class="sf-mock-curr-wrap inline-flex items-center rounded-lg bg-white/[0.05] border border-white/10 p-0.5 text-[10px] font-bold shrink-0">
+                <button type="button" id="mockBtnInr" onclick="setHeroMockCurrency('IN')" class="sf-mock-curr-btn px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer">
                   IN · ₹ INR
                 </button>
-                <button type="button" id="mockBtnUsd" onclick="setHeroMockCurrency('GLOBAL')" class="px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black transition cursor-pointer">
+                <button type="button" id="mockBtnUsd" onclick="setHeroMockCurrency('GLOBAL')" class="sf-mock-curr-btn is-active px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black transition cursor-pointer">
                   Global · $ USD
                 </button>
               </div>
@@ -1683,24 +1669,24 @@
             <div class="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
               
               <!-- Mini Creator Banner -->
-              <div class="relative rounded-2xl overflow-hidden border border-white/10 p-4 bg-gradient-to-br from-emerald-500/15 via-[#0f172a] to-indigo-500/15">
-                <div class="pointer-events-none absolute -top-10 -right-10 w-36 h-36 bg-emerald-500/20 rounded-full blur-2xl"></div>
+              <div class="sf-mock-banner relative rounded-2xl overflow-hidden border border-white/10 p-4 bg-gradient-to-br from-emerald-500/15 via-[#0f172a] to-indigo-500/15">
+                <div class="sf-mock-banner-glow pointer-events-none absolute -top-10 -right-10 w-36 h-36 bg-emerald-500/20 rounded-full blur-2xl"></div>
                 <div class="relative z-10 flex items-center justify-between gap-3 flex-wrap">
                   <div class="flex items-center gap-3">
-                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-400 to-indigo-600 text-slate-950 font-black text-lg flex items-center justify-center shadow-lg border border-white/20 shrink-0">
+                    <div class="keep-white w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-indigo-600 text-white font-black text-lg flex items-center justify-center shadow-lg border border-white/20 shrink-0">
                       L
                     </div>
                     <div>
                       <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-sm font-black text-white leading-tight">Lunar Studios</span>
-                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[9px] font-mono font-bold uppercase tracking-wide">
+                        <span class="sf-mock-banner-title text-sm font-black text-white leading-tight">Lunar Studios</span>
+                        <span class="sf-mock-fee-badge px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[9px] font-mono font-bold uppercase tracking-wide">
                           0% Fee Direct Store
                         </span>
                       </div>
-                      <p class="text-[10px] text-slate-300/80 font-mono mt-0.5">Color grades, sound stems &amp; creator packs • Instant R2 delivery</p>
+                      <p class="sf-mock-banner-sub text-[10px] text-slate-300/80 font-mono mt-0.5">Color grades, sound stems &amp; creator packs • Instant R2 delivery</p>
                     </div>
                   </div>
-                  <span class="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-[10px] font-mono text-slate-300">2 drops</span>
+                  <span class="sf-mock-drops-pill px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-[10px] font-mono text-slate-300">2 drops</span>
                 </div>
               </div>
 
@@ -1708,9 +1694,9 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 
                 <!-- Product 1: Paid LUT Pack -->
-                <div class="rounded-2xl bg-[#070b16] border border-white/10 hover:border-indigo-400/40 overflow-hidden flex flex-col justify-between transition">
+                <div class="sf-mock-card rounded-2xl bg-[#070b16] border border-white/10 hover:border-indigo-400/40 overflow-hidden flex flex-col justify-between transition">
                   <div>
-                    <div class="h-24 relative bg-gradient-to-br from-indigo-600/35 via-purple-600/25 to-slate-950 border-b border-white/10 p-3 flex flex-col justify-between">
+                    <div class="sf-mock-thumb-lut force-dark-surface h-24 relative bg-gradient-to-br from-indigo-600/35 via-purple-600/25 to-slate-950 border-b border-white/10 p-3 flex flex-col justify-between">
                       <div class="flex items-center justify-between">
                         <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono font-bold text-sky-300">.cube</span>
                         <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono text-slate-200">4.2 GB</span>
@@ -1722,22 +1708,22 @@
                       </div>
                     </div>
                     <div class="p-3 space-y-1.5">
-                      <div class="text-xs font-black text-white leading-snug">Cinematic 4K LUT Pack</div>
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-[9px] font-semibold text-indigo-300">
+                      <div class="sf-mock-card-title text-xs font-black text-white leading-snug">Cinematic 4K LUT Pack</div>
+                      <span class="sf-mock-tag-indigo inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-[9px] font-semibold text-indigo-300">
                         Instant PayPal / UPI
                       </span>
                     </div>
                   </div>
                   <div class="px-3 pb-3 pt-1 flex items-center justify-between gap-2">
-                    <span id="mockLutPrice" class="text-base font-black font-mono text-white">$49</span>
-                    <a href="/storefront" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-emerald-500 text-white text-[10px] font-black hover:opacity-95 transition">Buy Now</a>
+                    <span id="mockLutPrice" class="sf-mock-card-price text-base font-black font-mono text-white">$49</span>
+                    <a href="/storefront" class="sf-mock-btn-buy keep-white px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-emerald-500 text-white text-[10px] font-black hover:opacity-95 transition">Buy Now</a>
                   </div>
                 </div>
 
                 <!-- Product 2: Free Lead Magnet SFX Pack -->
-                <div class="rounded-2xl bg-[#070b16] border border-white/10 hover:border-emerald-400/40 overflow-hidden flex flex-col justify-between transition">
+                <div class="sf-mock-card rounded-2xl bg-[#070b16] border border-white/10 hover:border-emerald-400/40 overflow-hidden flex flex-col justify-between transition">
                   <div>
-                    <div class="h-24 relative bg-gradient-to-br from-emerald-600/30 via-teal-600/20 to-slate-950 border-b border-white/10 p-3 flex flex-col justify-between">
+                    <div class="sf-mock-thumb-sfx force-dark-surface h-24 relative bg-gradient-to-br from-emerald-600/30 via-teal-600/20 to-slate-950 border-b border-white/10 p-3 flex flex-col justify-between">
                       <div class="flex items-center justify-between">
                         <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono font-bold text-emerald-300">.wav</span>
                         <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono text-slate-200">1.8 GB</span>
@@ -1766,69 +1752,69 @@
                       </svg>
                     </div>
                     <div class="p-3 space-y-1.5">
-                      <div class="text-xs font-black text-white leading-snug">Starter Foley SFX Pack</div>
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-semibold text-emerald-300">
+                      <div class="sf-mock-card-title text-xs font-black text-white leading-snug">Starter Foley SFX Pack</div>
+                      <span class="sf-mock-tag-emerald inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-semibold text-emerald-300">
                         Email Capture
                       </span>
                     </div>
                   </div>
                   <div class="px-3 pb-3 pt-1 flex items-center justify-between gap-2">
-                    <span class="px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-wide">FREE</span>
-                    <a href="/storefront" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[10px] font-black transition">Get Free ↓</a>
+                    <span class="sf-mock-free-badge keep-white px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wide">FREE</span>
+                    <a href="/storefront" class="sf-mock-btn-free px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[10px] font-black transition">Get Free →</a>
                   </div>
                 </div>
 
               </div>
 
               <!-- Interactive 0% vs Gumroad 10% Savings Slider -->
-              <div class="rounded-2xl bg-[#070b16] border border-white/10 p-3.5 space-y-2.5">
+              <div class="sf-mock-calc rounded-2xl bg-[#070b16] border border-white/10 p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between text-[11px] gap-2">
-                  <span class="font-bold text-slate-200">Creator Savings Calculator</span>
-                  <span id="mockSalesVal" class="font-mono font-black text-white">$5,000 / mo</span>
+                  <span class="sf-mock-calc-title font-bold text-slate-200">Creator Savings Calculator</span>
+                  <span id="mockSalesVal" class="sf-mock-calc-val font-mono font-black text-white">$5,000 / mo</span>
                 </div>
                 <input id="mockSavingsSlider" type="range" min="500" max="10000" step="250" value="5000"
                        oninput="updateHeroMockSavings(this.value)"
-                       class="w-full h-1.5 rounded-lg bg-slate-800 accent-emerald-400 cursor-pointer">
+                       class="sf-mock-slider w-full h-1.5 rounded-lg bg-slate-800 accent-emerald-400 cursor-pointer">
                 <div class="grid grid-cols-2 gap-2 text-[10px] font-mono">
-                  <div class="px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
-                    <div class="text-emerald-200/80">Zephyr Fee</div>
-                    <div class="text-emerald-400 font-black text-xs mt-0.5">$0 (Keep 100%)</div>
+                  <div class="sf-mock-fee-box px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
+                    <div class="sf-mock-fee-box-label text-emerald-200/80">Zephyr Fee</div>
+                    <div id="mockZephyrFee" class="sf-mock-fee-box-val text-emerald-400 font-black text-xs mt-0.5">$0 (Keep 100%)</div>
                   </div>
-                  <div class="px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-400/30">
-                    <div class="text-rose-200/80">Gumroad Cut (10%)</div>
-                    <div id="mockGumroadCut" class="text-rose-400 font-black text-xs mt-0.5">-$500/mo saved</div>
+                  <div class="sf-mock-cut-box px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-400/30">
+                    <div class="sf-mock-cut-box-label text-rose-200/80">Gumroad Cut (10%)</div>
+                    <div id="mockGumroadCut" class="sf-mock-cut-box-val text-rose-400 font-black text-xs mt-0.5">-$500/mo saved</div>
                   </div>
                 </div>
               </div>
 
               <!-- Compact Verified Payment Badges Footer -->
-              <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10 flex-wrap">
+              <div class="sf-mock-footer flex items-center justify-between gap-2 pt-2.5 border-t border-white/10 flex-wrap">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="h-5 px-2 rounded bg-white flex items-center justify-center shadow-sm">
+                  <span class="sf-mock-footer-badge h-5 px-2 rounded bg-white flex items-center justify-center shadow-sm">
                     <img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg"
                          onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';"
                          alt="PayPal" class="h-3 w-auto object-contain">
                   </span>
-                  <span class="h-5 px-2 rounded bg-[#240253] border border-purple-400/30 flex items-center justify-center shadow-sm">
+                  <span class="sf-mock-footer-badge h-5 px-2 rounded bg-[#240253] border border-purple-400/30 flex items-center justify-center shadow-sm">
                     <img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png"
                          onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';"
                          alt="Cashfree Payments" class="h-3 w-auto object-contain">
                   </span>
-                  <span class="h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
+                  <span class="sf-mock-footer-badge h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
                     <img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg"
                          alt="UPI" class="h-2.5 w-auto object-contain">
                   </span>
-                  <span class="h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
+                  <span class="sf-mock-footer-badge h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
                     <img src="https://cdn.simpleicons.org/visa/1434CB"
                          onerror="this.onerror=null;this.className='h-2.5 w-auto object-contain';this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';"
                          alt="Visa" class="h-4 w-auto object-contain">
                   </span>
-                  <span class="h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
+                  <span class="sf-mock-footer-badge h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
                     <img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg"
                          alt="Mastercard" class="h-3 w-auto object-contain">
                   </span>
                 </div>
-                <span class="text-[9px] font-mono font-bold text-emerald-400 shrink-0">Direct Settlement</span>
+                <span class="sf-mock-footer-label text-[9px] font-mono font-bold text-emerald-400 shrink-0">Direct settlement</span>
               </div>
 
             </div>
@@ -1907,15 +1893,19 @@
       const lutPrice = document.getElementById('mockLutPrice');
       if (inrBtn && usdBtn) {
         if (heroMockRegion === 'IN') {
-          inrBtn.className = 'px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-black transition cursor-pointer';
-          usdBtn.className = 'px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
+          inrBtn.className = 'sf-mock-curr-btn is-active px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-black transition cursor-pointer';
+          usdBtn.className = 'sf-mock-curr-btn px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
         } else {
-          usdBtn.className = 'px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black transition cursor-pointer';
-          inrBtn.className = 'px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
+          usdBtn.className = 'sf-mock-curr-btn is-active px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black transition cursor-pointer';
+          inrBtn.className = 'sf-mock-curr-btn px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
         }
       }
       if (lutPrice) {
         lutPrice.textContent = heroMockRegion === 'IN' ? '₹4,150' : '$49';
+      }
+      const feeEl = document.getElementById('mockZephyrFee');
+      if (feeEl) {
+        feeEl.textContent = heroMockRegion === 'IN' ? '₹0 (Keep 100%)' : '$0 (Keep 100%)';
       }
       const slider = document.getElementById('mockSavingsSlider');
       if (slider) updateHeroMockSavings(slider.value);
@@ -1926,14 +1916,17 @@
       const cutUsd = Math.round(salesUsd * 0.10);
       const salesEl = document.getElementById('mockSalesVal');
       const cutEl = document.getElementById('mockGumroadCut');
+      const feeEl = document.getElementById('mockZephyrFee');
       if (heroMockRegion === 'IN') {
         const salesInr = Math.round(salesUsd * 84.7);
         const cutInr = Math.round(cutUsd * 84.7);
         if (salesEl) salesEl.textContent = `₹${salesInr.toLocaleString('en-IN')} / mo`;
         if (cutEl) cutEl.textContent = `-₹${cutInr.toLocaleString('en-IN')}/mo saved`;
+        if (feeEl) feeEl.textContent = '₹0 (Keep 100%)';
       } else {
         if (salesEl) salesEl.textContent = `$${salesUsd.toLocaleString('en-US')} / mo`;
         if (cutEl) cutEl.textContent = `-$${cutUsd.toLocaleString('en-US')}/mo saved`;
+        if (feeEl) feeEl.textContent = '$0 (Keep 100%)';
       }
     }
 
@@ -3407,7 +3400,7 @@
     </div>
 
     <!-- Floating Trigger Launcher -->
-    <button id="chatToggleBtn" onclick="toggleChatDrawer()" class="group flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-500 hover:opacity-95 text-white shadow-xl shadow-indigo-600/30 active:scale-95 transition duration-200 cursor-pointer">
+    <button id="chatToggleBtn" onclick="toggleChatDrawer()" class="keep-white group flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-500 hover:opacity-95 text-white shadow-xl shadow-indigo-600/30 active:scale-95 transition duration-200 cursor-pointer">
       <div class="relative w-5 h-5 flex items-center justify-center">
         <svg class="w-5 h-5 transition transform group-hover:rotate-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
       </div>
