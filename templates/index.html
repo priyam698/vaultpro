@@ -594,42 +594,26 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme10">
+  <link rel="stylesheet" href="/static/style.css?v=theme11">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
 
   <!-- Full-Window Ambient Studio Backdrop -->
   <div class="site-mountain-backdrop"></div>
 
-  <!-- Full-Viewport Fixed Ambient Backdrop (continuous across full scroll) -->
+  <!-- Full-Viewport Fixed Calm Linear/Stripe-Style Ambient Backdrop -->
   <div id="zephyrFullBgLayer" class="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-    <!-- Continuous 28px Micro Dot-Grid -->
-    <div class="zp-full-dots absolute inset-0"></div>
+    <!-- Layer A: Whisper-Clean 56px x 56px Hairline Architectural Grid -->
+    <div class="zp-full-grid absolute inset-0"></div>
 
-    <!-- Theme-Adaptive 60fps Edge Network Particle Canvas -->
-    <canvas id="zephyrMotionCanvas" class="fixed inset-0 w-full h-full z-0 pointer-events-none"></canvas>
+    <!-- Layer B: 3 Ultra-Slow Breathing Silk Aurora Fields -->
+    <div class="zp-aurora-orb zp-aurora-1 absolute -top-36 -left-28 w-[640px] h-[640px] rounded-full"></div>
+    <div class="zp-aurora-orb zp-aurora-2 absolute top-[28%] -right-36 w-[680px] h-[680px] rounded-full"></div>
+    <div class="zp-aurora-orb zp-aurora-3 absolute -bottom-44 left-[22%] w-[660px] h-[660px] rounded-full"></div>
 
-    <!-- 3 Multi-Zone Drifting Aurora Glow Orbs -->
-    <div class="zp-aurora-orb zp-aurora-1 absolute -top-32 -left-24 w-[520px] h-[520px] rounded-full"></div>
-    <div class="zp-aurora-orb zp-aurora-2 absolute top-[34%] -right-32 w-[560px] h-[560px] rounded-full"></div>
-    <div class="zp-aurora-orb zp-aurora-3 absolute -bottom-36 left-[8%] w-[540px] h-[540px] rounded-full"></div>
-
-    <!-- Far Outer-Edge Geometric Rings & Micro-Particles (xl+ only) -->
-    <div class="hidden xl:block">
-      <!-- Left Edge Rings & Dots -->
-      <div class="zp-edge-ring absolute top-[22%] -left-16 w-40 h-40 rounded-full"></div>
-      <div class="zp-edge-ring absolute bottom-[26%] -left-20 w-52 h-52 rounded-full"></div>
-      <span class="absolute top-[18%] left-[2.2%] w-1.5 h-1.5 rounded-full bg-indigo-400/60 shadow-[0_0_8px_rgba(129,140,248,0.8)]"></span>
-      <span class="absolute top-[52%] left-[1.6%] w-1 h-1 rounded-full bg-emerald-400/60 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
-      <span class="absolute top-[78%] left-[3.2%] w-1.5 h-1.5 rounded-full bg-sky-400/55 shadow-[0_0_8px_rgba(56,189,248,0.8)]"></span>
-
-      <!-- Right Edge Rings & Dots -->
-      <div class="zp-edge-ring absolute top-[44%] -right-16 w-44 h-44 rounded-full"></div>
-      <div class="zp-edge-ring absolute top-[12%] -right-24 w-48 h-48 rounded-full"></div>
-      <span class="absolute top-[28%] right-[2.0%] w-1.5 h-1.5 rounded-full bg-emerald-400/60 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
-      <span class="absolute top-[63%] right-[1.8%] w-1 h-1 rounded-full bg-indigo-400/60 shadow-[0_0_8px_rgba(129,140,248,0.8)]"></span>
-      <span class="absolute top-[86%] right-[3.0%] w-1.5 h-1.5 rounded-full bg-purple-400/55 shadow-[0_0_8px_rgba(192,132,252,0.8)]"></span>
-    </div>
+    <!-- Layer C: 2 Slow Linear-Style Horizon Light Beams -->
+    <div class="zp-horizon-beam zp-beam-1 absolute top-[34%] left-0"></div>
+    <div class="zp-horizon-beam zp-beam-2 absolute top-[69%] left-0"></div>
   </div>
   <div id="google_translate_element" style="display:none"></div>
 
@@ -7596,148 +7580,5 @@ document.addEventListener('change', function(event) {
     }
 });
 </script>
-  <!-- Theme-Adaptive 60fps Edge Network Particle Canvas Controller -->
-  <script>
-    (function initZephyrMotionCanvas() {
-      const canvas = document.getElementById('zephyrMotionCanvas');
-      if (!canvas || !canvas.getContext) return;
-      const ctx = canvas.getContext('2d');
-      let width = 0;
-      let height = 0;
-      let dpr = 1;
-      let nodes = [];
-      let rafId = null;
-      let resizeTimer = null;
-
-      function getTargetCount() {
-        return window.innerWidth >= 1024 ? 38 : 18;
-      }
-
-      function createNode(index, total) {
-        const isPacket = index < (total >= 30 ? 4 : 2);
-        const speed = isPacket ? 0.42 : 0.24 + Math.random() * 0.22;
-        const angle = Math.random() * Math.PI * 2;
-        return {
-          x: Math.random() * width,
-          y: Math.random() * height,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          r: isPacket ? 3.8 + Math.random() * 1.4 : 1.7 + Math.random() * 1.5,
-          colorIdx: index % 3,
-          packet: isPacket,
-          pulsePhase: Math.random() * Math.PI * 2,
-          alpha: isPacket ? 0.85 : (0.42 + Math.random() * 0.20)
-        };
-      }
-
-      function resizeCanvas() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        canvas.style.width = width + 'px';
-        canvas.style.height = height + 'px';
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        const target = getTargetCount();
-        if (nodes.length !== target) {
-          nodes = [];
-          for (let i = 0; i < target; i++) {
-            nodes.push(createNode(i, target));
-          }
-        }
-      }
-
-      function render(ts) {
-        const isLight = document.body.classList.contains('light-theme');
-        ctx.clearRect(0, 0, width, height);
-
-        const palette = isLight
-          ? ['79, 70, 229', '5, 150, 105', '2, 132, 199']      // #4f46e5, #059669, #0284c7
-          : ['129, 140, 248', '52, 211, 153', '56, 189, 248']; // #818cf8, #34d399, #38bdf8
-
-        const linkAlphaMax = isLight ? 0.18 : 0.20;
-        const maxDist = 145;
-        const maxDistSq = maxDist * maxDist;
-        const t = (ts || 0) * 0.0022;
-
-        // Move nodes smoothly with soft wrap across viewport edges
-        for (let i = 0; i < nodes.length; i++) {
-          const n = nodes[i];
-          n.x += n.vx;
-          n.y += n.vy;
-          if (n.x < -16) n.x = width + 16;
-          else if (n.x > width + 16) n.x = -16;
-          if (n.y < -16) n.y = height + 16;
-          else if (n.y > height + 16) n.y = -16;
-        }
-
-        // Draw connecting edge lines
-        ctx.lineWidth = isLight ? 1.0 : 0.9;
-        for (let i = 0; i < nodes.length; i++) {
-          const a = nodes[i];
-          for (let j = i + 1; j < nodes.length; j++) {
-            const b = nodes[j];
-            const dx = a.x - b.x;
-            const dy = a.y - b.y;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < maxDistSq) {
-              const dist = Math.sqrt(distSq);
-              const strength = (1 - dist / maxDist) * linkAlphaMax;
-              ctx.strokeStyle = 'rgba(' + palette[a.colorIdx] + ',' + strength.toFixed(3) + ')';
-              ctx.beginPath();
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(b.x, b.y);
-              ctx.stroke();
-            }
-          }
-        }
-
-        // Draw particles & pulsing data-packet nodes
-        for (let i = 0; i < nodes.length; i++) {
-          const n = nodes[i];
-          const rgb = palette[n.colorIdx];
-          if (n.packet) {
-            const pulse = 0.55 + 0.45 * Math.sin(t * 1.8 + n.pulsePhase);
-            ctx.beginPath();
-            ctx.fillStyle = 'rgba(' + rgb + ',' + (0.14 + pulse * 0.14).toFixed(3) + ')';
-            ctx.arc(n.x, n.y, n.r + 5 + pulse * 5, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.beginPath();
-            ctx.fillStyle = 'rgba(' + rgb + ',' + (isLight ? 0.55 : 0.65) + ')';
-            ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            const a = isLight ? Math.min(0.55, Math.max(0.42, n.alpha)) : Math.min(0.65, Math.max(0.50, n.alpha));
-            ctx.beginPath();
-            ctx.fillStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')';
-            ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
-        rafId = window.requestAnimationFrame(render);
-      }
-
-      resizeCanvas();
-      window.addEventListener('resize', function () {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(resizeCanvas, 120);
-      }, { passive: true });
-
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden && rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = null;
-        } else if (!document.hidden && !rafId) {
-          rafId = window.requestAnimationFrame(render);
-        }
-      });
-
-      rafId = window.requestAnimationFrame(render);
-    })();
-  </script>
 </body>
 </html>
