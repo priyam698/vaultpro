@@ -365,7 +365,13 @@
             }).catch(err => console.error("Welcome email dispatch failed:", err));
         }
 
-        window.location.href = "/";
+        const nextUrl = sessionStorage.getItem('zephyr_post_login_redirect');
+        if (nextUrl && nextUrl.startsWith('/')) {
+            sessionStorage.removeItem('zephyr_post_login_redirect');
+            window.location.href = nextUrl;
+        } else {
+            window.location.href = "/";
+        }
       }
     }
 

@@ -407,12 +407,14 @@
     let activeProduct = null;
     let appliedCoupon = null;
 
-    // Client-side timezone refinement for geo-smart routing
+    // Client-side timezone & locale refinement for geo-smart routing (IN default)
     (function refineRegion() {
       try {
         const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
-        const lang = (navigator.language || '').toLowerCase();
-        if (tz.includes('kolkata') || tz.includes('calcutta') || lang.endsWith('-in')) {
+        const langs = [navigator.language || '', ...(navigator.languages || [])].map(l => String(l).toLowerCase());
+        const isIndiaTz = tz === 'asia/kolkata' || tz === 'asia/calcutta' || tz.includes('kolkata') || tz.includes('calcutta');
+        const isIndiaLocale = langs.some(l => l === 'en-in' || l.endsWith('-in') || l.startsWith('hi') || l.startsWith('gu'));
+        if (isIndiaTz || isIndiaLocale) {
           buyerRegion = 'IN';
         }
       } catch (e) {}

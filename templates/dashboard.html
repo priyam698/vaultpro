@@ -701,20 +701,16 @@ body {
               </div>
             </div>
 
-            <!-- AI Super Resolution -->
+            <!-- Color Tone Balance -->
             <div class="space-y-2 pt-2 border-t border-white/10">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">AI Neural Engine</span>
-              <button onclick="convertTo4KUltraHD()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-purple-600 to-indigo-600 hover:opacity-95 text-white font-black text-xs shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-1.5 cursor-pointer">
-                <span>✨</span>
-                <span>4K Ultra HD Converter</span>
-              </button>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">Quick Color Polish</span>
               <button onclick="applyAutoEnhance()" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
                 <span>🪄</span>
                 <span>1-Click Auto Tone Balance</span>
               </button>
-              <button onclick="removeAIEffects()" class="w-full py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer" title="Instantly revert AI 4K scaling and color balancing">
+              <button onclick="removeAIEffects()" class="w-full py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer" title="Revert auto tone and color balancing">
                 <span>✕</span>
-                <span>Remove AI Effects (1-Click Revert)</span>
+                <span>Reset Tone Adjustments</span>
               </button>
             </div>
 
@@ -1823,107 +1819,6 @@ studioModal.style.cssText = "display: flex !important; z-index: 99999 !important
       }
     }
 
-    async function convertTo4KUltraHD() {
-  if (!studioCanvas || !studioCtx) return;
-
-  // 1. Tier check: Only Lite, Plus, and Pro plans
-  const allowedTiers = ['lite', 'plus', 'pro'];
-  if (!allowedTiers.includes((currentAccountUserTier || '').toLowerCase())) {
-    alert("⚡ The 4K Ultra HD Converter is exclusively available on Lite, Plus, and Pro plans.\n\nPlease upgrade your vault plan to unlock AI Super-Resolution.");
-    openPlansModal();
-    return;
-  }
-
-  const curW = studioCanvas.width;
-  const curH = studioCanvas.height;
-  if (Math.max(curW, curH) >= 3840) {
-    alert("This asset is already at 4K Ultra HD resolution.");
-    return;
-  }
-
-  // 2. Save pre-AI snapshot for 1-click revert
-  if (!preAiCanvasState) {
-    preAiCanvasState = {
-      width: curW,
-      height: curH,
-      dataUrl: studioCanvas.toDataURL("image/png")
-    };
-  }
-
-  const upscaleBtn = event?.currentTarget || document.querySelector("button[onclick='convertTo4KUltraHD()']");
-  const originalHtml = upscaleBtn ? upscaleBtn.innerHTML : null;
-
-  try {
-    if (upscaleBtn) {
-      upscaleBtn.disabled = true;
-      upscaleBtn.innerHTML = `<span>⏳</span><span>Processing AI 4K Detail...</span>`;
-    }
-
-    const dataUrl = studioCanvas.toDataURL("image/png");
-    const blobRes = await fetch(dataUrl);
-    const blob = await blobRes.blob();
-
-    const formData = new FormData();
-    formData.append("file", blob, "canvas_source.png");
-    formData.append("user_id", currentUserId);
-
-    const res = await fetch("/api/drive/ai-upscale", {
-      method: "POST",
-      body: formData
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Server failed to upscale image");
-    }
-
-    const data = await res.json();
-    const aiImg = new Image();
-    aiImg.crossOrigin = "anonymous";
-    aiImg.onload = () => {
-      const newW = aiImg.naturalWidth;
-      const newH = aiImg.naturalHeight;
-      const scaleX = newW / curW;
-      const scaleY = newH / curH;
-
-      studioCanvas.width = newW;
-      studioCanvas.height = newH;
-      studioCtx.drawImage(aiImg, 0, 0, newW, newH);
-
-      studioTextObjects.forEach(t => {
-        t.x = Math.round(t.x * scaleX);
-        t.y = Math.round(t.y * scaleY);
-        t.fontSize = Math.round(t.fontSize * scaleX);
-      });
-      studioRedactObjects.forEach(r => {
-        r.x = Math.round(r.x * scaleX);
-        r.y = Math.round(r.y * scaleY);
-        r.w = Math.round(r.w * scaleX);
-        r.h = Math.round(r.h * scaleY);
-      });
-
-      isAi4kApplied = true;
-      pushHistorySnapshot();
-      fitStudioImageToViewport();
-      renderAllRedactObjects();
-      renderAllTextObjects();
-
-      const sizeDisplay = document.getElementById("studioFileSize");
-      if (sizeDisplay) sizeDisplay.innerText = `${newW} × ${newH} (AI 4K UHD)`;
-
-      alert(`✨ Enhanced successfully to true 4K Ultra HD (${newW} × ${newH})!`);
-    };
-    aiImg.src = data.upscaled_url;
-
-  } catch (err) {
-    alert("AI Upscale Error: " + err.message);
-  } finally {
-    if (upscaleBtn && originalHtml) {
-      upscaleBtn.disabled = false;
-      upscaleBtn.innerHTML = originalHtml;
-    }
-  }
-}
     function applyAutoEnhance() {
       if (!studioCanvas || !studioCtx) return;
       adjustBrightness = 104;
@@ -3607,7 +3502,6 @@ studioModal.style.cssText = "display: flex !important; z-index: 99999 !important
             <span class="text-slate-400">×</span>
             <input type="number" id="resizeHInput" value="${studioCanvas.height}" class="w-20 px-2 py-1 rounded-lg bg-black/40 border border-white/20 text-white font-mono">
             <button onclick="applyImageResize()" class="px-4 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition">Apply Resize</button>
-            <button onclick="convertTo4KUltraHD()" class="px-3 py-1 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 transition">✨ Upscale to 4K</button>
           </div>
         `;
       } else if (cat === 'stickers') {
@@ -6074,6 +5968,16 @@ function exportStoreLedgerCsv() {
   a.download = 'zephyr_store_ledger.csv';
   a.click();
 }
+
+// Auto-activate Storefront Manager tab when arriving via /dashboard?tab=storefront
+window.addEventListener('DOMContentLoaded', () => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if ((params.get('tab') || '').toLowerCase() === 'storefront') {
+      switchDashboardTab('storefront', true);
+    }
+  } catch (e) {}
+});
 </script>
 
 </body>

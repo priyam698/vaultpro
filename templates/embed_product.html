@@ -136,7 +136,10 @@
 
     try {
       const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
-      if (tz.includes('kolkata') || tz.includes('calcutta')) embRegion = 'IN';
+      const langs = [navigator.language || '', ...(navigator.languages || [])].map(l => String(l).toLowerCase());
+      const isIndiaTz = tz === 'asia/kolkata' || tz === 'asia/calcutta' || tz.includes('kolkata') || tz.includes('calcutta');
+      const isIndiaLocale = langs.some(l => l === 'en-in' || l.endsWith('-in') || l.startsWith('hi') || l.startsWith('gu'));
+      if (isIndiaTz || isIndiaLocale) embRegion = 'IN';
     } catch (e) {}
 
     function showEmbErr(msg) {

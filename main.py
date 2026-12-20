@@ -1188,11 +1188,11 @@ Rules:
 2. If the user asks for human support, needs developer escalation, or encounters a bug, direct them to Priyam Rana at priyamrana069@gmail.com.
 
 Subscription Plans & Quotas:
-- Free Starter ($0/forever): 5 GB Cloud Drive vault, 2 GB per single transfer, 7 E-Sign documents/day, 4K Ultra HD AI Upscaler (5 runs/mo), Burn-on-Read self-destruct. Pay-to-Unlock Escrow is not included.
-- Zephyr Micro ($1/month): 15 GB Cloud Drive vault, 25 GB per single transfer, 15 E-Sign documents/day, 4K Ultra HD AI Upscaler (10 runs/mo), 20-Day Retention Grace. Pay-to-Unlock Escrow is not included.
-- Zephyr Lite ($2/month): 30 GB Cloud Drive vault, 50 GB per single transfer, 30 E-Sign documents/day, 4K Ultra HD AI Upscaler (15 runs/mo), Client Drop & QR links, Custom Wallpapers. Pay-to-Unlock Escrow is not included.
-- Zephyr Plus ($3/month): 80 GB Cloud Drive vault, 80 GB per single transfer, 50 E-Sign documents/day, 4K Ultra HD AI Upscaler (60 runs/mo), Studio Branding Suite, and Pay-to-Unlock Escrow with 0% platform fee.
-- Zephyr Pro ($5/month): 200 GB Cloud Drive vault, 200 GB per single transfer, Unlimited daily E-Signs, Unlimited 4K Ultra HD AI Upscaler, Studio Branding & White-Label Paywalls, and Pay-to-Unlock Escrow with 0% platform fee.
+- Free Starter ($0/forever): 5 GB Cloud Drive vault, 2 GB per single transfer, 7 E-Sign documents/day, $0 Free Lead Magnet Storefront with email capture, Burn-on-Read self-destruct. Paid 0% Fee Storefront & Escrow are on Plus/Pro.
+- Zephyr Micro ($1/month): 15 GB Cloud Drive vault, 25 GB per single transfer, 15 E-Sign documents/day, $0 Free Lead Magnet Storefront, 20-Day Retention Grace. Paid 0% Fee Storefront & Escrow are on Plus/Pro.
+- Zephyr Lite ($2/month): 30 GB Cloud Drive vault, 50 GB per single transfer, 30 E-Sign documents/day, $0 Free Lead Magnet Storefront, Client Drop & QR links, Custom Wallpapers. Paid 0% Fee Storefront & Escrow are on Plus/Pro.
+- Zephyr Plus ($3/month): 80 GB Cloud Drive vault, 80 GB per single transfer, 50 E-Sign documents/day, Studio Branding Suite, Paid 0% Fee Creator Storefront (PayPal + Cashfree + coupons + embeds), and Pay-to-Unlock Escrow with 0% platform fee.
+- Zephyr Pro ($5/month): 200 GB Cloud Drive vault, 200 GB per single transfer, Unlimited daily E-Signs, Full White-Label Creator Storefront ("Powered by Zephyr" badge removed), Studio Branding, and Pay-to-Unlock Escrow with 0% platform fee.
 
 Pay-to-Unlock Escrow Payouts & Fees:
 - Exclusively available on Zephyr Plus ($3/mo) and Zephyr Pro ($5/mo) plans (not available on Free, Micro, or Lite plans).
@@ -1240,14 +1240,15 @@ async def support_chat(req: SupportChatRequest):
             )
         }
 
-    # 4. 4K Ultra HD AI Super-Resolution (Real-ESRGAN)
-    if any(k in q for k in ["4k", "upscal", "esrgan", "enhance", "super-resolution", "resolution", "pixel", "hd", "clarity", "sharpen"]):
+    # 4. Zero-Fee Creator Storefront
+    if any(k in q for k in ["store", "storefront", "sell", "gumroad", "coupon", "promo", "embed", "shopify", "wordpress", "framer", "lead magnet"]):
         return {
             "reply": (
-                "4K Ultra HD AI Upscaler (Real-ESRGAN):\n"
-                "• Capabilities: Reconstructs textures, removes JPEG artifacts, and scales images up to 4x native resolution.\n"
-                "• Quotas: Lite ($2): 15 runs/mo | Plus ($3): 60 runs/mo | Pro ($5): Unlimited (Not in Free/Micro).\n"
-                "• How to use: Click 'Open' on any image in your Vault to launch Drive Studio, then click '4K Ultra HD'."
+                "Zero-Fee Creator Storefront (0% Zephyr Commission vs Gumroad 10%):\n"
+                "• Free / Micro / Lite: Public /store/@handle with $0 Free Lead Magnets & email capture.\n"
+                "• Plus ($3/mo): Paid 0% Fee Storefront with PayPal (Global) + Cashfree (India UPI/Cards), promo codes & external embeds.\n"
+                "• Pro ($5/mo): Full White-Label Storefront (\"Powered by Zephyr\" badge removed).\n"
+                "• Visit /storefront to learn more or /dashboard?tab=storefront to launch."
             )
         }
 
@@ -1256,11 +1257,11 @@ async def support_chat(req: SupportChatRequest):
         return {
             "reply": (
                 "Zephyr Plans & Single Transfer Limits:\n"
-                "• Free ($0): 5 GB Vault | 2 GB transfer | 7 E-Signs/day | 5 4K AI runs/mo\n"
-                "• Micro ($1/mo): 15 GB Vault | 25 GB transfer | 15 E-Signs/day | 10 4K AI runs/mo | 20-Day Grace\n"
-                "• Lite ($2/mo): 30 GB Vault | 50 GB transfer | 30 E-Signs/day | 15 4K AI runs/mo | Client Drop & QR\n"
-                "• Plus ($3/mo): 80 GB Vault | 80 GB transfer | 50 E-Signs/day | 60 4K AI runs/mo | Studio Branding | Escrow (0% Fee)\n"
-                "• Pro ($5/mo): 200 GB Vault | 200 GB transfer | Unlimited E-Signs & 4K AI | Branding & Paywalls | Escrow (0% Fee)\n"
+                "• Free ($0): 5 GB Vault | 2 GB transfer | 7 E-Signs/day | $0 Free Lead Magnet Storefront\n"
+                "• Micro ($1/mo): 15 GB Vault | 25 GB transfer | 15 E-Signs/day | 20-Day Grace\n"
+                "• Lite ($2/mo): 30 GB Vault | 50 GB transfer | 30 E-Signs/day | Client Drop & QR\n"
+                "• Plus ($3/mo): 80 GB Vault | 80 GB transfer | 50 E-Signs/day | Paid 0% Fee Storefront | Branding | Escrow (0% Fee)\n"
+                "• Pro ($5/mo): 200 GB Vault | 200 GB transfer | Unlimited E-Signs | White-Label Storefront | Branding & Escrow (0% Fee)\n"
                 "Mid-cycle upgrades are prorated (+ $0.50 processing fee)."
             )
         }
@@ -1329,7 +1330,7 @@ async def support_chat(req: SupportChatRequest):
                 "Hi! I'm Zephyr Copilot. Ask me about:\n"
                 "• Storage Plans & Transfer Limits\n"
                 "• Pay-to-Unlock Escrow & Payouts\n"
-                "• 4K Ultra HD AI Upscaler\n"
+                "• Zero-Fee Creator Storefront (/storefront)\n"
                 "• E-Sign Quotas & Client Drop QR\n"
                 "• Zero-Knowledge Security & 20-Day Grace\n"
                 "• Payment & Password Troubleshooting"
@@ -1542,9 +1543,21 @@ async def branding_page(request: Request):
 async def changelog_page(request: Request):
     return render_template("changelog.html", request)
 
+@app.get("/storefront", response_class=HTMLResponse)
+async def storefront_landing_page(request: Request):
+    return render_template("storefront_landing.html", request)
+
+@app.get("/studio")
+@app.get("/upscaler")
+@app.get("/products/ai-studio")
+async def legacy_studio_redirect():
+    return RedirectResponse(url="/storefront", status_code=302)
+
 @app.get("/products/{slug}", response_class=HTMLResponse)
 @app.get("/products/transfer", response_class=HTMLResponse)
 async def product_detail_page(request: Request, slug: str = "transfer"):
+    if slug == "ai-studio":
+        return RedirectResponse(url="/storefront", status_code=302)
     return render_template("product_transfer.html", request, {"active_slug": slug})
 
 @app.get("/security", response_class=HTMLResponse)
