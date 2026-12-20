@@ -512,6 +512,17 @@
     body.light-theme table tr { border-color: #bae6fd !important; }
     body.light-theme ul li span { color: #334155 !important; }
 
+    /* Light Theme Storefront Showcase Backdrop */
+    body.light-theme #creator-storefront {
+      background: linear-gradient(180deg, rgba(248, 251, 255, 0.98) 0%, rgba(236, 245, 255, 0.98) 100%) !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    body.light-theme #creator-storefront .sf-mock-browser {
+      background: #0b1020 !important;
+      color: #f8fafc !important;
+    }
+
     body.light-theme footer {
       background-color: #ffffff !important;
       border-color: #bae6fd !important;
@@ -542,8 +553,8 @@
   <div class="site-mountain-backdrop"></div>
   <div id="google_translate_element" style="display:none"></div>
 
-  <!-- WeTransfer-Inspired Curated Studio Artifacts Layer -->
-  <div class="fixed inset-0 pointer-events-none z-10 overflow-hidden hidden xl:block">
+  <!-- WeTransfer-Inspired Curated Studio Artifacts Layer (confined to hero viewport) -->
+  <div id="heroArtifactsLayer" class="absolute top-0 left-0 right-0 h-[920px] pointer-events-none z-10 overflow-hidden hidden xl:block" style="-webkit-mask-image: linear-gradient(to bottom, black 78%, transparent 100%); mask-image: linear-gradient(to bottom, black 78%, transparent 100%);">
     
     <!-- 1. Top-Left Margin: Curated Ceramic Sculpture Still -->
     <div class="absolute top-24 left-8 2xl:left-14 float-editorial-1 opacity-90 hover:opacity-100 transition duration-300">
@@ -808,9 +819,9 @@
         Features
       </a>
 
-      <!-- 2. Zero-Fee Creator Storefront (Emerald Floating Aura) -->
-      <a href="/storefront" class="dock-btn relative px-4 py-1.5 rounded-full text-xs font-extrabold text-white bg-gradient-to-r from-emerald-500/30 via-teal-500/25 to-indigo-500/30 border border-emerald-400/50 hover:border-emerald-300 transition inline-flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <!-- 2. Zero-Fee Creator Storefront (Emerald-Indigo Pill) -->
+      <a id="navStorefrontPill" href="/storefront" class="dock-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25 hover:border-emerald-300/60 transition shadow-[0_0_16px_rgba(16,185,129,0.22)]">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.9)]"></span>
         <span>Storefront</span>
       </a>
 
@@ -1645,59 +1656,202 @@
   <!-- ========================================================================= -->
   <!-- SECTION 1.8: ZERO-FEE CREATOR STOREFRONT SHOWCASE                         -->
   <!-- ========================================================================= -->
-  <section id="creator-storefront" class="relative z-20 py-24 border-b border-white/[0.08]">
-    <div class="max-w-7xl mx-auto px-6">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+  <section id="creator-storefront" class="relative z-20 py-20 lg:py-24 bg-[#070913]/95 backdrop-blur-xl border-y border-white/[0.08] overflow-hidden">
+    <!-- Subtle Section Ambient Glows (contained inside section) -->
+    <div class="pointer-events-none absolute -top-24 left-1/4 w-[500px] h-[300px] bg-emerald-500/[0.07] rounded-full blur-[120px]"></div>
+    <div class="pointer-events-none absolute -bottom-24 right-1/4 w-[500px] h-[300px] bg-indigo-500/[0.09] rounded-full blur-[120px]"></div>
+
+    <div class="relative z-10 max-w-7xl mx-auto px-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
         
-        <!-- Left Column: Storefront Preview Card -->
-        <div class="lg:col-span-6 flex justify-center">
-          <div class="w-full max-w-md rounded-[36px] obsidian-panel p-5 sm:p-6 shadow-2xl space-y-4 border border-emerald-500/40 relative overflow-hidden">
-            <div class="absolute -top-12 -right-12 w-48 h-48 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none"></div>
-            <div class="absolute -bottom-12 -left-12 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div class="flex items-center justify-between pb-3 border-b border-white/10 relative z-10">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span class="text-[11px] font-black uppercase tracking-wider text-emerald-400">Zero-Fee Storefront Live</span>
+        <!-- Left Column: Full-Height Interactive Storefront Browser Mockup -->
+        <div class="lg:col-span-6 flex">
+          <div class="sf-mock-browser w-full rounded-3xl bg-[#0b1020]/95 border border-white/15 shadow-[0_35px_90px_-20px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.12)] overflow-hidden flex flex-col justify-between">
+            
+            <!-- Browser Top Bar -->
+            <div class="px-4 py-3 bg-[#060913] border-b border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80"></span>
               </div>
-              <span class="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                0% vs Gumroad 10%
-              </span>
-            </div>
 
-            <div class="rounded-2xl p-4 bg-white/[0.04] border border-white/10 space-y-3 relative z-10">
-              <div class="flex items-center justify-between">
-                <div>
-                  <div class="text-xs font-black text-white">/store/@yourhandle</div>
-                  <div class="text-[10px] text-slate-400 font-mono">Synced directly with your Vault</div>
-                </div>
-                <span class="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black">100% Yours</span>
+              <!-- Address Bar -->
+              <div class="flex-1 min-w-[160px] mx-1 px-3 py-1 rounded-lg bg-white/[0.05] border border-white/10 flex items-center gap-2 text-[10px] font-mono text-slate-300 truncate">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                <span class="truncate">zephyr-drive.onrender.com/store/<strong class="text-white">@lunarstudios</strong></span>
               </div>
-              <div class="grid grid-cols-2 gap-2.5 text-[11px]">
-                <div class="p-3 rounded-xl bg-black/40 border border-white/10">
-                  <div class="text-slate-400 text-[10px] font-mono">On $5,000 sales</div>
-                  <div class="text-emerald-400 font-black font-mono text-sm mt-0.5">$0 Zephyr Fee</div>
-                </div>
-                <div class="p-3 rounded-xl bg-black/40 border border-white/10">
-                  <div class="text-slate-400 text-[10px] font-mono">Gumroad cut (10%)</div>
-                  <div class="text-rose-400 font-black font-mono text-sm mt-0.5">-$500 lost</div>
-                </div>
+
+              <!-- Working Region / Currency Toggle -->
+              <div class="inline-flex items-center rounded-lg bg-white/[0.05] border border-white/10 p-0.5 text-[10px] font-bold shrink-0">
+                <button type="button" id="mockBtnInr" onclick="setHeroMockCurrency('IN')" class="px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer">
+                  IN · ₹ INR
+                </button>
+                <button type="button" id="mockBtnUsd" onclick="setHeroMockCurrency('GLOBAL')" class="px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black transition cursor-pointer">
+                  Global · $ USD
+                </button>
               </div>
             </div>
 
-            <div class="flex items-center justify-between text-[11px] pt-1 px-1 opacity-85 font-mono">
-              <span class="text-emerald-400">Free: $0 Lead Magnets</span>
-              <span class="opacity-40">•</span>
-              <span class="text-indigo-300">Plus: Paid 0% + Embeds</span>
-              <span class="opacity-40">•</span>
-              <span class="text-purple-300 font-bold">Pro: White-Label</span>
+            <!-- Mockup Body -->
+            <div class="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
+              
+              <!-- Mini Creator Banner -->
+              <div class="relative rounded-2xl overflow-hidden border border-white/10 p-4 bg-gradient-to-br from-emerald-500/15 via-[#0f172a] to-indigo-500/15">
+                <div class="pointer-events-none absolute -top-10 -right-10 w-36 h-36 bg-emerald-500/20 rounded-full blur-2xl"></div>
+                <div class="relative z-10 flex items-center justify-between gap-3 flex-wrap">
+                  <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-400 to-indigo-600 text-slate-950 font-black text-lg flex items-center justify-center shadow-lg border border-white/20 shrink-0">
+                      L
+                    </div>
+                    <div>
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-sm font-black text-white leading-tight">Lunar Studios</span>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[9px] font-mono font-bold uppercase tracking-wide">
+                          0% Fee Direct Store
+                        </span>
+                      </div>
+                      <p class="text-[10px] text-slate-300/80 font-mono mt-0.5">Color grades, sound stems &amp; creator packs • Instant R2 delivery</p>
+                    </div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-[10px] font-mono text-slate-300">2 drops</span>
+                </div>
+              </div>
+
+              <!-- 2 Rich Visual Product Cards Side-by-Side -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                
+                <!-- Product 1: Paid LUT Pack -->
+                <div class="rounded-2xl bg-[#070b16] border border-white/10 hover:border-indigo-400/40 overflow-hidden flex flex-col justify-between transition">
+                  <div>
+                    <div class="h-24 relative bg-gradient-to-br from-indigo-600/35 via-purple-600/25 to-slate-950 border-b border-white/10 p-3 flex flex-col justify-between">
+                      <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono font-bold text-sky-300">.cube</span>
+                        <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono text-slate-200">4.2 GB</span>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="w-4 h-4 rounded-full bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 border border-white/30"></span>
+                        <span class="w-4 h-4 rounded-full bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-500 border border-white/30 -ml-2.5"></span>
+                        <span class="text-[9px] font-mono text-white/85 ml-0.5">32 Rec.709 LUTs</span>
+                      </div>
+                    </div>
+                    <div class="p-3 space-y-1.5">
+                      <div class="text-xs font-black text-white leading-snug">Cinematic 4K LUT Pack</div>
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-[9px] font-semibold text-indigo-300">
+                        Instant PayPal / UPI
+                      </span>
+                    </div>
+                  </div>
+                  <div class="px-3 pb-3 pt-1 flex items-center justify-between gap-2">
+                    <span id="mockLutPrice" class="text-base font-black font-mono text-white">$49</span>
+                    <a href="/storefront" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-emerald-500 text-white text-[10px] font-black hover:opacity-95 transition">Buy Now</a>
+                  </div>
+                </div>
+
+                <!-- Product 2: Free Lead Magnet SFX Pack -->
+                <div class="rounded-2xl bg-[#070b16] border border-white/10 hover:border-emerald-400/40 overflow-hidden flex flex-col justify-between transition">
+                  <div>
+                    <div class="h-24 relative bg-gradient-to-br from-emerald-600/30 via-teal-600/20 to-slate-950 border-b border-white/10 p-3 flex flex-col justify-between">
+                      <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono font-bold text-emerald-300">.wav</span>
+                        <span class="px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] font-mono text-slate-200">1.8 GB</span>
+                      </div>
+                      <!-- Clean SVG Waveform -->
+                      <svg viewBox="0 0 120 24" class="w-full h-5 text-emerald-300/90" fill="currentColor" aria-hidden="true">
+                        <rect x="2" y="9" width="3" height="6" rx="1.5"/>
+                        <rect x="8" y="5" width="3" height="14" rx="1.5"/>
+                        <rect x="14" y="2" width="3" height="20" rx="1.5"/>
+                        <rect x="20" y="7" width="3" height="10" rx="1.5"/>
+                        <rect x="26" y="4" width="3" height="16" rx="1.5"/>
+                        <rect x="32" y="8" width="3" height="8" rx="1.5"/>
+                        <rect x="38" y="1" width="3" height="22" rx="1.5"/>
+                        <rect x="44" y="6" width="3" height="12" rx="1.5"/>
+                        <rect x="50" y="3" width="3" height="18" rx="1.5"/>
+                        <rect x="56" y="8" width="3" height="8" rx="1.5"/>
+                        <rect x="62" y="4" width="3" height="16" rx="1.5"/>
+                        <rect x="68" y="2" width="3" height="20" rx="1.5"/>
+                        <rect x="74" y="6" width="3" height="12" rx="1.5"/>
+                        <rect x="80" y="9" width="3" height="6" rx="1.5"/>
+                        <rect x="86" y="4" width="3" height="16" rx="1.5"/>
+                        <rect x="92" y="2" width="3" height="20" rx="1.5"/>
+                        <rect x="98" y="7" width="3" height="10" rx="1.5"/>
+                        <rect x="104" y="5" width="3" height="14" rx="1.5"/>
+                        <rect x="110" y="9" width="3" height="6" rx="1.5"/>
+                      </svg>
+                    </div>
+                    <div class="p-3 space-y-1.5">
+                      <div class="text-xs font-black text-white leading-snug">Starter Foley SFX Pack</div>
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-semibold text-emerald-300">
+                        Email Capture
+                      </span>
+                    </div>
+                  </div>
+                  <div class="px-3 pb-3 pt-1 flex items-center justify-between gap-2">
+                    <span class="px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-wide">FREE</span>
+                    <a href="/storefront" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[10px] font-black transition">Get Free ↓</a>
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Interactive 0% vs Gumroad 10% Savings Slider -->
+              <div class="rounded-2xl bg-[#070b16] border border-white/10 p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] gap-2">
+                  <span class="font-bold text-slate-200">Creator Savings Calculator</span>
+                  <span id="mockSalesVal" class="font-mono font-black text-white">$5,000 / mo</span>
+                </div>
+                <input id="mockSavingsSlider" type="range" min="500" max="10000" step="250" value="5000"
+                       oninput="updateHeroMockSavings(this.value)"
+                       class="w-full h-1.5 rounded-lg bg-slate-800 accent-emerald-400 cursor-pointer">
+                <div class="grid grid-cols-2 gap-2 text-[10px] font-mono">
+                  <div class="px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
+                    <div class="text-emerald-200/80">Zephyr Fee</div>
+                    <div class="text-emerald-400 font-black text-xs mt-0.5">$0 (Keep 100%)</div>
+                  </div>
+                  <div class="px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-400/30">
+                    <div class="text-rose-200/80">Gumroad Cut (10%)</div>
+                    <div id="mockGumroadCut" class="text-rose-400 font-black text-xs mt-0.5">-$500/mo saved</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Compact Verified Payment Badges Footer -->
+              <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10 flex-wrap">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="h-5 px-2 rounded bg-white flex items-center justify-center shadow-sm">
+                    <img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg"
+                         onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';"
+                         alt="PayPal" class="h-3 w-auto object-contain">
+                  </span>
+                  <span class="h-5 px-2 rounded bg-[#240253] border border-purple-400/30 flex items-center justify-center shadow-sm">
+                    <img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png"
+                         onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';"
+                         alt="Cashfree Payments" class="h-3 w-auto object-contain">
+                  </span>
+                  <span class="h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg"
+                         alt="UPI" class="h-2.5 w-auto object-contain">
+                  </span>
+                  <span class="h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
+                    <img src="https://cdn.simpleicons.org/visa/1434CB"
+                         onerror="this.onerror=null;this.className='h-2.5 w-auto object-contain';this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';"
+                         alt="Visa" class="h-4 w-auto object-contain">
+                  </span>
+                  <span class="h-5 px-1.5 rounded bg-white flex items-center justify-center shadow-sm">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg"
+                         alt="Mastercard" class="h-3 w-auto object-contain">
+                  </span>
+                </div>
+                <span class="text-[9px] font-mono font-bold text-emerald-400 shrink-0">Direct Settlement</span>
+              </div>
+
             </div>
           </div>
         </div>
 
         <!-- Right Column: Pitch & Description -->
-        <div class="lg:col-span-6 space-y-6">
-          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-bold border border-emerald-500/25">
+        <div class="lg:col-span-6 flex flex-col justify-center space-y-6">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-bold border border-emerald-500/25 w-fit">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             Zero-Fee Creator Storefront
           </div>
@@ -1756,6 +1910,57 @@
       </div>
     </div>
   </section>
+
+  <!-- Interactive Storefront Mockup Controls -->
+  <script>
+    let heroMockRegion = 'GLOBAL';
+    function setHeroMockCurrency(region) {
+      heroMockRegion = region === 'IN' ? 'IN' : 'GLOBAL';
+      const inrBtn = document.getElementById('mockBtnInr');
+      const usdBtn = document.getElementById('mockBtnUsd');
+      const lutPrice = document.getElementById('mockLutPrice');
+      if (inrBtn && usdBtn) {
+        if (heroMockRegion === 'IN') {
+          inrBtn.className = 'px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-black transition cursor-pointer';
+          usdBtn.className = 'px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
+        } else {
+          usdBtn.className = 'px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black transition cursor-pointer';
+          inrBtn.className = 'px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
+        }
+      }
+      if (lutPrice) {
+        lutPrice.textContent = heroMockRegion === 'IN' ? '₹4,150' : '$49';
+      }
+      const slider = document.getElementById('mockSavingsSlider');
+      if (slider) updateHeroMockSavings(slider.value);
+    }
+
+    function updateHeroMockSavings(val) {
+      const salesUsd = Number(val || 5000);
+      const cutUsd = Math.round(salesUsd * 0.10);
+      const salesEl = document.getElementById('mockSalesVal');
+      const cutEl = document.getElementById('mockGumroadCut');
+      if (heroMockRegion === 'IN') {
+        const salesInr = Math.round(salesUsd * 84.7);
+        const cutInr = Math.round(cutUsd * 84.7);
+        if (salesEl) salesEl.textContent = `₹${salesInr.toLocaleString('en-IN')} / mo`;
+        if (cutEl) cutEl.textContent = `-₹${cutInr.toLocaleString('en-IN')}/mo saved`;
+      } else {
+        if (salesEl) salesEl.textContent = `$${salesUsd.toLocaleString('en-US')} / mo`;
+        if (cutEl) cutEl.textContent = `-$${cutUsd.toLocaleString('en-US')}/mo saved`;
+      }
+    }
+
+    (function initHeroMockRegion() {
+      try {
+        const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+        const langs = [navigator.language || '', ...(navigator.languages || [])].map(l => String(l).toLowerCase());
+        if (tz.includes('kolkata') || tz.includes('calcutta') || langs.some(l => l.endsWith('-in') || l.startsWith('hi') || l.startsWith('gu'))) {
+          setHeroMockCurrency('IN');
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- ================================================================= -->
    <!-- ================================================================= -->
@@ -7029,7 +7234,26 @@ window.addEventListener('appinstalled', () => {
         white-space: nowrap !important;
       }
 
-      /* 3. Analytics button inside center pill */
+      /* 3. Analytics & Storefront pills inside center dock */
+      #navStorefrontPill {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 0.375rem !important;
+        padding: 4px 12px !important;
+        font-size: 12px !important;
+        font-weight: 800 !important;
+        border-radius: 9999px !important;
+        background: rgba(16, 185, 129, 0.15) !important;
+        border: 1px solid rgba(52, 211, 153, 0.35) !important;
+        color: #6ee7b7 !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+      }
+      #navStorefrontPill:hover {
+        background: rgba(16, 185, 129, 0.25) !important;
+      }
+
+      /* 3b. Analytics button inside center pill */
       #zpNavbarBtn {
         display: inline-flex !important;
         align-items: center !important;
