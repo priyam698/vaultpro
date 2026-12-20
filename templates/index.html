@@ -594,7 +594,7 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme9">
+  <link rel="stylesheet" href="/static/style.css?v=theme10">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
 
@@ -605,6 +605,9 @@
   <div id="zephyrFullBgLayer" class="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
     <!-- Continuous 28px Micro Dot-Grid -->
     <div class="zp-full-dots absolute inset-0"></div>
+
+    <!-- Theme-Adaptive 60fps Edge Network Particle Canvas -->
+    <canvas id="zephyrMotionCanvas" class="fixed inset-0 w-full h-full z-0 pointer-events-none"></canvas>
 
     <!-- 3 Multi-Zone Drifting Aurora Glow Orbs -->
     <div class="zp-aurora-orb zp-aurora-1 absolute -top-32 -left-24 w-[520px] h-[520px] rounded-full"></div>
@@ -663,7 +666,7 @@
     </svg>
 
     <!-- 1. Top-Left Margin: Curated Ceramic Sculpture Still -->
-    <div class="hero-artifact-item absolute top-[88px] left-[2.5%] -rotate-2">
+    <div class="hero-artifact-item absolute top-[94px] left-[2.5%]">
       <div class="hero-drift-1 hero-glass-chip p-1.5 rounded-2xl flex items-center gap-2.5 max-h-[54px]">
         <img src="https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=260&q=95" 
              alt="Ceramic Still" 
@@ -679,8 +682,8 @@
     </div>
 
     <!-- 2. Upper-Center-Left: Compact Master_Mix_96k.wav Card -->
-    <div class="hero-artifact-item absolute top-[132px] left-[25%] rotate-1">
-      <div class="hero-drift-2 hero-glass-chip max-w-[230px] max-h-[54px] px-3 py-2 rounded-2xl flex items-center gap-2.5">
+    <div class="hero-artifact-item absolute top-[138px] left-[25%]">
+      <div class="hero-drift-2 zp-delay-1 hero-glass-chip max-w-[230px] max-h-[54px] px-3 py-2 rounded-2xl flex items-center gap-2.5">
         <div class="hero-chip-wave-icon w-7 h-7 rounded-lg flex items-center justify-center shrink-0">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" d="M4 12v0M8 8v8M12 5v14M16 9v6M20 12v0"/>
@@ -701,8 +704,8 @@
     </div>
 
     <!-- 3. Upper-Center-Right Above Transfer Card: Cinematic_LUTs.cube -->
-    <div class="hero-artifact-item absolute top-[94px] left-[54%] -rotate-1">
-      <div class="hero-drift-3 hero-glass-chip max-w-[265px] max-h-[54px] px-3.5 py-2 rounded-2xl flex items-center gap-2.5">
+    <div class="hero-artifact-item absolute top-[100px] left-[54%]">
+      <div class="hero-drift-3 zp-delay-2 hero-glass-chip max-w-[265px] max-h-[54px] px-3.5 py-2 rounded-2xl flex items-center gap-2.5">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
@@ -715,8 +718,8 @@
     </div>
 
     <!-- 4. Upper-Right Margin: Pastel RAW & PSD Badges -->
-    <div class="hero-artifact-item absolute top-[88px] right-[2.5%] rotate-2">
-      <div class="hero-drift-2 flex items-center gap-2">
+    <div class="hero-artifact-item absolute top-[94px] right-[2.5%]">
+      <div class="hero-drift-2 zp-delay-3 flex items-center gap-2">
         <div class="px-3.5 py-1.5 rounded-2xl editorial-tag-raw shadow-lg text-center">
           <span class="text-[11px] font-mono font-black tracking-wider block">.raw</span>
         </div>
@@ -727,8 +730,8 @@
     </div>
 
     <!-- 5. Upper-Right Sub-Cluster: .cube + AES-256 Lock Badge (strictly above transfer card) -->
-    <div class="hero-artifact-item hidden xl:flex items-center gap-1.5 absolute top-[128px] right-[2.8%] -rotate-1">
-      <div class="hero-drift-1 flex items-center gap-1.5">
+    <div class="hero-artifact-item hidden xl:flex items-center gap-1.5 absolute top-[138px] right-[2.8%]">
+      <div class="hero-drift-1 zp-delay-4 flex items-center gap-1.5">
         <span class="hero-chip-cube-pill px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold backdrop-blur-md">.cube</span>
         <span class="hero-chip-lock-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold backdrop-blur-md">
           <svg class="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
@@ -741,8 +744,8 @@
     </div>
 
     <!-- 6. Upper-Right Secondary Flank: Architectural Lookbook Frame (1650px+ only) -->
-    <div class="hero-artifact-item hidden min-[1650px]:flex absolute top-44 right-6 -rotate-1">
-      <div class="hero-drift-1 editorial-card p-1.5 rounded-2xl flex items-center gap-2.5">
+    <div class="hero-artifact-item hidden min-[1650px]:flex absolute top-44 right-6">
+      <div class="hero-drift-1 zp-delay-2 editorial-card p-1.5 rounded-2xl flex items-center gap-2.5">
         <img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=200&h=160&q=95" 
              alt="Architecture Frame" 
              class="w-10 h-10 rounded-xl object-cover border border-white/10">
@@ -754,15 +757,15 @@
     </div>
 
     <!-- 7. Mid-Right Margin: Soft Violet Vector Pill (1650px+ only) -->
-    <div class="hero-artifact-item hidden min-[1650px]:block absolute top-72 right-6 rotate-2">
-      <div class="hero-drift-3 px-3.5 py-2.5 rounded-2xl editorial-tag-fig shadow-lg text-center">
+    <div class="hero-artifact-item hidden min-[1650px]:block absolute top-72 right-6">
+      <div class="hero-drift-3 zp-delay-1 px-3.5 py-2.5 rounded-2xl editorial-tag-fig shadow-lg text-center">
         <span class="text-[11px] font-mono font-black tracking-wider block">.fig</span>
       </div>
     </div>
 
     <!-- 8. Center-Bottom Void: Cobalt Blue Archive Folder (1650px+ only) -->
-    <div class="hero-artifact-item hidden min-[1650px]:flex absolute bottom-10 left-[46%] -translate-x-1/2 -rotate-1">
-      <div class="hero-drift-3 flex items-center gap-2.5 px-4 py-2 rounded-2xl editorial-folder shadow-xl">
+    <div class="hero-artifact-item hidden min-[1650px]:flex absolute bottom-10 left-[46%] -translate-x-1/2">
+      <div class="hero-drift-3 zp-delay-3 flex items-center gap-2.5 px-4 py-2 rounded-2xl editorial-folder shadow-xl">
         <div class="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-md">
           📁
         </div>
@@ -771,8 +774,8 @@
     </div>
 
     <!-- 9. Bottom-Right Margin: 4K Film Reel (1650px+ only) -->
-    <div class="hero-artifact-item hidden min-[1650px]:block absolute bottom-10 right-8 rotate-2">
-      <div class="hero-drift-1 relative editorial-card p-1.5 rounded-2xl">
+    <div class="hero-artifact-item hidden min-[1650px]:block absolute bottom-10 right-8">
+      <div class="hero-drift-1 zp-delay-4 relative editorial-card p-1.5 rounded-2xl">
         <div class="relative w-32 h-20 rounded-xl overflow-hidden border border-white/10">
           <img src="https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=360&q=95" 
                alt="Cinematic Sunset Reel" 
@@ -1508,16 +1511,16 @@
   <!-- ========================================================================= -->
   <!-- SECTION 1.5: PAY-TO-UNLOCK ESCROW SHOWCASE                                -->
   <!-- ========================================================================= -->
-  <section id="escrow" class="relative z-10 py-24 bg-transparent border-b zp-section-divider overflow-hidden">
+  <section id="escrow" class="relative z-10 py-24 bg-transparent border-b zp-section-divider overflow-x-clip">
     <!-- Subtle Emerald Ambient Glow Behind Escrow Preview Card -->
     <div class="pointer-events-none absolute top-1/2 left-[24%] -translate-y-1/2 w-[380px] h-[340px] rounded-full bg-emerald-500/[0.08] blur-[100px]" aria-hidden="true"></div>
 
     <!-- Safe Corner Edge Chips (xl+ only) -->
-    <div class="hidden xl:flex zp-edge-float-1 zp-edge-chip pointer-events-none select-none absolute top-8 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+    <div class="hidden xl:flex zp-edge-float-1 zp-delay-1 zp-edge-chip pointer-events-none select-none absolute top-14 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
       <svg class="w-3 h-3 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
       <span>AES-256 Escrow</span>
     </div>
-    <div class="hidden xl:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute bottom-8 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+    <div class="hidden xl:flex zp-edge-float-2 zp-delay-2 zp-edge-chip pointer-events-none select-none absolute bottom-10 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
       <svg class="w-3 h-3 text-indigo-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
       <span>100% Direct Payout</span>
     </div>
@@ -1722,7 +1725,7 @@
   <!-- ========================================================================= -->
   <!-- SECTION 1.8: ZERO-FEE CREATOR STOREFRONT SHOWCASE                         -->
   <!-- ========================================================================= -->
-  <section id="creator-storefront" class="relative z-10 py-20 lg:py-24 bg-transparent border-y zp-section-divider overflow-hidden">
+  <section id="creator-storefront" class="relative z-10 py-20 lg:py-24 bg-transparent border-y zp-section-divider overflow-x-clip">
     <!-- Subtle Section Ambient Glows (contained inside section) -->
     <div class="pointer-events-none absolute -top-24 left-1/4 w-[500px] h-[300px] bg-emerald-500/[0.07] rounded-full blur-[120px]"></div>
     <div class="pointer-events-none absolute -bottom-24 right-1/4 w-[500px] h-[300px] bg-indigo-500/[0.09] rounded-full blur-[120px]"></div>
@@ -1734,11 +1737,11 @@
     </svg>
 
     <!-- Safe Corner Edge Pills (xl+ only) -->
-    <div class="hidden xl:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute top-8 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
-      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+    <div class="hidden xl:flex zp-edge-float-2 zp-delay-3 zp-edge-chip pointer-events-none select-none absolute top-14 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
       <span>0% Platform Fee · .cube / .zip</span>
     </div>
-    <div class="hidden xl:flex zp-edge-float-3 zp-edge-chip pointer-events-none select-none absolute bottom-10 right-[3%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+    <div class="hidden xl:flex zp-edge-float-3 zp-delay-1 zp-edge-chip pointer-events-none select-none absolute bottom-10 right-[3%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
       <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
       <span>Instant R2 Unlock</span>
     </div>
@@ -2054,9 +2057,9 @@
     <!-- ================================================================= -->
     <!-- ZEPHYR DEVICE INSTALL SHOWCASE (Light & Dark Theme Optimized) -->
     <!-- ================================================================= -->
-    <section class="relative z-10 py-20 bg-transparent border-b zp-section-divider overflow-hidden">
+    <section class="relative z-10 py-20 bg-transparent border-b zp-section-divider overflow-x-clip">
         <!-- Ambient Corner Chip -->
-        <div class="hidden xl:flex zp-edge-float-1 zp-edge-chip pointer-events-none select-none absolute top-8 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+        <div class="hidden xl:flex zp-edge-float-1 zp-delay-2 zp-edge-chip pointer-events-none select-none absolute top-14 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             <span>Offline PWA · &lt; 2 MB</span>
         </div>
@@ -2365,13 +2368,13 @@
   <!-- ========================================================================= -->
   <!-- SECTION 3: KEEP EVERYTHING IN SYNC                                        -->
   <!-- ========================================================================= -->
-  <section class="relative z-10 py-20 bg-transparent border-b zp-section-divider overflow-hidden">
+  <section class="relative z-10 py-20 bg-transparent border-b zp-section-divider overflow-x-clip">
     <!-- Ambient Edge Chips -->
-    <div class="hidden xl:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute top-8 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
-      <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+    <div class="hidden xl:flex zp-edge-float-2 zp-delay-4 zp-edge-chip pointer-events-none select-none absolute top-14 right-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
       <span>Zero-Knowledge Vault</span>
     </div>
-    <div class="hidden xl:flex zp-edge-float-3 zp-edge-chip pointer-events-none select-none absolute bottom-8 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+    <div class="hidden xl:flex zp-edge-float-3 zp-delay-2 zp-edge-chip pointer-events-none select-none absolute bottom-10 left-[2.5%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
       <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
       <span>SHA-256 Verified</span>
     </div>
@@ -2549,13 +2552,13 @@
   <!-- ========================================================================= -->
   <!-- SECTION 4.5: ZEPHYR E-SIGN STUDIO SHOWCASE CARD                           -->
   <!-- ========================================================================= -->
-  <section class="relative z-10 py-8 bg-transparent overflow-hidden">
+  <section class="relative z-10 py-8 bg-transparent overflow-x-clip">
     <!-- Safe Outer Corner Chips (wide desktop so E-Sign card stays untouched) -->
-    <div class="hidden min-[1480px]:flex zp-edge-float-1 zp-edge-chip pointer-events-none select-none absolute top-3 right-[2%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
-      <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+    <div class="hidden min-[1480px]:flex zp-edge-float-1 zp-delay-3 zp-edge-chip pointer-events-none select-none absolute top-14 right-[2%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
       <span>.pdf · Signed</span>
     </div>
-    <div class="hidden min-[1480px]:flex zp-edge-float-2 zp-edge-chip pointer-events-none select-none absolute bottom-3 left-[2%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
+    <div class="hidden min-[1480px]:flex zp-edge-float-2 zp-delay-1 zp-edge-chip pointer-events-none select-none absolute bottom-6 left-[2%] items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-0" aria-hidden="true">
       <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
       <span>SHA-256 Verified</span>
     </div>
@@ -2710,11 +2713,11 @@
   <!-- ========================================================================= -->
   <!-- SECTION 6: PRICING PLANS (WITH ZERO-FEE CREATOR STOREFRONT PERKS)         -->
   <!-- ========================================================================= -->
-  <section id="pricing" class="relative z-10 max-w-7xl mx-auto px-6 py-16 bg-transparent border-t zp-section-divider w-full">
+  <section id="pricing" class="relative z-10 max-w-7xl mx-auto px-6 pt-24 pb-16 bg-transparent border-t zp-section-divider w-full overflow-x-clip">
     <!-- Soft Centered Indigo/Emerald Spotlight Glow Behind Pricing Grid -->
     <div class="zp-pricing-spotlight pointer-events-none absolute inset-x-0 top-12 bottom-4 rounded-full -z-10" aria-hidden="true"></div>
-    <div class="hidden xl:flex zp-edge-float-3 zp-edge-chip pointer-events-none select-none absolute top-8 right-6 items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold" aria-hidden="true">
-      <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+    <div class="hidden xl:flex zp-edge-float-3 zp-delay-2 zp-edge-chip pointer-events-none select-none absolute top-14 right-6 items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono font-bold z-10" aria-hidden="true">
+      <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
       <span>Cloudflare R2 Edge</span>
     </div>
     <div class="text-center mb-14">
@@ -7593,5 +7596,148 @@ document.addEventListener('change', function(event) {
     }
 });
 </script>
+  <!-- Theme-Adaptive 60fps Edge Network Particle Canvas Controller -->
+  <script>
+    (function initZephyrMotionCanvas() {
+      const canvas = document.getElementById('zephyrMotionCanvas');
+      if (!canvas || !canvas.getContext) return;
+      const ctx = canvas.getContext('2d');
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let nodes = [];
+      let rafId = null;
+      let resizeTimer = null;
+
+      function getTargetCount() {
+        return window.innerWidth >= 1024 ? 38 : 18;
+      }
+
+      function createNode(index, total) {
+        const isPacket = index < (total >= 30 ? 4 : 2);
+        const speed = isPacket ? 0.42 : 0.24 + Math.random() * 0.22;
+        const angle = Math.random() * Math.PI * 2;
+        return {
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          r: isPacket ? 3.8 + Math.random() * 1.4 : 1.7 + Math.random() * 1.5,
+          colorIdx: index % 3,
+          packet: isPacket,
+          pulsePhase: Math.random() * Math.PI * 2,
+          alpha: isPacket ? 0.85 : (0.42 + Math.random() * 0.20)
+        };
+      }
+
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const target = getTargetCount();
+        if (nodes.length !== target) {
+          nodes = [];
+          for (let i = 0; i < target; i++) {
+            nodes.push(createNode(i, target));
+          }
+        }
+      }
+
+      function render(ts) {
+        const isLight = document.body.classList.contains('light-theme');
+        ctx.clearRect(0, 0, width, height);
+
+        const palette = isLight
+          ? ['79, 70, 229', '5, 150, 105', '2, 132, 199']      // #4f46e5, #059669, #0284c7
+          : ['129, 140, 248', '52, 211, 153', '56, 189, 248']; // #818cf8, #34d399, #38bdf8
+
+        const linkAlphaMax = isLight ? 0.18 : 0.20;
+        const maxDist = 145;
+        const maxDistSq = maxDist * maxDist;
+        const t = (ts || 0) * 0.0022;
+
+        // Move nodes smoothly with soft wrap across viewport edges
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          n.x += n.vx;
+          n.y += n.vy;
+          if (n.x < -16) n.x = width + 16;
+          else if (n.x > width + 16) n.x = -16;
+          if (n.y < -16) n.y = height + 16;
+          else if (n.y > height + 16) n.y = -16;
+        }
+
+        // Draw connecting edge lines
+        ctx.lineWidth = isLight ? 1.0 : 0.9;
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            const dx = a.x - b.x;
+            const dy = a.y - b.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < maxDistSq) {
+              const dist = Math.sqrt(distSq);
+              const strength = (1 - dist / maxDist) * linkAlphaMax;
+              ctx.strokeStyle = 'rgba(' + palette[a.colorIdx] + ',' + strength.toFixed(3) + ')';
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Draw particles & pulsing data-packet nodes
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const rgb = palette[n.colorIdx];
+          if (n.packet) {
+            const pulse = 0.55 + 0.45 * Math.sin(t * 1.8 + n.pulsePhase);
+            ctx.beginPath();
+            ctx.fillStyle = 'rgba(' + rgb + ',' + (0.14 + pulse * 0.14).toFixed(3) + ')';
+            ctx.arc(n.x, n.y, n.r + 5 + pulse * 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.fillStyle = 'rgba(' + rgb + ',' + (isLight ? 0.55 : 0.65) + ')';
+            ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const a = isLight ? Math.min(0.55, Math.max(0.42, n.alpha)) : Math.min(0.65, Math.max(0.50, n.alpha));
+            ctx.beginPath();
+            ctx.fillStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')';
+            ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        rafId = window.requestAnimationFrame(render);
+      }
+
+      resizeCanvas();
+      window.addEventListener('resize', function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resizeCanvas, 120);
+      }, { passive: true });
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        } else if (!document.hidden && !rafId) {
+          rafId = window.requestAnimationFrame(render);
+        }
+      });
+
+      rafId = window.requestAnimationFrame(render);
+    })();
+  </script>
 </body>
 </html>
