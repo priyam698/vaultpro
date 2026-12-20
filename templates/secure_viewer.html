@@ -68,6 +68,7 @@
     .custom-scroll::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.35); border-radius: 9999px; }
     .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(99, 102, 241, 0.6); }
   </style>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="min-h-full flex flex-col justify-between relative bg-[#06080e]" oncontextmenu="return false;">
 
@@ -538,6 +539,15 @@
     });
 
     initViewerManifest();
+  </script>
+  <script>
+    (function(){
+      try {
+        if ((localStorage.getItem("zephyr_theme") || "dark") === "light") {
+          document.body.classList.add("light-theme");
+        }
+      } catch (e) {}
+    })();
   </script>
 </body>
 </html>

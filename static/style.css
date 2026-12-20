@@ -1,8 +1,19 @@
 /* ========================================================================= */
-/* 1. CORE OBSIDIAN GLASS & BASE STYLES                                      */
+/* ZEPHYR UNIFIED SEMANTIC THEME ENGINE (SINGLE SOURCE OF TRUTH)             */
+/* Dark Mode: Obsidian Glass  |  Light Mode: Cool-Slate WCAG AA/AAA (>=4.5)  */
 /* ========================================================================= */
+
 :root {
   color-scheme: dark;
+  --zp-canvas: #05070d;
+  --zp-surface: rgba(12, 17, 32, 0.88);
+  --zp-surface-alt: rgba(7, 11, 24, 0.94);
+  --zp-border: rgba(255, 255, 255, 0.10);
+  --zp-text: #f8fafc;
+  --zp-text-body: #cbd5e1;
+  --zp-text-muted: #94a3b8;
+  --zp-nav-bg: rgba(3, 7, 18, 0.84);
+  --zp-shadow-card: 0 24px 60px -18px rgba(0, 0, 0, 0.80), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 html {
@@ -10,9 +21,9 @@ html {
 }
 
 body {
-  background-color: #02050e;
-  color: #e2e8f0;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  background-color: var(--zp-canvas);
+  color: var(--zp-text);
+  transition: background-color 0.28s ease, color 0.28s ease;
 }
 
 /* Custom Obsidian Scrollbar */
@@ -29,29 +40,29 @@ body {
 
 .custom-scroll::-webkit-scrollbar-thumb,
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 9999px;
 }
 
 .custom-scroll::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.45);
 }
 
-/* Obsidian Glass Cards & Panels */
+/* Base Obsidian Cards & Panels (Dark Mode) */
 .obsidian-card {
-  background: rgba(7, 11, 24, 0.85);
+  background: rgba(7, 11, 24, 0.86);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .obsidian-panel {
-  background: rgba(9, 13, 31, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(9, 13, 31, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* ========================================================================= */
@@ -62,7 +73,6 @@ body {
   will-change: transform, box-shadow;
 }
 
-/* 1. Features: Sky Blue Floating Hover */
 .nav-btn-features:hover {
   background-color: rgba(56, 189, 248, 0.14) !important;
   color: #7dd3fc !important;
@@ -71,16 +81,14 @@ body {
   box-shadow: 0 6px 20px rgba(56, 189, 248, 0.35) !important;
 }
 
-/* 2. 4K AI Studio: Cosmic Purple Floating Hover */
 .nav-btn-studio:hover {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.4), rgba(99, 102, 241, 0.35)) !important;
-  border-color: rgba(192, 132, 252, 0.7) !important;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.30), rgba(79, 70, 229, 0.35)) !important;
+  border-color: rgba(52, 211, 153, 0.65) !important;
   color: #ffffff !important;
   transform: translateY(-2px);
-  box-shadow: 0 6px 24px rgba(168, 85, 247, 0.5) !important;
+  box-shadow: 0 6px 24px rgba(16, 185, 129, 0.38) !important;
 }
 
-/* 3. Pricing: Emerald Mint Floating Hover */
 .nav-btn-pricing:hover {
   background-color: rgba(52, 211, 153, 0.14) !important;
   color: #6ee7b7 !important;
@@ -89,7 +97,6 @@ body {
   box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35) !important;
 }
 
-/* 4. Branding: Warm Amber Floating Hover */
 .nav-btn-branding:hover {
   background-color: rgba(251, 191, 36, 0.14) !important;
   color: #fde68a !important;
@@ -99,133 +106,386 @@ body {
 }
 
 /* ========================================================================= */
-/* 3. DAY THEME (LIGHT MODE) CONTRAST & COLOR HOVER OVERHAUL                 */
+/* 3. UNIFIED LIGHT THEME TOKENS (REDUCED-GLARE COOL SLATE #eef4fb)          */
 /* ========================================================================= */
 body.light-theme {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
   color-scheme: light;
+  --zp-canvas: #eef4fb;
+  --zp-surface: #ffffff;
+  --zp-surface-alt: #f8fafc;
+  --zp-border: rgba(15, 23, 42, 0.11);
+  --zp-text: #0f172a;
+  --zp-text-body: #334155;
+  --zp-text-muted: #475569;
+  --zp-nav-bg: rgba(255, 255, 255, 0.88);
+  --zp-shadow-card: 0 12px 32px -14px rgba(15, 23, 42, 0.13), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+
+  background-color: var(--zp-canvas) !important;
+  color: var(--zp-text) !important;
 }
 
-/* Day Mode Header & Center Nav Dock */
+body.light-theme .custom-scroll::-webkit-scrollbar-track,
+body.light-theme ::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.65);
+}
+
+body.light-theme .custom-scroll::-webkit-scrollbar-thumb,
+body.light-theme ::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Header & Navigation Dock */
 body.light-theme header {
-  background-color: rgba(255, 255, 255, 0.88) !important;
-  border-color: rgba(226, 232, 240, 0.9) !important;
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06) !important;
+  background-color: var(--zp-nav-bg) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 2px 14px -4px rgba(15, 23, 42, 0.08) !important;
 }
 
 body.light-theme nav.rounded-full {
-  background-color: #ffffff !important;
-  border-color: #e2e8f0 !important;
-  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.05), inset 0 1px 0 #ffffff !important;
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06) !important;
 }
 
 body.light-theme .nav-dock-btn {
   color: #334155 !important;
 }
 
-/* Day Mode The 4 Dock Buttons Floating Hovers */
 body.light-theme .nav-btn-features:hover {
   background-color: rgba(14, 165, 233, 0.12) !important;
-  color: #0284c7 !important;
+  color: #0369a1 !important;
   border-color: rgba(14, 165, 233, 0.4) !important;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.25) !important;
 }
 
 body.light-theme .nav-btn-studio {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(99, 102, 241, 0.15)) !important;
-  color: #6b21a8 !important;
-  border-color: rgba(168, 85, 247, 0.35) !important;
-}
-
-body.light-theme .nav-btn-studio:hover {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.26), rgba(99, 102, 241, 0.26)) !important;
-  color: #581c87 !important;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(168, 85, 247, 0.3) !important;
+  background: #d1fae5 !important;
+  color: #047857 !important;
+  border-color: #6ee7b7 !important;
 }
 
 body.light-theme .nav-btn-pricing:hover {
   background-color: rgba(16, 185, 129, 0.12) !important;
-  color: #059669 !important;
+  color: #047857 !important;
   border-color: rgba(16, 185, 129, 0.4) !important;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.25) !important;
 }
 
 body.light-theme .nav-btn-branding:hover {
   background-color: rgba(245, 158, 11, 0.14) !important;
   color: #b45309 !important;
   border-color: rgba(245, 158, 11, 0.4) !important;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.25) !important;
 }
 
-/* Day Mode Cards & Modals */
-body.light-theme .obsidian-card {
-  background: #ffffff !important;
-  border-color: #e2e8f0 !important;
-  color: #0f172a !important;
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05) !important;
-}
-
+/* Elevated White Cards & Panels */
+body.light-theme .obsidian-card,
 body.light-theme .obsidian-panel {
-  background: #f8fafc !important;
-  border-color: #e2e8f0 !important;
+  background: #ffffff !important;
+  border-color: var(--zp-border) !important;
+  color: var(--zp-text) !important;
+  box-shadow: var(--zp-shadow-card) !important;
+}
+
+/* ========================================================================= */
+/* 4. GLOBAL PASTEL-TO-JEWEL CONTRAST REMAPPING (LIGHT MODE NON-SOLID ONLY)  */
+/* ========================================================================= */
+body.light-theme .text-indigo-200,
+body.light-theme .text-indigo-300,
+body.light-theme .text-indigo-400 {
+  color: #4338ca !important;
+}
+body.light-theme .text-indigo-200 {
+  color: #3730a3 !important;
+}
+
+body.light-theme .text-emerald-200,
+body.light-theme .text-emerald-300,
+body.light-theme .text-emerald-400 {
+  color: #047857 !important;
+}
+body.light-theme .text-emerald-200 {
+  color: #065f46 !important;
+}
+
+body.light-theme .text-rose-200,
+body.light-theme .text-rose-300,
+body.light-theme .text-rose-400,
+body.light-theme .text-red-200,
+body.light-theme .text-red-300,
+body.light-theme .text-red-400 {
+  color: #be123c !important;
+}
+
+body.light-theme .text-sky-200,
+body.light-theme .text-sky-300,
+body.light-theme .text-sky-400,
+body.light-theme .text-blue-200,
+body.light-theme .text-blue-300,
+body.light-theme .text-blue-400 {
+  color: #0369a1 !important;
+}
+
+body.light-theme .text-amber-200,
+body.light-theme .text-amber-300,
+body.light-theme .text-amber-400,
+body.light-theme .text-yellow-200,
+body.light-theme .text-yellow-300,
+body.light-theme .text-yellow-400 {
+  color: #b45309 !important;
+}
+
+body.light-theme .text-purple-200,
+body.light-theme .text-purple-300,
+body.light-theme .text-purple-400,
+body.light-theme .text-violet-200,
+body.light-theme .text-violet-300,
+body.light-theme .text-violet-400 {
+  color: #6d28d9 !important;
+}
+
+body.light-theme .text-slate-300,
+body.light-theme .text-slate-400,
+body.light-theme .text-gray-300,
+body.light-theme .text-gray-400 {
+  color: #475569 !important;
+}
+
+/* Form Controls: Always Crisp in Light Mode */
+body.light-theme input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+body.light-theme textarea,
+body.light-theme select {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light-theme input::placeholder,
+body.light-theme textarea::placeholder {
+  color: #64748b !important;
+}
+body.light-theme select option {
+  background-color: #ffffff !important;
   color: #0f172a !important;
 }
 
-/* Day Mode Footer Text Contrast Fix (No More Faded/Invisible Text) */
+/* ========================================================================= */
+/* 5. SOLID / GRADIENT BUTTON & DARK SHOWCASE PROTECTION (BOTH MODES!)       */
+/*    Prevents bare `.text-white` overrides from turning CTAs black!         */
+/* ========================================================================= */
+.keep-white,
+.keep-white *,
+body.light-theme .keep-white,
+body.light-theme .keep-white *,
+body.light-theme a.bg-indigo-600,
+body.light-theme button.bg-indigo-600,
+body.light-theme a.bg-indigo-500,
+body.light-theme button.bg-indigo-500,
+body.light-theme a.bg-emerald-600,
+body.light-theme button.bg-emerald-600,
+body.light-theme a.bg-purple-600,
+body.light-theme button.bg-purple-600,
+body.light-theme a.bg-purple-500,
+body.light-theme button.bg-purple-500,
+body.light-theme a.bg-blue-600,
+body.light-theme button.bg-blue-600,
+body.light-theme a.bg-rose-600,
+body.light-theme button.bg-rose-600,
+body.light-theme a.bg-red-600,
+body.light-theme button.bg-red-600,
+body.light-theme a.bg-sky-600,
+body.light-theme button.bg-sky-600,
+body.light-theme a.bg-slate-900,
+body.light-theme button.bg-slate-900,
+body.light-theme button.bg-indigo-600\/80,
+body.light-theme a[class*="bg-gradient-to-"]:not(.nav-storefront-pill):not(#navStorefrontPill),
+body.light-theme button[class*="bg-gradient-to-"],
+body.light-theme .sf-btn-primary,
+body.light-theme .brand-btn,
+body.light-theme #dashTabBtnVault.bg-indigo-600,
+body.light-theme #dashTabBtnStore.zp-tab-active {
+  color: #ffffff !important;
+}
+
+body.light-theme a.bg-indigo-600 span,
+body.light-theme button.bg-indigo-600 span,
+body.light-theme a.bg-emerald-600 span,
+body.light-theme button.bg-emerald-600 span,
+body.light-theme a.bg-purple-600 span,
+body.light-theme button.bg-purple-600 span,
+body.light-theme a.bg-blue-600 span,
+body.light-theme button.bg-blue-600 span,
+body.light-theme a.bg-rose-600 span,
+body.light-theme button.bg-rose-600 span,
+body.light-theme a.bg-red-600 span,
+body.light-theme button.bg-red-600 span,
+body.light-theme a[class*="bg-gradient-to-"]:not(.nav-storefront-pill):not(#navStorefrontPill) span,
+body.light-theme button[class*="bg-gradient-to-"] span,
+body.light-theme .sf-btn-primary span,
+body.light-theme .brand-btn span,
+body.light-theme #dashTabBtnStore.zp-tab-active span,
+body.light-theme #dashTabBtnVault.bg-indigo-600 span {
+  color: #ffffff !important;
+}
+
+/* Protect active Storefront Manager tab & inner 0% FEE pill */
+body.light-theme #dashTabBtnStore.zp-tab-active,
+#dashTabBtnStore.zp-tab-active {
+  background: linear-gradient(135deg, #059669 0%, #4f46e5 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+body.light-theme #dashTabBtnStore.zp-tab-active .zp-tab-fee-pill,
+#dashTabBtnStore.zp-tab-active .zp-tab-fee-pill {
+  background: rgba(255, 255, 255, 0.22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+}
+
+/* Protect intentionally dark browser mockup (.sf-mock-browser) in Light Mode */
+body.light-theme .sf-mock-browser,
+body.light-theme .sf-mock-browser .text-white {
+  color: #f8fafc !important;
+}
+body.light-theme .sf-mock-browser .text-slate-200,
+body.light-theme .sf-mock-browser .text-slate-300 {
+  color: #e2e8f0 !important;
+}
+body.light-theme .sf-mock-browser .text-slate-400 {
+  color: #94a3b8 !important;
+}
+body.light-theme .sf-mock-browser .text-emerald-300,
+body.light-theme .sf-mock-browser .text-emerald-400 {
+  color: #34d399 !important;
+}
+body.light-theme .sf-mock-browser .text-rose-400 {
+  color: #fb7185 !important;
+}
+body.light-theme .sf-mock-browser .text-sky-300 {
+  color: #7dd3fc !important;
+}
+body.light-theme .sf-mock-browser .text-indigo-300 {
+  color: #a5b4fc !important;
+}
+
+/* ========================================================================= */
+/* 6. EXPLICIT DASHBOARD & SHARED COMPONENT POLISH                           */
+/* ========================================================================= */
+.zp-btn-change-method {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(71, 85, 105, 0.8);
+  color: #f1f5f9;
+}
+.zp-btn-change-method:hover {
+  background: rgba(51, 65, 85, 0.95);
+}
+body.light-theme .zp-btn-change-method {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light-theme .zp-btn-change-method:hover {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+}
+
+.zp-btn-remove-account {
+  background: rgba(244, 63, 94, 0.15);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+}
+.zp-btn-remove-account:hover {
+  background: rgba(244, 63, 94, 0.25);
+}
+body.light-theme .zp-btn-remove-account {
+  background: #fff1f2 !important;
+  border: 1px solid #fecdd3 !important;
+  color: #be123c !important;
+}
+body.light-theme .zp-btn-remove-account:hover {
+  background: #ffe4e6 !important;
+}
+
+body.light-theme .zp-btn-install-app {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.14) !important;
+}
+body.light-theme .zp-btn-install-app:hover {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+}
+body.light-theme .zp-btn-install-app svg,
+body.light-theme .zp-btn-install-app span {
+  color: #0f172a !important;
+}
+
+body.light-theme .zp-badge-payout {
+  background: #e0e7ff !important;
+  border: 1px solid #c7d2fe !important;
+  color: #3730a3 !important;
+}
+body.light-theme .zp-badge-pwa {
+  background: #e0f2fe !important;
+  border: 1px solid #bae6fd !important;
+  color: #0369a1 !important;
+}
+body.light-theme .zp-dropzone-icon {
+  background: #eef2ff !important;
+  border: 1px solid #c7d2fe !important;
+  color: #4f46e5 !important;
+}
+body.light-theme .zp-dropzone-browse {
+  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+}
+
+/* Unified Footer Contrast (Light Mode) */
 body.light-theme footer {
-  background-color: #ffffff !important;
-  border-top-color: #e2e8f0 !important;
+  background-color: rgba(255, 255, 255, 0.90) !important;
+  border-top-color: #cbd5e1 !important;
   color: #334155 !important;
 }
-
 body.light-theme footer h4 {
   color: #0f172a !important;
   font-weight: 800 !important;
 }
-
 body.light-theme footer p,
 body.light-theme footer div.font-mono {
   color: #475569 !important;
 }
-
 body.light-theme footer ul li a,
 body.light-theme footer ul li button {
   color: #334155 !important;
   font-weight: 600 !important;
 }
-
 body.light-theme footer ul li a:hover,
 body.light-theme footer ul li button:hover {
-  color: #0284c7 !important;
+  color: #0369a1 !important;
 }
-
-body.light-theme footer .text-slate-400,
-body.light-theme footer .text-slate-300,
-body.light-theme footer .text-slate-500 {
-  color: #475569 !important;
-}
-
-body.light-theme footer .text-slate-600 {
-  color: #94a3b8 !important;
-}
-
 body.light-theme footer .border-white\/\[0\.06\],
 body.light-theme footer .border-white\/\[0\.08\] {
   border-color: #e2e8f0 !important;
 }
-
 body.light-theme footer a.rounded-xl {
   background-color: #f1f5f9 !important;
-  border-color: #e2e8f0 !important;
-  color: #475569 !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
 }
-
 body.light-theme footer a.rounded-xl:hover {
   background-color: #e2e8f0 !important;
   color: #0f172a !important;
+}
+
+/* Secondary Outline & Trust Badge Utilities */
+body.light-theme .sf-trust-badge {
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+}
+
+
+/* Secondary Outline & Trust Badge Utilities */
+body.light-theme .sf-trust-badge {
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
 }

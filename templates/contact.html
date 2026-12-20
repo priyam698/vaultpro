@@ -46,6 +46,7 @@
       backdrop-filter: blur(20px);
     }
   </style>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="min-h-screen flex flex-col justify-between relative selection:bg-sky-500 selection:text-white">
   <div class="site-mountain-backdrop"></div>
@@ -423,5 +424,14 @@
     localStorage.removeItem('zephyr_prefill_subject');
   });
 </script>
+  <script>
+    (function(){
+      try {
+        if ((localStorage.getItem("zephyr_theme") || "dark") === "light") {
+          document.body.classList.add("light-theme");
+        }
+      } catch (e) {}
+    })();
+  </script>
 </body>
 </html>
