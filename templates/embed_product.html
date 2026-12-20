@@ -33,6 +33,50 @@
       border-color: rgba(16, 185, 129, 0.65) !important;
       background: rgba(16, 185, 129, 0.10) !important;
     }
+
+    /* A1 Light Theme support (via ?theme=light on external light websites) */
+    body.light-theme {
+      color: #0f172a;
+    }
+    body.light-theme .embed-card {
+      background: #ffffff !important;
+      border: 1px solid rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.16) !important;
+    }
+    body.light-theme h1,
+    body.light-theme p.text-white {
+      color: #0f172a !important;
+    }
+    body.light-theme .text-slate-400 {
+      color: #475569 !important;
+    }
+    body.light-theme #embPriceBadge {
+      color: #047857 !important;
+    }
+    body.light-theme #embEmail,
+    body.light-theme #embCoupon {
+      background: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    body.light-theme #embEmail::placeholder,
+    body.light-theme #embCoupon::placeholder {
+      color: #64748b !important;
+    }
+    body.light-theme #embActions button {
+      background: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    body.light-theme #embActions button.gw-rec {
+      background: #d1fae5 !important;
+      border-color: #059669 !important;
+    }
+    body.light-theme #embActions #embFreeBtn {
+      background: linear-gradient(135deg, #059669 0%, #4f46e5 100%) !important;
+      color: #ffffff !important;
+      border: none !important;
+    }
   </style>
   <link rel="icon" href="/static/icon.ico" sizes="any">
   <link rel="icon" type="image/png" href="/static/icon-192.png">
@@ -267,6 +311,11 @@
         showEmbErr(err.message);
       }
     }
+
+    try {
+      const qTheme = new URLSearchParams(window.location.search).get('theme');
+      if (qTheme === 'light') document.body.classList.add('light-theme');
+    } catch (e) {}
 
     renderEmbedActions();
   </script>

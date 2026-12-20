@@ -11,8 +11,9 @@
 3. **100% Zero-Code Multi-Tenancy:** Every feature must be self-serve from the creator's UI (`/dashboard`). Never hardcode user emails, handles, bot tokens, vendor IDs, or API keys in code.
 4. **Safe Schema Migrations:** Always use `CREATE TABLE IF NOT EXISTS` and idempotent `ALTER TABLE` column checks at startup so existing `vault.db` data on Render never breaks on deploy.
 5. **Official Brand Logo & Favicons (Single Source of Truth):** Zephyr's official brand logo is the transparent standalone Z icon `/static/icon-192.png`, and the favicon is `/static/icon.ico` (with `/static/icon-192.png` PNG icon). NEVER draw inline SVG `Z` logos, wrap the transparent icon in an extra square background box, or substitute letter boxes for the Zephyr brand mark. (Custom creator `brand_logo_url` overrides are preserved where applicable, falling back to `/static/icon-192.png`.)
-6. **No Broken External Assets:** Verify all image/CDN URLs or use inline SVGs / existing brand assets from `templates/index.html`.
-7. **Mandatory Verification Before Finishing:**
+6. **Light-Mode Contrast Guardrail (A1 Accessibility):** Every new page or component MUST include high-contrast `body.light-theme` overrides: soft cool-slate canvas (`#eef2f7`), crisp elevated white cards (`#ffffff` with subtle `rgba(15,23,42,0.11)` border), deep slate text (`#0f172a` / `#334155`), deep emerald accents (`#047857` on `#d1fae5` with `#6ee7b7` border), deep gradient primary CTAs with pure white text (`#ffffff`), and bordered secondary outline buttons (`#ffffff` bg, `#0f172a` text, `#cbd5e1` border).
+7. **No Broken External Assets:** Verify all image/CDN URLs or use inline SVGs / existing brand assets from `templates/index.html`.
+8. **Mandatory Verification Before Finishing:**
    - Run `python -m py_compile main.py` to confirm zero syntax errors.
    - Start the local server briefly or test new routes to verify HTTP 200/expected responses without crashing startup.
    - Summarize exact files modified and line ranges before finishing.
