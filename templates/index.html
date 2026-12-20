@@ -194,16 +194,27 @@
     /* LIGHT THEME (DAY MODE) OVERRIDES                                          */
     /* ========================================================================= */
     body.light-theme {
-      background-color: #f0f7ff;
+      background-color: #eef4fb;
       color: #0f172a;
     }
 
     body.light-theme .site-mountain-backdrop {
-      background-color: #f0f7ff;
-      background-image: 
-        radial-gradient(ellipse 70% 60% at 10% 12%, rgba(56, 189, 248, 0.15) 0%, transparent 60%),
-        radial-gradient(ellipse 65% 55% at 90% 18%, rgba(99, 102, 241, 0.12) 0%, transparent 55%),
-        linear-gradient(180deg, #f8fbff 0%, #e6f2fb 100%);
+      background-color: #eef4fb;
+      background-image:
+        radial-gradient(ellipse 65% 55% at 92% 10%, rgba(79, 70, 229, 0.09) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 55% at 8% 88%, rgba(16, 185, 129, 0.08) 0%, transparent 58%),
+        linear-gradient(180deg, #f3f7fd 0%, #eef4fb 55%, #e9f1fa 100%);
+    }
+
+    body.light-theme .site-mountain-backdrop::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px);
+      background-size: 24px 24px;
+      -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 25%, #000 35%, transparent 92%);
+      mask-image: radial-gradient(ellipse 90% 80% at 50% 25%, #000 35%, transparent 92%);
     }
 
     body.light-theme header {
@@ -309,11 +320,25 @@
       background: #ffffff !important;
       backdrop-filter: blur(35px);
       -webkit-backdrop-filter: blur(35px);
-      border: 1px solid #bae6fd !important;
-      box-shadow: 
-        0 25px 60px -15px rgba(2, 132, 199, 0.12),
-        0 0 0 1px rgba(186, 230, 253, 0.5) !important;
+      border: 1px solid rgba(15, 23, 42, 0.09) !important;
+      box-shadow:
+        0 24px 60px -15px rgba(15, 23, 42, 0.13),
+        0 4px 16px -4px rgba(15, 23, 42, 0.06) !important;
       color: #0f172a !important;
+    }
+
+    /* Soft cool-slate track on unchecked Pay-to-Unlock Escrow toggle in Light Mode */
+    body.light-theme #paywallToggle:not(:checked) + div {
+      background-color: #cbd5e1 !important;
+      border: 1px solid rgba(15, 23, 42, 0.08) !important;
+    }
+    body.light-theme #paywallToggle:not(:checked) + div::after {
+      background-color: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18) !important;
+    }
+    body.light-theme #paywallToggle:checked + div {
+      background-color: #10b981 !important;
     }
 
     body.light-theme .obsidian-panel h1,
@@ -514,7 +539,7 @@
 
     /* Light Theme Storefront Showcase & Navbar Pill (A1 Contrast) */
     body.light-theme {
-      background-color: #eef2f7 !important;
+      background-color: #eef4fb !important;
       color: #0f172a !important;
     }
 
@@ -669,7 +694,7 @@
     </div>
 
     <!-- 4. Upper-Right Secondary Flank: Architectural Lookbook Frame -->
-    <div class="absolute top-44 right-20 2xl:right-28 float-editorial-1 opacity-80">
+    <div class="absolute top-40 right-6 2xl:right-14 float-editorial-1 opacity-70 scale-95">
       <div class="relative editorial-card p-2 rounded-2xl flex items-center gap-2.5">
         <img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=200&h=160&q=95" 
              alt="Architecture Frame" 
