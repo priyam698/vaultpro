@@ -5811,6 +5811,7 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
     conn = get_db()
     conn.rollback()
     cursor = conn.cursor()
+    promoted_store_tx = None
     try:
         cursor.execute(
             """
@@ -5819,15 +5820,54 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                 utr_number = %s,
                 unlocked_token = %s
             WHERE tx_ref = %s
+            RETURNING file_id
             """,
             (provider_ref, unlock_token, tx_ref),
         )
+        sess_row = cursor.fetchone()
+        # Promote matching pending storefront order atomically (if this escrow session belongs to a storefront purchase)
+        if tx_ref:
+            cursor.execute(
+                """
+                UPDATE store_leads_orders
+                SET status = 'paid'
+                WHERE tx_ref = %s AND status = 'pending'
+                RETURNING id, creator_user_id, file_id, coupon_code, coupon_counted
+                """,
+                (tx_ref,),
+            )
+            newly_paid = cursor.fetchone()
+            if newly_paid:
+                if newly_paid.get("coupon_code") and not newly_paid.get("coupon_counted"):
+                    cursor.execute(
+                        "SELECT id FROM store_coupons WHERE user_id::text = %s::text AND UPPER(code) = %s LIMIT 1",
+                        (newly_paid["creator_user_id"], str(newly_paid["coupon_code"]).upper()),
+                    )
+                    c_row = cursor.fetchone()
+                    if c_row and _increment_coupon_atomic(cursor, c_row["id"], newly_paid["creator_user_id"]):
+                        cursor.execute(
+                            "UPDATE store_leads_orders SET coupon_counted = TRUE WHERE id::text = %s::text",
+                            (newly_paid["id"],),
+                        )
+                promoted_store_tx = tx_ref
+            elif sess_row:
+                promoted_store_tx = tx_ref
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
+
+    if promoted_store_tx:
+        try:
+            threading.Thread(
+                target=_send_invoice_for_tx_sync,
+                args=(promoted_store_tx, False, None),
+                daemon=True,
+            ).start()
+        except Exception as ex:
+            print(f"[INVOICE THREAD NOTICE]: {ex}", flush=True)
     return unlock_token
 
 
@@ -6375,6 +6415,10 @@ async def verify_upi_utr_payment(payload: dict):
             "UPDATE paywall_purchases SET payment_status = 'paid' WHERE stripe_session_id = %s OR (share_id = %s AND payment_status = 'pending')",
             (tx_ref, file_id)
         )
+        cursor.execute(
+            "UPDATE store_leads_orders SET status = 'paid' WHERE tx_ref = %s AND status = 'pending'",
+            (tx_ref,)
+        )
         conn.commit()
     except HTTPException:
         raise
@@ -6384,6 +6428,14 @@ async def verify_upi_utr_payment(payload: dict):
         raise HTTPException(status_code=500, detail=f"UTR verification error: {str(e)}")
 
     conn.close()
+    try:
+        threading.Thread(
+            target=_send_invoice_for_tx_sync,
+            args=(tx_ref, False, None),
+            daemon=True,
+        ).start()
+    except Exception:
+        pass
     return {"success": True, "status": "PAID", "unlock_token": unlock_token, "tx_ref": tx_ref}
 
 @app.get("/api/escrow/check-payment-status")
@@ -6684,6 +6736,14 @@ def _init_storefront_db():
             "CREATE INDEX IF NOT EXISTS idx_store_coupons_user ON store_coupons (user_id, UPPER(code));",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_creator ON store_leads_orders (creator_user_id, created_at DESC);",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_txref ON store_leads_orders (tx_ref);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS seller_id VARCHAR(120);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS seller_email VARCHAR(255);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS store_handle VARCHAR(60);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS store_name VARCHAR(120);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS item_title VARCHAR(255);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS payment_provider VARCHAR(30);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS receipt_sent BOOLEAN DEFAULT FALSE;",
+            "CREATE INDEX IF NOT EXISTS idx_store_orders_buyer_email ON store_leads_orders (LOWER(buyer_email), created_at DESC);",
         ]
         for stmt in statements:
             try:
@@ -6855,46 +6915,150 @@ def _extract_creator_payout_summary(user_dict: dict) -> dict:
     }
 
 
-def _send_store_unlock_email_sync(
-    buyer_email: str,
-    product_title: str,
-    download_url: str,
-    store_name: str,
-    amount_label: str,
-    tx_ref: str,
-) -> bool:
+def _format_payment_method_label(provider: str) -> str:
+    p = str(provider or "").strip().lower()
+    if p == "cashfree":
+        return "Cashfree (UPI / Card)"
+    if p == "paypal":
+        return "PayPal (Global)"
+    if p == "free":
+        return "Free Digital Access"
+    if p in ("upi", "qr"):
+        return "Direct UPI"
+    return (p.upper() or "Direct Checkout")
+
+
+def _esc_html(val: Any) -> str:
+    return (
+        str(val if val is not None else "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def send_buyer_invoice_email(invoice: dict) -> bool:
+    """Dispatches an itemized Aurora Indigo HTML Digital Purchase Bill / Invoice via Brevo."""
     try:
         brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
         system_sender = os.getenv("SENDER_EMAIL", "priyamrana069@gmail.com").strip()
+        buyer_email = str(invoice.get("buyer_email") or "").strip().lower()
         if not brevo_api_key or not buyer_email or "@" not in buyer_email:
+            print("[INVOICE EMAIL SKIP]: Missing BREVO_API_KEY or valid buyer_email", flush=True)
             return False
 
-        safe_store = (store_name or "Zephyr Creator Store").replace("<", "&lt;").replace(">", "&gt;")
-        safe_title = (product_title or "Digital Download").replace("<", "&lt;").replace(">", "&gt;")
-        safe_amount = (amount_label or "FREE").replace("<", "&lt;").replace(">", "&gt;")
+        tx_ref = _esc_html(invoice.get("tx_ref") or "ZPF-RECEIPT")
+        created_at = _esc_html(invoice.get("created_at") or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+        store_name = _esc_html(invoice.get("store_name") or "Zephyr Creator Store")
+        store_handle = str(invoice.get("store_handle") or "").strip().lstrip("@")
+        store_handle_label = f" (@{_esc_html(store_handle)})" if store_handle else ""
+        item_title = _esc_html(invoice.get("item_title") or "Digital Deliverable")
+        item_meta = _esc_html(invoice.get("item_meta") or "")
+        provider_raw = str(invoice.get("payment_provider") or invoice.get("gateway") or "free").strip().lower()
+        method_label = _esc_html(_format_payment_method_label(provider_raw))
+        status_label = _esc_html(str(invoice.get("status") or "PAID").upper())
+        currency = str(invoice.get("currency") or "USD").upper()
+        amount = float(invoice.get("amount") or 0.0)
+        sym = "₹" if currency == "INR" else "$"
+        total_label = f"{sym}0.00 {currency} (FREE)" if provider_raw == "free" or amount <= 0 else f"{sym}{amount:.2f} {currency}"
+        download_url = str(invoice.get("download_url") or "").strip()
+        coupon_code = _esc_html(invoice.get("coupon_code") or "")
+        safe_buyer = _esc_html(buyer_email)
+
+        cta_block = ""
+        if download_url:
+            cta_block = f"""
+              <div style="text-align:center;margin:28px 0 18px;">
+                <a href="{_esc_html(download_url)}" style="background:linear-gradient(135deg,#6366F1 0%,#8B5CF6 55%,#22D3EE 100%);color:#FFFFFF;padding:14px 32px;font-weight:800;text-decoration:none;border-radius:12px;display:inline-block;font-size:14px;letter-spacing:0.01em;">
+                  Download / Access Digital File
+                </a>
+              </div>
+            """
+
+        coupon_row = ""
+        if coupon_code:
+            coupon_row = f"""
+              <tr>
+                <td style="padding:8px 0;color:#5B567A;font-size:12px;">Promo Code Applied</td>
+                <td style="padding:8px 0;color:#4338CA;font-size:12px;font-weight:700;text-align:right;font-family:monospace;">{coupon_code}</td>
+              </tr>
+            """
+
+        meta_line = f"<div style='color:#5B567A;font-size:11px;margin-top:3px;font-family:monospace;'>{item_meta}</div>" if item_meta else ""
 
         html_content = f"""
         <!DOCTYPE html>
         <html>
-        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-        <body style="margin:0;padding:0;background-color:#070a12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-          <div style="max-width:560px;margin:28px auto;background:#0f1628;border:1px solid #1e293b;border-radius:20px;overflow:hidden;">
-            <div style="background:linear-gradient(135deg,#10b981 0%,#4f46e5 100%);padding:28px;text-align:center;">
-              <h1 style="color:#fff;margin:0;font-size:22px;font-weight:800;">Your Download Is Ready</h1>
-              <p style="color:#e0f2fe;margin:8px 0 0;font-size:13px;">{safe_store} &bull; {safe_amount}</p>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+        <body style="margin:0;padding:24px 12px;background-color:#F6F5FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0E0B2B;">
+          <div style="max-width:600px;margin:0 auto;background:#FBFAFF;border:1px solid rgba(139,92,246,0.22);border-radius:20px;overflow:hidden;box-shadow:0 18px 40px -18px rgba(14,11,43,0.22);">
+            <div style="background:linear-gradient(135deg,#0E0B2B 0%,#171340 65%,#221A5E 100%);padding:28px 30px;border-bottom:1px solid rgba(255,255,255,0.08);">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td>
+                    <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#22D3EE;font-weight:800;">Digital Purchase Invoice</div>
+                    <h1 style="color:#FFFFFF;margin:6px 0 0;font-size:22px;font-weight:900;">{store_name}{store_handle_label}</h1>
+                  </td>
+                  <td style="text-align:right;vertical-align:top;">
+                    <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(16,185,129,0.20);border:1px solid rgba(52,211,153,0.50);color:#34D399;font-size:11px;font-weight:800;letter-spacing:0.06em;">{status_label}</span>
+                  </td>
+                </tr>
+              </table>
             </div>
-            <div style="padding:30px;color:#e2e8f0;">
-              <p style="font-size:14px;line-height:1.6;margin-top:0;">
-                Thank you! Your instant access to <strong style="color:#fff;">{safe_title}</strong> has been unlocked.
-              </p>
-              <div style="text-align:center;margin:26px 0;">
-                <a href="{download_url}" style="background:linear-gradient(135deg,#4f46e5,#06b6d4);color:#fff;padding:13px 30px;font-weight:700;text-decoration:none;border-radius:12px;display:inline-block;font-size:14px;">
-                  Download Now
-                </a>
+            <div style="padding:28px 30px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:20px;background:#FFFFFF;border:1px solid rgba(139,92,246,0.16);border-radius:14px;padding:14px 16px;">
+                <tr>
+                  <td style="padding:6px 0;color:#5B567A;font-size:11px;font-weight:700;text-transform:uppercase;">Invoice / Bill #</td>
+                  <td style="padding:6px 0;color:#0E0B2B;font-size:12px;font-weight:800;text-align:right;font-family:monospace;">{tx_ref}</td>
+                </tr>
+                <tr>
+                  <td style="padding:6px 0;color:#5B567A;font-size:11px;font-weight:700;text-transform:uppercase;">Date &amp; Time</td>
+                  <td style="padding:6px 0;color:#0E0B2B;font-size:12px;text-align:right;font-family:monospace;">{created_at}</td>
+                </tr>
+                <tr>
+                  <td style="padding:6px 0;color:#5B567A;font-size:11px;font-weight:700;text-transform:uppercase;">Billed From</td>
+                  <td style="padding:6px 0;color:#0E0B2B;font-size:12px;font-weight:700;text-align:right;">{store_name}{store_handle_label}</td>
+                </tr>
+                <tr>
+                  <td style="padding:6px 0;color:#5B567A;font-size:11px;font-weight:700;text-transform:uppercase;">Billed To</td>
+                  <td style="padding:6px 0;color:#0E0B2B;font-size:12px;text-align:right;">{safe_buyer}</td>
+                </tr>
+              </table>
+
+              <div style="border:1px solid rgba(139,92,246,0.18);background:#FFFFFF;border-radius:14px;padding:16px 18px;margin-bottom:20px;">
+                <div style="font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#5B567A;margin-bottom:10px;">Itemized Digital Summary</div>
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="padding:8px 0;border-bottom:1px solid rgba(14,11,43,0.08);">
+                      <div style="color:#0E0B2B;font-size:14px;font-weight:800;">{item_title}</div>
+                      {meta_line}
+                    </td>
+                    <td style="padding:8px 0;border-bottom:1px solid rgba(14,11,43,0.08);text-align:right;color:#0E0B2B;font-size:13px;font-weight:800;font-family:monospace;white-space:nowrap;">
+                      {total_label}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:8px 0;color:#5B567A;font-size:12px;">Payment Method</td>
+                    <td style="padding:8px 0;color:#0E0B2B;font-size:12px;font-weight:700;text-align:right;">{method_label}</td>
+                  </tr>
+                  {coupon_row}
+                  <tr>
+                    <td style="padding:8px 0;color:#5B567A;font-size:12px;">Platform Fee</td>
+                    <td style="padding:8px 0;color:#047857;font-size:12px;font-weight:800;text-align:right;">0% (100% Direct Creator Payout)</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:12px 0 4px;border-top:1px solid rgba(14,11,43,0.10);color:#0E0B2B;font-size:14px;font-weight:900;">Total Paid</td>
+                    <td style="padding:12px 0 4px;border-top:1px solid rgba(14,11,43,0.10);color:#4F46E5;font-size:16px;font-weight:900;text-align:right;font-family:monospace;">{total_label}</td>
+                  </tr>
+                </table>
               </div>
-              <p style="font-size:12px;color:#94a3b8;line-height:1.5;margin-bottom:0;">
-                Reference: <code style="color:#a5b4fc;">{tx_ref}</code><br>
-                Save this email so you can re-download your file anytime.
+
+              {cta_block}
+
+              <p style="font-size:11px;color:#5B567A;line-height:1.55;margin:16px 0 0;text-align:center;">
+                Instant digital delivery &bull; No physical shipping applies.<br>
+                Keep this invoice for your records. You can re-access your download anytime from your Zephyr Dashboard &rarr; <strong>Transactions</strong>.
               </p>
             </div>
           </div>
@@ -6903,10 +7067,10 @@ def _send_store_unlock_email_sync(
         """
 
         payload = {
-            "sender": {"name": store_name or "Zephyr Storefront", "email": system_sender},
+            "sender": {"name": str(invoice.get("store_name") or "Zephyr Digital Storefront")[:80], "email": system_sender},
             "to": [{"email": buyer_email}],
             "replyTo": {"email": system_sender},
-            "subject": f"Download Ready: {product_title} [{tx_ref}]",
+            "subject": f"Invoice {invoice.get('tx_ref')} — {invoice.get('item_title') or 'Digital Purchase'}",
             "htmlContent": html_content,
         }
         req = urllib.request.Request(
@@ -6920,11 +7084,130 @@ def _send_store_unlock_email_sync(
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=12) as resp:
-            print(f"[STOREFRONT EMAIL] Sent download link to {buyer_email} (status {resp.status})", flush=True)
+            print(f"[INVOICE EMAIL] Sent bill {invoice.get('tx_ref')} to {buyer_email} (status {resp.status})", flush=True)
             return True
     except Exception as ex:
-        print(f"[STOREFRONT EMAIL NOTICE]: {ex}", flush=True)
+        print(f"[INVOICE EMAIL NOTICE]: {ex}", flush=True)
         return False
+
+
+def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_override: Optional[str] = None) -> bool:
+    """
+    Atomically claims receipt_sent = TRUE (unless force_resend=True), builds the itemized
+    invoice from store_leads_orders + drive_files + creator_stores + users, and emails it via Brevo.
+    Safe against webhook retries and page refreshes (zero duplicate emails).
+    """
+    clean_tx = (tx_ref or "").strip()
+    if not clean_tx:
+        return False
+
+    base_url = (base_url_override or os.getenv("BASE_URL", "https://zephyr-drive.onrender.com")).rstrip("/")
+    conn = get_db()
+    cursor = conn.cursor()
+    claimed_atomic = False
+    row = None
+    try:
+        if not force_resend:
+            cursor.execute("""
+                UPDATE store_leads_orders
+                SET receipt_sent = TRUE
+                WHERE tx_ref = %s
+                  AND COALESCE(receipt_sent, FALSE) = FALSE
+                  AND status IN ('paid', 'completed', 'unlocked')
+                RETURNING id
+            """, (clean_tx,))
+            claimed_row = cursor.fetchone()
+            if not claimed_row:
+                conn.rollback()
+                return False
+            claimed_atomic = True
+            conn.commit()
+
+        cursor.execute("""
+            SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.gateway, o.payment_provider,
+                   o.amount, o.currency, o.coupon_code, o.unlock_token, o.status, o.created_at,
+                   o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
+                   df.filename, df.product_title, df.size_bytes,
+                   cs.handle AS live_store_handle, cs.display_name AS live_store_name,
+                   u.brand_title, u.email AS live_seller_email
+            FROM store_leads_orders o
+            LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+            LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            WHERE o.tx_ref = %s
+            LIMIT 1
+        """, (clean_tx,))
+        row = cursor.fetchone()
+    except Exception as ex:
+        conn.rollback()
+        print(f"[INVOICE FETCH NOTICE]: {ex}", flush=True)
+        return False
+    finally:
+        conn.close()
+
+    if not row:
+        return False
+
+    r = dict(row)
+    handle = (r.get("store_handle") or r.get("live_store_handle") or "").strip().lstrip("@")
+    store_name = r.get("store_name") or r.get("live_store_name") or r.get("brand_title") or (f"@{handle}" if handle else "Zephyr Creator Store")
+    item_title = r.get("item_title") or r.get("product_title") or r.get("filename") or "Digital Download"
+    file_id = str(r.get("file_id") or "").strip()
+    ext = _extract_file_ext(r.get("filename") or "") if r.get("filename") else ""
+    size_label = _format_file_size(r.get("size_bytes") or 0) if r.get("size_bytes") else ""
+    item_meta = " • ".join([p for p in [ext, size_label] if p])
+    provider = (r.get("payment_provider") or r.get("gateway") or "free").strip().lower()
+    if provider == "free" and r.get("unlock_token") and file_id:
+        dl_url = f"{base_url}/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(str(r['unlock_token']))}"
+    elif handle and file_id:
+        dl_url = f"{base_url}/store/@{urllib.parse.quote(handle)}?unlocked=true&tx_ref={urllib.parse.quote(clean_tx)}&file_id={urllib.parse.quote(file_id)}"
+    elif file_id:
+        dl_url = f"{base_url}/api/store/download/{urllib.parse.quote(file_id)}?tx_ref={urllib.parse.quote(clean_tx)}"
+    else:
+        dl_url = f"{base_url}/dashboard?tab=transactions"
+
+    created_raw = r.get("created_at")
+    created_str = str(created_raw)[:19] + " UTC" if created_raw else datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    sent = send_buyer_invoice_email({
+        "tx_ref": clean_tx,
+        "created_at": created_str,
+        "store_name": store_name,
+        "store_handle": handle,
+        "buyer_email": r.get("buyer_email") or "",
+        "item_title": item_title,
+        "item_meta": item_meta,
+        "payment_provider": provider,
+        "amount": float(r.get("amount") or 0.0),
+        "currency": r.get("currency") or "USD",
+        "coupon_code": r.get("coupon_code") or "",
+        "status": r.get("status") or "paid",
+        "download_url": dl_url,
+    })
+
+    # If atomic claim succeeded but Brevo failed transiently, release receipt_sent so retries can deliver it
+    if claimed_atomic and not sent:
+        try:
+            conn2 = get_db()
+            cur2 = conn2.cursor()
+            cur2.execute("UPDATE store_leads_orders SET receipt_sent = FALSE WHERE tx_ref = %s", (clean_tx,))
+            conn2.commit()
+            conn2.close()
+        except Exception:
+            pass
+    return sent
+
+
+def _send_store_unlock_email_sync(
+    buyer_email: str,
+    product_title: str,
+    download_url: str,
+    store_name: str,
+    amount_label: str,
+    tx_ref: str,
+) -> bool:
+    """Backwards-compatible wrapper that routes through the Aurora Indigo HTML invoice sender."""
+    return _send_invoice_for_tx_sync(tx_ref, force_resend=False)
 
 
 def _lookup_valid_coupon(cursor, creator_user_id: str, raw_code: str) -> Optional[dict]:
@@ -7694,7 +7977,7 @@ async def store_free_unlock(request: Request, payload: dict):
     try:
         cursor.execute("""
             SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
-                   cs.display_name AS store_name, u.brand_title
+                   cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title, u.email AS seller_email
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
             LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
@@ -7723,14 +8006,19 @@ async def store_free_unlock(request: Request, payload: dict):
 
         tx_ref = f"FREE{uuid.uuid4().hex[:8].upper()}"
         unlock_token = secrets.token_urlsafe(32)
+        store_name_val = file_row.get("store_name") or file_row.get("brand_title") or "Zephyr Creator Store"
+        prod_title_val = file_row.get("product_title") or file_row.get("filename") or "Digital Download"
         cursor.execute("""
             INSERT INTO store_leads_orders (
-                creator_user_id, file_id, buyer_email, gateway, amount, currency,
-                coupon_code, tx_ref, unlock_token, status, coupon_counted
+                creator_user_id, seller_id, seller_email, store_handle, store_name,
+                file_id, item_title, buyer_email, gateway, payment_provider,
+                amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent
             )
-            VALUES (%s, %s, %s, 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE)
         """, (
-            file_row["user_id"], file_id, buyer_email, coupon_code_used or None,
+            file_row["user_id"], file_row["user_id"], (file_row.get("seller_email") or "").strip().lower() or None,
+            (file_row.get("store_handle") or "").strip().lower() or None, store_name_val,
+            file_id, prod_title_val, buyer_email, coupon_code_used or None,
             tx_ref, unlock_token, bool(coupon)
         ))
         conn.commit()
@@ -7745,16 +8033,11 @@ async def store_free_unlock(request: Request, payload: dict):
 
     base_url = _get_public_base_url(request)
     download_path = f"/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(unlock_token)}"
-    full_download_url = f"{base_url}{download_path}"
-    store_name = file_row.get("store_name") or file_row.get("brand_title") or "Zephyr Creator Store"
     prod_title = file_row.get("product_title") or file_row.get("filename") or "Digital Download"
 
-    # Non-blocking email dispatch (never blocks instant download)
+    # Non-blocking idempotent invoice email dispatch (never blocks instant download)
     asyncio.create_task(
-        asyncio.to_thread(
-            _send_store_unlock_email_sync,
-            buyer_email, prod_title, full_download_url, store_name, "FREE", tx_ref
-        )
+        asyncio.to_thread(_send_invoice_for_tx_sync, tx_ref, False, base_url)
     )
 
     return {
@@ -7785,7 +8068,7 @@ async def store_paid_checkout(request: Request, payload: dict):
             SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
                    u.email AS creator_email, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
                    u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.brand_title,
-                   cs.display_name AS store_name
+                   cs.handle AS store_handle, cs.display_name AS store_name
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
             LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
@@ -7854,16 +8137,21 @@ async def store_paid_checkout(request: Request, payload: dict):
     unlock_token = secrets.token_urlsafe(32)
     conn = get_db()
     cursor = conn.cursor()
+    store_name_val = row_dict.get("store_name") or row_dict.get("brand_title") or "Zephyr Creator Store"
+    store_handle_val = (row_dict.get("store_handle") or "").strip().lower() or None
+    seller_email_val = (row_dict.get("creator_email") or "").strip().lower() or None
     try:
         cursor.execute("""
             INSERT INTO store_leads_orders (
-                creator_user_id, file_id, buyer_email, gateway, amount, currency,
-                coupon_code, tx_ref, unlock_token, status, coupon_counted
+                creator_user_id, seller_id, seller_email, store_handle, store_name,
+                file_id, item_title, buyer_email, gateway, payment_provider,
+                amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE)
             ON CONFLICT (tx_ref) DO NOTHING
         """, (
-            row_dict["user_id"], file_id, buyer_email, active_gateway,
+            row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
+            file_id, prod_title, buyer_email, active_gateway, active_gateway,
             charge_amount, charge_currency, coupon["code"] if coupon else None,
             tx_ref, unlock_token
         ))
@@ -7946,16 +8234,13 @@ async def storefront_paid_return_download(
                     conn.commit()
 
                     base_url = _get_public_base_url(request)
-                    dl_url = f"{base_url}/api/store/download/{urllib.parse.quote(file_id)}?tx_ref={urllib.parse.quote(clean_tx)}"
-                    store_name = (file_row.get("store_name") if file_row else None) or (file_row.get("brand_title") if file_row else None) or "Zephyr Storefront"
-                    prod_title = (file_row.get("product_title") if file_row else None) or (file_row.get("filename") if file_row else None) or "Digital Download"
-                    curr = newly_paid.get("currency") or "USD"
-                    amt_sym = "₹" if curr == "INR" else "$"
-                    amount_label = f"{amt_sym}{float(newly_paid.get('amount') or 0):.2f} {curr}"
-                    email_job = (newly_paid["buyer_email"], prod_title, dl_url, store_name, amount_label, clean_tx)
+                    email_job = (clean_tx, False, base_url)
 
-                if email_job:
-                    asyncio.create_task(asyncio.to_thread(_send_store_unlock_email_sync, *email_job))
+                # Safety-net idempotent invoice dispatch (no-op if _mark_escrow_session_paid already sent it)
+                base_url = _get_public_base_url(request)
+                asyncio.create_task(
+                    asyncio.to_thread(_send_invoice_for_tx_sync, *(email_job or (clean_tx, False, base_url)))
+                )
 
                 if store_handle:
                     return RedirectResponse(
@@ -8041,6 +8326,163 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         return RedirectResponse(url=presigned_url)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Could not generate download link: {str(e)}")
+
+
+# ----------------- Unified Buyer & Seller Transactions APIs -----------------
+def _serialize_tx_row(row: dict, role: str) -> dict:
+    provider = str(row.get("payment_provider") or row.get("gateway") or "free").strip().lower()
+    handle = str(row.get("store_handle") or row.get("live_store_handle") or "").strip().lstrip("@")
+    store_name = row.get("store_name") or row.get("live_store_name") or row.get("brand_title") or (f"@{handle}" if handle else "Zephyr Creator Store")
+    item_title = row.get("item_title") or row.get("product_title") or row.get("filename") or "Digital Deliverable"
+    file_id = str(row.get("file_id") or "").strip()
+    tx_ref = str(row.get("tx_ref") or "").strip()
+    status = str(row.get("status") or "pending").strip().lower()
+    unlock_token = str(row.get("unlock_token") or "").strip()
+    download_url = ""
+    if role == "purchase" and status in ("paid", "completed", "unlocked") and file_id:
+        if provider == "free" and unlock_token:
+            download_url = f"/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(unlock_token)}"
+        elif tx_ref:
+            download_url = f"/api/store/download/{urllib.parse.quote(file_id)}?tx_ref={urllib.parse.quote(tx_ref)}"
+
+    ext = _extract_file_ext(row.get("filename") or "") if row.get("filename") else ""
+    size_label = _format_file_size(row.get("size_bytes") or 0) if row.get("size_bytes") else ""
+    item_meta = " • ".join([p for p in [ext, size_label] if p])
+
+    return {
+        "id": row.get("id"),
+        "tx_ref": tx_ref,
+        "role": role,
+        "buyer_email": str(row.get("buyer_email") or "").strip().lower(),
+        "seller_email": str(row.get("seller_email") or row.get("live_seller_email") or "").strip().lower(),
+        "store_handle": handle,
+        "store_name": store_name,
+        "file_id": file_id,
+        "item_title": item_title,
+        "item_meta": item_meta,
+        "amount": float(row.get("amount") or 0.0),
+        "currency": str(row.get("currency") or "USD").upper(),
+        "payment_provider": provider,
+        "coupon_code": row.get("coupon_code") or "",
+        "status": status,
+        "receipt_sent": bool(row.get("receipt_sent", False)),
+        "download_url": download_url,
+        "created_at": str(row.get("created_at") or "")[:19],
+    }
+
+
+@app.get("/api/transactions")
+async def get_user_transactions(request: Request, user_id: Optional[str] = None):
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = str(user_dict.get("user_id") or "").strip()
+    email = str(user_dict.get("email") or "").strip().lower()
+
+    def _fetch_transactions_sync(creator_uid: str, user_email: str):
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            base_select = """
+                SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.gateway, o.payment_provider,
+                       o.amount, o.currency, o.coupon_code, o.unlock_token, o.status,
+                       COALESCE(o.receipt_sent, FALSE) AS receipt_sent, o.created_at,
+                       o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
+                       df.filename, df.product_title, df.size_bytes,
+                       cs.handle AS live_store_handle, cs.display_name AS live_store_name,
+                       u.brand_title, u.email AS live_seller_email
+                FROM store_leads_orders o
+                LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+                LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+                LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            """
+            purchases_raw = []
+            if user_email:
+                cursor.execute(
+                    base_select + " WHERE LOWER(o.buyer_email) = LOWER(%s) ORDER BY o.created_at DESC LIMIT 250",
+                    (user_email,),
+                )
+                purchases_raw = [dict(r) for r in cursor.fetchall()]
+
+            cursor.execute(
+                base_select + """
+                WHERE COALESCE(o.seller_id, o.creator_user_id)::text = %s::text
+                   OR (%s != '' AND LOWER(COALESCE(o.seller_email, '')) = LOWER(%s))
+                ORDER BY o.created_at DESC
+                LIMIT 250
+                """,
+                (creator_uid, user_email, user_email),
+            )
+            sales_raw = [dict(r) for r in cursor.fetchall()]
+        finally:
+            conn.close()
+
+        purchases = [_serialize_tx_row(r, "purchase") for r in purchases_raw]
+        sales = [_serialize_tx_row(r, "sale") for r in sales_raw]
+        paid_statuses = {"paid", "completed", "unlocked"}
+        rev_inr = round(sum(s["amount"] for s in sales if s["currency"] == "INR" and s["status"] in paid_statuses), 2)
+        rev_usd = round(sum(s["amount"] for s in sales if s["currency"] == "USD" and s["status"] in paid_statuses), 2)
+        return {
+            "purchases": purchases,
+            "sales": sales,
+            "summary": {
+                "total_purchases_count": len(purchases),
+                "total_sales_count": len(sales),
+                "total_revenue_inr": rev_inr,
+                "total_revenue_usd": rev_usd,
+            },
+        }
+
+    return await asyncio.to_thread(_fetch_transactions_sync, uid, email)
+
+
+@app.post("/api/transactions/{tx_ref}/resend-bill")
+async def resend_transaction_bill(tx_ref: str, request: Request):
+    explicit_uid = request.query_params.get("user_id")
+    if not explicit_uid:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                explicit_uid = body.get("user_id")
+        except Exception:
+            explicit_uid = None
+    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
+    uid = str(user_dict.get("user_id") or "").strip()
+    email = str(user_dict.get("email") or "").strip().lower()
+    clean_tx = (tx_ref or "").strip()
+    if not clean_tx:
+        raise HTTPException(status_code=400, detail="Missing transaction reference.")
+
+    def _verify_owner_sync():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                SELECT tx_ref, buyer_email, creator_user_id, seller_id, seller_email
+                FROM store_leads_orders
+                WHERE tx_ref = %s
+                LIMIT 1
+            """, (clean_tx,))
+            return cursor.fetchone()
+        finally:
+            conn.close()
+
+    row = await asyncio.to_thread(_verify_owner_sync)
+    if not row:
+        raise HTTPException(status_code=404, detail="Transaction not found.")
+
+    r = dict(row)
+    is_buyer = bool(email and str(r.get("buyer_email") or "").strip().lower() == email)
+    is_seller = (
+        str(r.get("seller_id") or r.get("creator_user_id") or "").strip() == uid
+        or bool(email and str(r.get("seller_email") or "").strip().lower() == email)
+    )
+    if not is_buyer and not is_seller:
+        raise HTTPException(status_code=403, detail="Not authorized to resend this invoice.")
+
+    base_url = _get_public_base_url(request)
+    sent = await asyncio.to_thread(_send_invoice_for_tx_sync, clean_tx, True, base_url)
+    if not sent:
+        raise HTTPException(status_code=502, detail="Could not send invoice email right now. Please try again.")
+    return {"status": "sent", "tx_ref": clean_tx}
 
 
 if __name__ == "__main__":

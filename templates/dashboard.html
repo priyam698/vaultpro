@@ -651,7 +651,7 @@ body {
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf1">
+  <link rel="stylesheet" href="/static/style.css?v=perf3">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
   {% include '_aurora_bg.html' %}
@@ -1155,6 +1155,10 @@ body {
           <span>Storefront Manager</span>
           <span class="zp-tab-fee-pill px-1.5 py-0.5 rounded-full text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">0% FEE</span>
         </button>
+        <button type="button" id="dashTabBtnTx" onclick="switchDashboardTab('transactions')" class="px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5">
+          <span>🧾</span>
+          <span>Transactions</span>
+        </button>
       </div>
       <div id="quickStoreLinkBar" class="hidden flex items-center gap-2 text-xs">
         <a id="quickViewLiveStoreBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 font-bold transition">
@@ -1398,6 +1402,77 @@ body {
           </div>
         </div>
 
+      </div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- UNIFIED TRANSACTIONS & DIGITAL INVOICES TAB                               -->
+    <!-- ========================================================================= -->
+    <section id="transactionsSection" class="hidden space-y-6">
+
+      <!-- KPI Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="tx-aurora-card rounded-2xl p-5 space-y-1">
+          <div class="text-[10px] font-mono uppercase tracking-wider tx-muted font-bold">Total Purchases</div>
+          <div id="txStatPurchases" class="text-2xl font-black font-mono tx-ink">0</div>
+          <div class="text-[11px] tx-muted">Digital files &amp; receipts unlocked</div>
+        </div>
+        <div class="tx-aurora-card rounded-2xl p-5 space-y-1">
+          <div class="text-[10px] font-mono uppercase tracking-wider tx-muted font-bold">Total Sales</div>
+          <div id="txStatSales" class="text-2xl font-black font-mono tx-ink">0</div>
+          <div class="text-[11px] tx-muted">Orders across your creator store</div>
+        </div>
+        <div class="tx-aurora-card rounded-2xl p-5 space-y-1">
+          <div class="text-[10px] font-mono uppercase tracking-wider tx-muted font-bold">Creator Earnings (100% Direct)</div>
+          <div id="txStatEarnings" class="text-xl font-black font-mono tx-ink">₹0.00 <span class="text-xs font-semibold tx-muted">/ $0.00</span></div>
+          <div class="text-[11px] font-semibold tx-emerald">0% Zephyr platform fee</div>
+        </div>
+      </div>
+
+      <!-- Transactions Panel -->
+      <div class="tx-aurora-card rounded-3xl p-5 sm:p-7 space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b tx-divider pb-4">
+          <div>
+            <h2 class="text-lg font-black tx-ink flex items-center gap-2">
+              <span>🧾</span><span>Transactions &amp; Digital Invoices</span>
+            </h2>
+            <p class="text-xs tx-muted mt-0.5">Every purchase receipt, free digital claim, and creator sale — view, print PDF, or resend bills anytime.</p>
+          </div>
+          <div id="txToast" class="hidden px-3 py-1.5 rounded-xl text-xs font-bold"></div>
+        </div>
+
+        <!-- Sub-Filter Switcher + Search -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="inline-flex items-center gap-1 p-1 rounded-xl tx-filter-track">
+            <button type="button" data-tx-filter="all" onclick="setTxFilter('all')" class="tx-filter-btn tx-filter-active px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">All</button>
+            <button type="button" data-tx-filter="purchases" onclick="setTxFilter('purchases')" class="tx-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">My Purchases</button>
+            <button type="button" data-tx-filter="sales" onclick="setTxFilter('sales')" class="tx-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">My Sales</button>
+          </div>
+          <div class="relative w-full sm:w-72">
+            <input id="txSearchInput" type="text" oninput="onTxSearchInput()" placeholder="Search bill #, item, store, or email..." class="tx-input w-full rounded-xl px-3.5 py-2 text-xs focus:outline-none">
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="border-b tx-divider tx-muted font-mono text-[10px] uppercase tracking-wider">
+                <th class="py-2.5 px-3">Date</th>
+                <th class="py-2.5 px-3">Bill #</th>
+                <th class="py-2.5 px-3">Type</th>
+                <th class="py-2.5 px-3">Item &amp; Store / Buyer</th>
+                <th class="py-2.5 px-3">Method</th>
+                <th class="py-2.5 px-3">Amount</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y tx-row-divide">
+              <tr><td colspan="8" class="py-10 text-center tx-muted">Open the Transactions tab to load receipts and sales.</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -5714,6 +5789,84 @@ document.addEventListener("DOMContentLoaded", () => {
   </div>
 </div>
 
+<!-- DIGITAL INVOICE / BILL MODAL (with clean @media print isolation) -->
+<div id="txInvoiceModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+  <div id="txInvoicePrintArea" class="tx-invoice-sheet max-w-lg w-full rounded-3xl overflow-hidden shadow-2xl">
+    <!-- Aurora Indigo Header -->
+    <div class="tx-invoice-header px-6 py-5 flex items-start justify-between gap-3">
+      <div>
+        <div class="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-300">Digital Purchase Invoice</div>
+        <h3 id="invStoreName" class="text-lg font-black text-white mt-1">Zephyr Storefront</h3>
+        <div id="invStoreHandle" class="text-[11px] font-mono text-indigo-200"></div>
+      </div>
+      <div class="flex items-center gap-2 no-print">
+        <span id="invStatusPill" class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase">PAID</span>
+        <button type="button" onclick="closeInvoiceModal()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer">✕</button>
+      </div>
+    </div>
+
+    <div class="p-6 space-y-4">
+      <div class="tx-invoice-box rounded-2xl p-4 grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <div class="text-[10px] font-mono uppercase tx-muted font-bold">Invoice / Bill #</div>
+          <div id="invTxRef" class="font-mono font-black tx-ink mt-0.5">-</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] font-mono uppercase tx-muted font-bold">Date &amp; Time</div>
+          <div id="invDate" class="font-mono tx-ink mt-0.5">-</div>
+        </div>
+        <div>
+          <div class="text-[10px] font-mono uppercase tx-muted font-bold">Billed To</div>
+          <div id="invBuyerEmail" class="tx-ink font-semibold mt-0.5 break-all">-</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] font-mono uppercase tx-muted font-bold">Payment Method</div>
+          <div id="invMethod" class="tx-ink font-semibold mt-0.5">-</div>
+        </div>
+      </div>
+
+      <div class="tx-invoice-box rounded-2xl p-4 space-y-2.5 text-xs">
+        <div class="text-[10px] font-mono uppercase tx-muted font-bold tracking-wider">Itemized Digital Summary</div>
+        <div class="flex items-start justify-between gap-3 pb-2.5 border-b tx-divider">
+          <div>
+            <div id="invItemTitle" class="font-black text-sm tx-ink">-</div>
+            <div id="invItemMeta" class="text-[10px] font-mono tx-muted mt-0.5">Instant Digital Delivery</div>
+          </div>
+          <div id="invAmountLine" class="font-mono font-black tx-ink shrink-0">$0.00</div>
+        </div>
+        <div id="invCouponRow" class="hidden flex items-center justify-between text-[11px]">
+          <span class="tx-muted">Promo Code</span>
+          <span id="invCouponCode" class="font-mono font-bold tx-indigo"></span>
+        </div>
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="tx-muted">Platform Fee</span>
+          <span class="font-bold tx-emerald">0% (100% Direct Creator Payout)</span>
+        </div>
+        <div class="flex items-center justify-between pt-2.5 border-t tx-divider">
+          <span class="font-black text-sm tx-ink">Total Paid</span>
+          <span id="invTotalPaid" class="font-mono font-black text-base tx-indigo">$0.00</span>
+        </div>
+      </div>
+
+      <div class="text-[10px] tx-muted text-center">
+        Instant digital access &bull; No physical shipping applies &bull; Powered by Zephyr
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1 no-print">
+        <button type="button" onclick="window.print()" class="flex-1 py-2.5 px-4 rounded-xl tx-btn-aurora keep-white text-xs font-extrabold cursor-pointer">
+          Print / Save PDF
+        </button>
+        <button type="button" id="invResendBtn" onclick="resendInvoiceFromModal()" class="flex-1 py-2.5 px-4 rounded-xl tx-btn-secondary text-xs font-bold cursor-pointer">
+          Resend Email
+        </button>
+        <a id="invDownloadLink" href="#" class="hidden flex-1 py-2.5 px-4 rounded-xl tx-btn-emerald keep-white text-xs font-extrabold text-center">
+          Download ↓
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 // =====================================================================
 // ZERO-FEE CREATOR STOREFRONT MANAGER (PHASE 1)
@@ -5727,21 +5880,33 @@ function sfEscape(val) {
 function switchDashboardTab(tab, shouldScroll = false) {
   const vaultSec = document.getElementById('vaultFilesSection');
   const storeSec = document.getElementById('storefrontManagerSection');
+  const txSec = document.getElementById('transactionsSection');
   const btnVault = document.getElementById('dashTabBtnVault');
   const btnStore = document.getElementById('dashTabBtnStore');
+  const btnTx = document.getElementById('dashTabBtnTx');
   if (!vaultSec || !storeSec) return;
 
+  const idleCls = 'px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5';
+  const activeCls = 'zp-tab-active keep-white px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow transition cursor-pointer flex items-center gap-1.5';
+
+  vaultSec.classList.add('hidden');
+  storeSec.classList.add('hidden');
+  if (txSec) txSec.classList.add('hidden');
+  btnVault.className = idleCls;
+  btnStore.className = idleCls;
+  if (btnTx) btnTx.className = idleCls;
+
   if (tab === 'storefront') {
-    vaultSec.classList.add('hidden');
     storeSec.classList.remove('hidden');
-    btnStore.className = 'zp-tab-active keep-white px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow transition cursor-pointer flex items-center gap-1.5';
-    btnVault.className = 'px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer';
+    btnStore.className = activeCls;
     loadStorefrontManager();
+  } else if (tab === 'transactions' && txSec && btnTx) {
+    txSec.classList.remove('hidden');
+    btnTx.className = activeCls;
+    loadTransactionsTab();
   } else {
-    storeSec.classList.add('hidden');
     vaultSec.classList.remove('hidden');
-    btnVault.className = 'keep-white px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow transition cursor-pointer';
-    btnStore.className = 'px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5';
+    btnVault.className = activeCls;
   }
   if (shouldScroll) {
     document.getElementById('dashboardTabAnchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -6088,12 +6253,227 @@ function exportStoreLedgerCsv() {
   a.click();
 }
 
-// Auto-activate Storefront Manager tab when arriving via /dashboard?tab=storefront
+// =====================================================================
+// UNIFIED TRANSACTIONS & DIGITAL INVOICES CONTROLLER
+// =====================================================================
+let txState = { purchases: [], sales: [], summary: {}, filter: 'all', activeTx: null };
+let _txSearchTimer = null;
+
+function formatTxMethod(p) {
+  const v = String(p || '').toLowerCase();
+  if (v === 'cashfree') return 'Cashfree (UPI / Card)';
+  if (v === 'paypal') return 'PayPal (Global)';
+  if (v === 'free') return 'Free Digital Access';
+  return v ? v.toUpperCase() : 'Direct';
+}
+
+function formatTxMoney(amount, currency, provider) {
+  if (String(provider || '').toLowerCase() === 'free' || Number(amount || 0) <= 0) {
+    return 'FREE';
+  }
+  const sym = String(currency || 'USD').toUpperCase() === 'INR' ? '₹' : '$';
+  return `${sym}${Number(amount || 0).toFixed(2)} ${String(currency || 'USD').toUpperCase()}`;
+}
+
+function showTxToast(msg, isErr = false) {
+  const el = document.getElementById('txToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = isErr
+    ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/15 border border-rose-500/35 text-rose-700'
+    : 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-700';
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 3600);
+}
+
+async function loadTransactionsTab() {
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const tbody = document.getElementById('txTableBody');
+  if (!uid || !tbody) return;
+  tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center tx-muted">Loading transactions...</td></tr>`;
+  try {
+    const res = await fetch(`/api/transactions?user_id=${encodeURIComponent(uid)}`);
+    if (!res.ok) throw new Error('Could not load transactions');
+    const data = await res.json();
+    txState.purchases = data.purchases || [];
+    txState.sales = data.sales || [];
+    txState.summary = data.summary || {};
+
+    document.getElementById('txStatPurchases').textContent = txState.summary.total_purchases_count ?? 0;
+    document.getElementById('txStatSales').textContent = txState.summary.total_sales_count ?? 0;
+    const rInr = Number(txState.summary.total_revenue_inr || 0).toFixed(2);
+    const rUsd = Number(txState.summary.total_revenue_usd || 0).toFixed(2);
+    document.getElementById('txStatEarnings').innerHTML = `₹${rInr} <span class="text-xs font-semibold tx-muted">/ $${rUsd}</span>`;
+
+    renderTransactionsTable();
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-rose-600 font-semibold">${sfEscape(err.message)}</td></tr>`;
+  }
+}
+
+function setTxFilter(filter) {
+  txState.filter = filter;
+  document.querySelectorAll('.tx-filter-btn').forEach(btn => {
+    btn.classList.toggle('tx-filter-active', btn.dataset.txFilter === filter);
+  });
+  renderTransactionsTable();
+}
+
+function onTxSearchInput() {
+  clearTimeout(_txSearchTimer);
+  _txSearchTimer = setTimeout(renderTransactionsTable, 130);
+}
+
+function renderTransactionsTable() {
+  const tbody = document.getElementById('txTableBody');
+  if (!tbody) return;
+  const q = (document.getElementById('txSearchInput')?.value || '').trim().toLowerCase();
+
+  let rows = [];
+  if (txState.filter === 'purchases') {
+    rows = txState.purchases.slice();
+  } else if (txState.filter === 'sales') {
+    rows = txState.sales.slice();
+  } else {
+    rows = [...txState.purchases, ...txState.sales].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  }
+
+  if (q) {
+    rows = rows.filter(r =>
+      [r.tx_ref, r.item_title, r.store_name, r.store_handle, r.buyer_email, r.payment_provider, r.status]
+        .join(' ').toLowerCase().includes(q)
+    );
+  }
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center tx-muted">
+      <div class="font-bold tx-ink text-sm">No transactions yet</div>
+      <div class="text-xs mt-1">Purchases you unlock and digital sales from your storefront will appear here automatically.</div>
+    </td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => {
+    const isPurchase = r.role === 'purchase';
+    const typeBadge = isPurchase
+      ? `<span class="tx-badge-purchase px-2 py-0.5 rounded-full text-[10px] font-bold">Purchase</span>`
+      : `<span class="tx-badge-sale px-2 py-0.5 rounded-full text-[10px] font-bold">Sale</span>`;
+    const subLine = isPurchase
+      ? `${sfEscape(r.store_name)}${r.store_handle ? ' (@' + sfEscape(r.store_handle) + ')' : ''}`
+      : `Buyer: ${sfEscape(r.buyer_email)}`;
+    const statusOk = ['paid', 'completed', 'unlocked'].includes(r.status);
+    const statusCls = statusOk ? 'tx-badge-sale' : (r.status === 'failed' ? 'tx-badge-failed' : 'tx-badge-pending');
+    const rowKey = encodeURIComponent(`${r.role}:${r.tx_ref}`);
+
+    return `
+      <tr class="tx-row">
+        <td class="py-3 px-3 font-mono text-[11px] tx-muted whitespace-nowrap">${sfEscape((r.created_at || '').replace('T', ' '))}</td>
+        <td class="py-3 px-3 font-mono text-[11px] font-bold tx-ink whitespace-nowrap">${sfEscape(r.tx_ref || '-')}</td>
+        <td class="py-3 px-3 whitespace-nowrap">${typeBadge}</td>
+        <td class="py-3 px-3">
+          <div class="font-bold tx-ink truncate max-w-[220px]">${sfEscape(r.item_title)}</div>
+          <div class="text-[10px] tx-muted truncate max-w-[220px]">${subLine}</div>
+        </td>
+        <td class="py-3 px-3 whitespace-nowrap text-[11px] tx-ink font-semibold">${sfEscape(formatTxMethod(r.payment_provider))}</td>
+        <td class="py-3 px-3 font-mono font-black tx-ink whitespace-nowrap">${sfEscape(formatTxMoney(r.amount, r.currency, r.payment_provider))}</td>
+        <td class="py-3 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${statusCls}">${sfEscape(r.status)}</span></td>
+        <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">
+          <button type="button" onclick="openInvoiceModal('${rowKey}')" class="tx-btn-secondary px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">View Bill</button>
+          <button type="button" onclick="resendTxBill('${sfEscape(r.tx_ref)}', this)" class="tx-btn-secondary px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">Resend Email</button>
+          ${isPurchase && r.download_url ? `<a href="${sfEscape(r.download_url)}" class="tx-btn-aurora keep-white inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold">Download</a>` : ''}
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+function openInvoiceModal(encodedKey) {
+  const decoded = decodeURIComponent(encodedKey || '');
+  const sep = decoded.indexOf(':');
+  const role = decoded.slice(0, sep);
+  const txRef = decoded.slice(sep + 1);
+  const list = role === 'sale' ? txState.sales : txState.purchases;
+  const r = list.find(item => item.tx_ref === txRef) || txState.purchases.find(i => i.tx_ref === txRef) || txState.sales.find(i => i.tx_ref === txRef);
+  if (!r) return;
+  txState.activeTx = r;
+
+  document.getElementById('invStoreName').textContent = r.store_name || 'Zephyr Storefront';
+  document.getElementById('invStoreHandle').textContent = r.store_handle ? `@${r.store_handle}` : '';
+  document.getElementById('invStatusPill').textContent = String(r.status || 'PAID').toUpperCase();
+  document.getElementById('invStatusPill').className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 border border-emerald-400/40 text-emerald-300';
+  document.getElementById('invTxRef').textContent = r.tx_ref || '-';
+  document.getElementById('invDate').textContent = `${(r.created_at || '').replace('T', ' ')} UTC`;
+  document.getElementById('invBuyerEmail').textContent = r.buyer_email || '-';
+  document.getElementById('invMethod').textContent = formatTxMethod(r.payment_provider);
+  document.getElementById('invItemTitle').textContent = r.item_title || 'Digital Deliverable';
+  document.getElementById('invItemMeta').textContent = r.item_meta ? `${r.item_meta} • Instant Digital Delivery` : 'Instant Digital Delivery';
+
+  const money = formatTxMoney(r.amount, r.currency, r.payment_provider);
+  document.getElementById('invAmountLine').textContent = money;
+  document.getElementById('invTotalPaid').textContent = money;
+
+  const couponRow = document.getElementById('invCouponRow');
+  if (r.coupon_code) {
+    document.getElementById('invCouponCode').textContent = r.coupon_code;
+    couponRow.classList.remove('hidden');
+  } else {
+    couponRow.classList.add('hidden');
+  }
+
+  const dl = document.getElementById('invDownloadLink');
+  if (r.role === 'purchase' && r.download_url) {
+    dl.href = r.download_url;
+    dl.classList.remove('hidden');
+  } else {
+    dl.classList.add('hidden');
+  }
+
+  const modal = document.getElementById('txInvoiceModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeInvoiceModal() {
+  const modal = document.getElementById('txInvoiceModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+async function resendTxBill(txRef, btnEl) {
+  if (!txRef) return;
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const origText = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Sending...'; }
+  try {
+    const res = await fetch(`/api/transactions/${encodeURIComponent(txRef)}/resend-bill`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: uid })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Could not resend bill');
+    showTxToast(`✓ Invoice ${txRef} re-sent via email`);
+  } catch (err) {
+    showTxToast(err.message, true);
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText || 'Resend Email'; }
+  }
+}
+
+function resendInvoiceFromModal() {
+  if (txState.activeTx?.tx_ref) {
+    resendTxBill(txState.activeTx.tx_ref, document.getElementById('invResendBtn'));
+  }
+}
+
+// Auto-activate Storefront Manager or Transactions tab via URL query
 window.addEventListener('DOMContentLoaded', () => {
   try {
     const params = new URLSearchParams(window.location.search);
-    if ((params.get('tab') || '').toLowerCase() === 'storefront') {
+    const tab = (params.get('tab') || '').toLowerCase();
+    if (tab === 'storefront') {
       switchDashboardTab('storefront', true);
+    } else if (tab === 'transactions') {
+      switchDashboardTab('transactions', true);
     }
   } catch (e) {}
 });
