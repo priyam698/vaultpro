@@ -212,7 +212,7 @@ def _invalidate_store_cache_by_user(user_id: Optional[str], extra_handle: Option
         conn = get_db()
         cur = conn.cursor()
         try:
-            cur.execute("SELECT handle FROM creator_stores WHERE user_id = %s LIMIT 1", (user_id,))
+            cur.execute("SELECT handle FROM creator_stores WHERE user_id::text = %s::text LIMIT 1", (user_id,))
             row = cur.fetchone()
             if row and row.get("handle"):
                 _invalidate_store_cache_by_handle(row["handle"])
@@ -3138,7 +3138,7 @@ async def enhance_drive_image_ai(
 ):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id = %s AND user_id = %s", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
     file_record = cursor.fetchone()
     conn.close()
 
@@ -4048,13 +4048,13 @@ async def get_drive_files(user_id: str):
                            COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
                            COALESCE(sort_order, 0) AS sort_order
                     FROM drive_files
-                    WHERE user_id = %s
+                    WHERE user_id::text = %s::text
                     ORDER BY created_at DESC
                 """, (uid,))
                 files = cursor.fetchall()
             except Exception:
                 conn.rollback()
-                cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE user_id = %s ORDER BY created_at DESC", (uid,))
+                cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE user_id::text = %s::text ORDER BY created_at DESC", (uid,))
                 files = cursor.fetchall()
             return [
                 {
@@ -4261,7 +4261,7 @@ async def upload_client_deposit(
 async def download_drive_file(file_id: str, user_id: str):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id = %s AND user_id = %s", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
     file = cursor.fetchone()
     conn.close()
 
@@ -4286,7 +4286,7 @@ async def download_drive_file(file_id: str, user_id: str):
 async def delete_drive_file(file_id: str, user_id: str):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id = %s AND user_id = %s", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
     file = cursor.fetchone()
 
     if not file:
@@ -4297,7 +4297,7 @@ async def delete_drive_file(file_id: str, user_id: str):
     except Exception:
         pass
 
-    cursor.execute("DELETE FROM drive_files WHERE id = %s", (file_id,))
+    cursor.execute("DELETE FROM drive_files WHERE id::text = %s::text", (file_id,))
     cursor.execute("UPDATE users SET storage_used_bytes = GREATEST(0, storage_used_bytes - %s) WHERE user_id = %s", (file["size_bytes"], user_id))
     conn.commit()
     conn.close()
@@ -4316,12 +4316,12 @@ async def rename_drive_file(payload: RenameFileRequest):
         cursor = conn.cursor()
         if payload.user_id:
             cursor.execute(
-                "UPDATE drive_files SET filename = %s WHERE id = %s AND user_id = %s",
+                "UPDATE drive_files SET filename = %s WHERE id::text = %s::text AND user_id::text = %s::text",
                 (new_name, payload.file_id, payload.user_id)
             )
         else:
             cursor.execute(
-                "UPDATE drive_files SET filename = %s WHERE id = %s",
+                "UPDATE drive_files SET filename = %s WHERE id::text = %s::text",
                 (new_name, payload.file_id)
             )
         conn.commit()
@@ -4337,7 +4337,7 @@ async def rename_drive_file(payload: RenameFileRequest):
 async def stream_drive_file(file_id: str, user_id: str, request: Request):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id = %s AND user_id = %s", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
     file = cursor.fetchone()
     conn.close()
 
@@ -4400,7 +4400,7 @@ async def stream_drive_file(file_id: str, user_id: str, request: Request):
 async def save_drive_file_edits(file_id: str, user_id: str, request: Request):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id = %s AND user_id = %s", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
     file = cursor.fetchone()
 
     if not file:
@@ -4418,7 +4418,7 @@ async def save_drive_file_edits(file_id: str, user_id: str, request: Request):
         ContentType=request.headers.get("content-type") or file.get("file_type") or "application/octet-stream"
     )
 
-    cursor.execute("UPDATE drive_files SET size_bytes = %s WHERE id = %s", (new_size, file_id))
+    cursor.execute("UPDATE drive_files SET size_bytes = %s WHERE id::text = %s::text", (new_size, file_id))
     cursor.execute("UPDATE users SET storage_used_bytes = GREATEST(0, storage_used_bytes + %s) WHERE user_id = %s", (size_diff, user_id))
     conn.commit()
     conn.close()
@@ -4508,7 +4508,7 @@ async def prune_expired_vaults(secret: str = ""):
         default_quota = PLAN_CONFIG.get(user_tier, PLAN_CONFIG["free"])["quota"]
         allowed_quota = u["storage_quota_bytes"] or default_quota
 
-        cursor.execute("SELECT id, s3_key, size_bytes FROM drive_files WHERE user_id = %s ORDER BY created_at ASC", (uid,))
+        cursor.execute("SELECT id, s3_key, size_bytes FROM drive_files WHERE user_id::text = %s::text ORDER BY created_at ASC", (uid,))
         files = cursor.fetchall()
 
         for f in files:
@@ -4519,7 +4519,7 @@ async def prune_expired_vaults(secret: str = ""):
             except Exception:
                 pass
             
-            cursor.execute("DELETE FROM drive_files WHERE id = %s", (f["id"],))
+            cursor.execute("DELETE FROM drive_files WHERE id::text = %s::text", (f["id"],))
             used -= f["size_bytes"]
             pruned_count += 1
 
@@ -6934,7 +6934,7 @@ def _lookup_valid_coupon(cursor, creator_user_id: str, raw_code: str) -> Optiona
     cursor.execute("""
         SELECT id, code, discount_percent, max_uses, used_count, expires_at, is_active
         FROM store_coupons
-        WHERE user_id = %s AND UPPER(code) = %s
+        WHERE user_id::text = %s::text AND UPPER(code) = %s
         LIMIT 1
     """, (creator_user_id, code))
     row = cursor.fetchone()
@@ -6959,7 +6959,7 @@ def _increment_coupon_atomic(cursor, coupon_id: int, creator_user_id: str) -> bo
     cursor.execute("""
         UPDATE store_coupons
         SET used_count = used_count + 1
-        WHERE id = %s AND user_id = %s AND (max_uses = 0 OR used_count < max_uses)
+        WHERE id::text = %s::text AND user_id::text = %s::text AND (max_uses = 0 OR used_count < max_uses)
         RETURNING id
     """, (coupon_id, creator_user_id))
     return cursor.fetchone() is not None
@@ -6984,7 +6984,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
     conn = get_db()
     cursor = conn.cursor()
     try:
-        cursor.execute("SELECT * FROM creator_stores WHERE user_id = %s LIMIT 1", (uid,))
+        cursor.execute("SELECT * FROM creator_stores WHERE user_id::text = %s::text LIMIT 1", (uid,))
         store = cursor.fetchone()
 
         cursor.execute("""
@@ -6997,7 +6997,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
                    COALESCE(sort_order, 0) AS sort_order
             FROM drive_files
-            WHERE user_id = %s
+            WHERE user_id::text = %s::text
             ORDER BY sort_order ASC, created_at DESC
         """, (uid,))
         files = cursor.fetchall()
@@ -7005,7 +7005,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
         cursor.execute("""
             SELECT id, code, discount_percent, max_uses, used_count, expires_at, is_active, created_at
             FROM store_coupons
-            WHERE user_id = %s
+            WHERE user_id::text = %s::text
             ORDER BY created_at DESC
         """, (uid,))
         coupons = cursor.fetchall()
@@ -7017,7 +7017,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    COALESCE(SUM(CASE WHEN currency = 'USD' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_usd,
                    COALESCE(SUM(CASE WHEN currency = 'INR' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_inr
             FROM store_leads_orders
-            WHERE creator_user_id = %s
+            WHERE creator_user_id::text = %s::text
         """, (uid,))
         stats = cursor.fetchone() or {}
     finally:
@@ -7107,13 +7107,13 @@ async def save_store_profile(request: Request, payload: dict):
     old_handle = None
     try:
         cursor.execute(
-            "SELECT user_id FROM creator_stores WHERE LOWER(handle) = %s AND user_id != %s LIMIT 1",
+            "SELECT user_id FROM creator_stores WHERE LOWER(handle) = %s AND user_id::text != %s::text LIMIT 1",
             (handle, uid)
         )
         if cursor.fetchone():
             raise HTTPException(status_code=409, detail=f"@{handle} is already claimed by another creator.")
 
-        cursor.execute("SELECT handle FROM creator_stores WHERE user_id = %s LIMIT 1", (uid,))
+        cursor.execute("SELECT handle FROM creator_stores WHERE user_id::text = %s::text LIMIT 1", (uid,))
         prev_row = cursor.fetchone()
         if prev_row and prev_row.get("handle"):
             old_handle = prev_row["handle"]
@@ -7207,7 +7207,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT id, filename FROM drive_files WHERE id = %s AND user_id = %s LIMIT 1",
+            "SELECT id, filename FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text LIMIT 1",
             (file_id, uid)
         )
         existing = cursor.fetchone()
@@ -7225,7 +7225,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 price_usd = %s,
                 is_free_lead_magnet = %s,
                 sort_order = %s
-            WHERE id = %s AND user_id = %s
+            WHERE id::text = %s::text AND user_id::text = %s::text
         """, (
             is_listed, final_title, product_description, category,
             cover_image_url, price_usd, is_free, sort_order,
@@ -7333,7 +7333,7 @@ async def toggle_store_coupon(coupon_id: int, request: Request, payload: dict):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "UPDATE store_coupons SET is_active = %s WHERE id = %s AND user_id = %s RETURNING id, is_active",
+            "UPDATE store_coupons SET is_active = %s WHERE id::text = %s::text AND user_id::text = %s::text RETURNING id, is_active",
             (is_active, coupon_id, uid)
         )
         row = cursor.fetchone()
@@ -7357,7 +7357,7 @@ async def delete_store_coupon(coupon_id: int, request: Request, user_id: Optiona
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "DELETE FROM store_coupons WHERE id = %s AND user_id = %s RETURNING id",
+            "DELETE FROM store_coupons WHERE id::text = %s::text AND user_id::text = %s::text RETURNING id",
             (coupon_id, uid)
         )
         row = cursor.fetchone()
@@ -7385,8 +7385,8 @@ async def get_store_ledger(request: Request, user_id: Optional[str] = None):
                    o.coupon_code, o.tx_ref, o.status, o.created_at,
                    COALESCE(df.product_title, df.filename, 'Deleted File') AS product_title
             FROM store_leads_orders o
-            LEFT JOIN drive_files df ON df.id = o.file_id AND df.user_id = o.creator_user_id
-            WHERE o.creator_user_id = %s
+            LEFT JOIN drive_files df ON df.id::text = o.file_id::text AND df.user_id::text = o.creator_user_id::text
+            WHERE o.creator_user_id::text = %s::text
             ORDER BY o.created_at DESC
             LIMIT 250
         """, (uid,))
@@ -7458,7 +7458,7 @@ async def public_creator_storefront(request: Request, handle: str):
                        u.brand_title, u.brand_logo_url, u.brand_bg_url, u.brand_accent_color,
                        u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.email AS creator_email
                 FROM creator_stores cs
-                JOIN users u ON u.user_id = cs.user_id
+                JOIN users u ON u.user_id::text = cs.user_id::text
                 WHERE LOWER(cs.handle) = %s
                 LIMIT 1
             """, (h,))
@@ -7475,7 +7475,7 @@ async def public_creator_storefront(request: Request, handle: str):
                        COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
                        COALESCE(sort_order, 0) AS sort_order
                 FROM drive_files
-                WHERE user_id = %s AND is_listed = TRUE
+                WHERE user_id::text = %s::text AND is_listed = TRUE
                 ORDER BY sort_order ASC, created_at DESC
             """, (store_row["user_id"],))
             product_rows = cursor.fetchall()
@@ -7519,8 +7519,8 @@ async def public_creator_storefront(request: Request, handle: str):
                     SELECT o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
                            COALESCE(df.product_title, df.filename, 'Your Download') AS product_title
                     FROM store_leads_orders o
-                    LEFT JOIN drive_files df ON df.id = o.file_id
-                    WHERE o.tx_ref = %s AND o.creator_user_id = %s AND o.status IN ('paid', 'completed')
+                    LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+                    WHERE o.tx_ref = %s AND o.creator_user_id::text = %s::text AND o.status IN ('paid', 'completed')
                     LIMIT 1
                 """, (tx_ref_val, creator_uid))
                 return cursor.fetchone()
@@ -7585,9 +7585,9 @@ async def embed_store_product(request: Request, file_id: str):
                        u.brand_title, u.brand_logo_url, u.brand_accent_color,
                        u.payout_method, u.payout_details, u.stripe_payouts_enabled
                 FROM drive_files df
-                JOIN users u ON u.user_id = df.user_id
-                LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
-                WHERE df.id = %s AND df.is_listed = TRUE
+                JOIN users u ON u.user_id::text = df.user_id::text
+                LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
+                WHERE df.id::text = %s::text AND df.is_listed = TRUE
                 LIMIT 1
             """, (fid,))
             r = cursor.fetchone()
@@ -7654,7 +7654,7 @@ async def validate_store_coupon(payload: dict):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT user_id, price_usd, is_free_lead_magnet FROM drive_files WHERE id = %s AND is_listed = TRUE LIMIT 1",
+            "SELECT user_id, price_usd, is_free_lead_magnet FROM drive_files WHERE id::text = %s::text AND is_listed = TRUE LIMIT 1",
             (file_id,)
         )
         file_row = cursor.fetchone()
@@ -7696,9 +7696,9 @@ async def store_free_unlock(request: Request, payload: dict):
             SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
                    cs.display_name AS store_name, u.brand_title
             FROM drive_files df
-            JOIN users u ON u.user_id = df.user_id
-            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
-            WHERE df.id = %s AND df.is_listed = TRUE
+            JOIN users u ON u.user_id::text = df.user_id::text
+            LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
+            WHERE df.id::text = %s::text AND df.is_listed = TRUE
             LIMIT 1
         """, (file_id,))
         file_row = cursor.fetchone()
@@ -7787,9 +7787,9 @@ async def store_paid_checkout(request: Request, payload: dict):
                    u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.brand_title,
                    cs.display_name AS store_name
             FROM drive_files df
-            JOIN users u ON u.user_id = df.user_id
-            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
-            WHERE df.id = %s AND df.is_listed = TRUE
+            JOIN users u ON u.user_id::text = df.user_id::text
+            LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
+            WHERE df.id::text = %s::text AND df.is_listed = TRUE
             LIMIT 1
         """, (file_id,))
         row = cursor.fetchone()
@@ -7902,9 +7902,9 @@ async def storefront_paid_return_download(
             SELECT df.id, df.user_id, df.filename, df.product_title,
                    cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title
             FROM drive_files df
-            JOIN users u ON u.user_id = df.user_id
-            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
-            WHERE df.id = %s
+            JOIN users u ON u.user_id::text = df.user_id::text
+            LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
+            WHERE df.id::text = %s::text
             LIMIT 1
         """, (file_id,))
         file_row = cursor.fetchone()
@@ -7930,19 +7930,19 @@ async def storefront_paid_return_download(
                 cursor.execute("""
                     UPDATE store_leads_orders
                     SET status = 'paid'
-                    WHERE tx_ref = %s AND file_id = %s AND status = 'pending'
+                    WHERE tx_ref = %s AND file_id::text = %s::text AND status = 'pending'
                     RETURNING id, creator_user_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted
                 """, (clean_tx, file_id))
                 newly_paid = cursor.fetchone()
                 if newly_paid:
                     if newly_paid.get("coupon_code") and not newly_paid.get("coupon_counted"):
                         cursor.execute(
-                            "SELECT id FROM store_coupons WHERE user_id = %s AND UPPER(code) = %s LIMIT 1",
+                            "SELECT id FROM store_coupons WHERE user_id::text = %s::text AND UPPER(code) = %s LIMIT 1",
                             (newly_paid["creator_user_id"], str(newly_paid["coupon_code"]).upper())
                         )
                         c_row = cursor.fetchone()
                         if c_row and _increment_coupon_atomic(cursor, c_row["id"], newly_paid["creator_user_id"]):
-                            cursor.execute("UPDATE store_leads_orders SET coupon_counted = TRUE WHERE id = %s", (newly_paid["id"],))
+                            cursor.execute("UPDATE store_leads_orders SET coupon_counted = TRUE WHERE id::text = %s::text", (newly_paid["id"],))
                     conn.commit()
 
                     base_url = _get_public_base_url(request)
@@ -7998,14 +7998,14 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         if token:
             cursor.execute("""
                 SELECT id FROM store_leads_orders
-                WHERE file_id = %s AND unlock_token = %s AND status IN ('paid', 'completed')
+                WHERE file_id::text = %s::text AND unlock_token = %s AND status IN ('paid', 'completed')
                 LIMIT 1
             """, (file_id, token.strip()))
             authorized = cursor.fetchone() is not None
         if not authorized and tx_ref:
             cursor.execute("""
                 SELECT payment_status FROM escrow_payment_sessions
-                WHERE tx_ref = %s AND file_id = %s AND payment_status = 'PAID'
+                WHERE tx_ref = %s AND file_id::text = %s::text AND payment_status = 'PAID'
                 LIMIT 1
             """, (tx_ref.strip(), file_id))
             if cursor.fetchone():
@@ -8013,7 +8013,7 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
             else:
                 cursor.execute("""
                     SELECT id FROM store_leads_orders
-                    WHERE tx_ref = %s AND file_id = %s AND status IN ('paid', 'completed')
+                    WHERE tx_ref = %s AND file_id::text = %s::text AND status IN ('paid', 'completed')
                     LIMIT 1
                 """, (tx_ref.strip(), file_id))
                 authorized = cursor.fetchone() is not None
@@ -8021,7 +8021,7 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         if not authorized:
             raise HTTPException(status_code=403, detail="Download not authorized. Please complete checkout first.")
 
-        cursor.execute("SELECT filename, s3_key FROM drive_files WHERE id = %s LIMIT 1", (file_id,))
+        cursor.execute("SELECT filename, s3_key FROM drive_files WHERE id::text = %s::text LIMIT 1", (file_id,))
         file_row = cursor.fetchone()
         if not file_row:
             raise HTTPException(status_code=404, detail="File no longer exists in the creator vault.")
