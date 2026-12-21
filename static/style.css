@@ -9,9 +9,17 @@
   --zephyr-dark-raised: #171340;
   --zephyr-dark-border: rgba(255, 255, 255, 0.08);
   --zephyr-dark-muted: #A9A4CC;
+  --zephyr-nav-link: #C9C6E8;
   --zephyr-accent-gradient: linear-gradient(135deg, #6366F1 0%, #8B5CF6 55%, #22D3EE 100%);
+  --zephyr-headline-gradient: linear-gradient(95deg, #4F46E5 0%, #7C3AED 55%, #0891B2 100%);
   --zephyr-light-bg: #F6F5FF;
+  --zephyr-light-card: rgba(251, 250, 255, 0.92);
+  --zephyr-light-card-border: rgba(139, 92, 246, 0.18);
+  --zephyr-light-card-shadow: 0 12px 30px -10px rgba(99, 102, 241, 0.16), 0 2px 8px -2px rgba(139, 92, 246, 0.08);
   --zephyr-light-ink: #0E0B2B;
+  --zephyr-light-muted: #5B567A;
+  --zephyr-panel-rim: 1px solid rgba(139, 92, 246, 0.35);
+  --zephyr-panel-shadow: 0 30px 80px -20px rgba(99, 102, 241, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --zp-canvas: #05070d;
   --zp-surface: rgba(12, 17, 32, 0.88);
   --zp-surface-alt: rgba(7, 11, 24, 0.94);
@@ -116,7 +124,7 @@ body {
 }
 
 /* ========================================================================= */
-/* 3. LIGHT THEME SEMANTIC TOKENS (REDUCED-GLARE COOL SLATE #eef4fb)         */
+/* 3. LIGHT THEME SEMANTIC TOKENS (AURORA INDIGO #F6F5FF CANVAS)            */
 /* ========================================================================= */
 body.light-theme {
   color-scheme: light;
@@ -1830,6 +1838,356 @@ html body.light-theme .hero-quick-pill-indigo svg {
 }
 html body.light-theme .hero-quick-pill-violet svg {
   color: #7C3AED !important;
+}
+
+/* ========================================================================= */
+/* 13. SITE-WIDE AURORA INDIGO SUB-PAGE SYSTEM (KEEPS index.html IDENTICAL)  */
+/* ========================================================================= */
+/* Ensure full-page content layers sit above the fixed backdrop */
+html body.light-theme:not(.zp-embed-transparent) main,
+html body.light-theme:not(.zp-embed-transparent) footer {
+  position: relative;
+  z-index: 10;
+}
+
+/* Hide legacy dark/blue nebula divs when shared _aurora_bg.html is active */
+html body.light-theme .site-mountain-backdrop {
+  background: transparent !important;
+  background-image: none !important;
+  display: none !important;
+}
+html body.light-theme .glow-blue,
+html body.light-theme .glow-orange,
+html body.light-theme .glow-emerald,
+html body.light-theme .glow-indigo {
+  opacity: 0 !important;
+}
+
+/* Flat Linear-Style .day-dark-nav Extensions for Sub-Page Controls */
+html body.light-theme header.day-dark-nav .btn-back-app,
+html body.light-theme header.day-dark-nav .btn-storefront,
+html body.light-theme header.day-dark-nav .delivery-badge,
+html body.light-theme header.day-dark-nav a[href^="http"],
+html body.light-theme header.day-dark-nav .brand-title,
+html body.light-theme header.day-dark-nav #brandTitleDisplay,
+html body.light-theme header.day-dark-nav span.font-black,
+html body.light-theme header.day-dark-nav span.font-extrabold {
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav .btn-back-app,
+html body.light-theme header.day-dark-nav .btn-storefront {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--zephyr-nav-link) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transition: color 0.15s ease, background 0.15s ease !important;
+}
+html body.light-theme header.day-dark-nav .btn-back-app span,
+html body.light-theme header.day-dark-nav .btn-storefront span {
+  color: var(--zephyr-nav-link) !important;
+}
+html body.light-theme header.day-dark-nav .btn-back-app:hover,
+html body.light-theme header.day-dark-nav .btn-storefront:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav .btn-back-app:hover span,
+html body.light-theme header.day-dark-nav .btn-storefront:hover span {
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav .btn-signout {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: #FDA4AF !important;
+  opacity: 0.9 !important;
+  border-radius: 8px !important;
+}
+html body.light-theme header.day-dark-nav .btn-signout:hover {
+  background: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(244, 63, 94, 0.35) !important;
+  color: #FFFFFF !important;
+  opacity: 1 !important;
+}
+html body.light-theme header.day-dark-nav .delivery-badge {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #E9E7FF !important;
+}
+html body.light-theme header.day-dark-nav .sf-btn-primary {
+  background: var(--zephyr-accent-gradient) !important;
+  border: none !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 16px -4px rgba(99, 102, 241, 0.45) !important;
+}
+html body.light-theme header.day-dark-nav .nav-storefront-pill {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+html body.light-theme header.day-dark-nav .nav-storefront-pill span:last-child {
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav .nav-storefront-pill span:first-child {
+  background-color: #22D3EE !important;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.7) !important;
+}
+html body.light-theme header.day-dark-nav .brand-logo-box {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+html body.light-theme header.day-dark-nav select {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--zephyr-nav-link) !important;
+}
+html body.light-theme header.day-dark-nav select option {
+  background: var(--zephyr-dark-base) !important;
+  color: #FFFFFF !important;
+}
+
+/* Dashboard & Storefront .day-dark-nav Header Button Extensions */
+html body.light-theme header.day-dark-nav .btn-plans,
+html body.light-theme header.day-dark-nav .btn-branding {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--zephyr-nav-link) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transition: color 0.15s ease, background 0.15s ease !important;
+}
+html body.light-theme header.day-dark-nav .btn-plans span,
+html body.light-theme header.day-dark-nav .btn-branding span {
+  color: var(--zephyr-nav-link) !important;
+}
+html body.light-theme header.day-dark-nav .btn-plans:hover,
+html body.light-theme header.day-dark-nav .btn-branding:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav .btn-plans:hover span,
+html body.light-theme header.day-dark-nav .btn-branding:hover span {
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav .badge-drive {
+  background: var(--zephyr-accent-gradient) !important;
+  border: none !important;
+  color: #FFFFFF !important;
+  border-radius: 999px !important;
+}
+html body.light-theme header.day-dark-nav .badge-pro,
+html body.light-theme header.day-dark-nav #tierBadge {
+  background: rgba(139, 92, 246, 0.22) !important;
+  border: 1px solid rgba(167, 139, 250, 0.35) !important;
+  color: #DDD6FE !important;
+  border-radius: 999px !important;
+}
+/* Storefront Header on #0E0B2B */
+html body.light-theme header.day-dark-nav .text-white,
+html body.light-theme header.day-dark-nav .text-slate-100 {
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav .text-slate-400 {
+  color: var(--zephyr-dark-muted) !important;
+}
+html body.light-theme header.day-dark-nav .sf-currency-switcher {
+  background: var(--zephyr-dark-raised) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+html body.light-theme header.day-dark-nav .sf-currency-switcher button {
+  color: var(--zephyr-nav-link) !important;
+  background: transparent !important;
+}
+html body.light-theme header.day-dark-nav .sf-currency-switcher button.sf-curr-active {
+  background: var(--zephyr-accent-gradient) !important;
+  color: #FFFFFF !important;
+}
+html body.light-theme header.day-dark-nav a[target="_blank"] {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--zephyr-nav-link) !important;
+}
+html body.light-theme header.day-dark-nav a[target="_blank"]:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #FFFFFF !important;
+}
+
+/* Light #FBFAFF Lavender-Tinted Surface Cards Across Sub-Pages */
+html body.light-theme .aurora-card,
+html body.light-theme .privacy-card-container,
+html body.light-theme .tier-box,
+html body.light-theme .product-card,
+html body.light-theme .store-product-card,
+html body.light-theme .sf-card,
+html body.light-theme .kpi-card {
+  background: var(--zephyr-light-card) !important;
+  border: 1px solid var(--zephyr-light-card-border) !important;
+  box-shadow: var(--zephyr-light-card-shadow) !important;
+  color: var(--zephyr-light-ink) !important;
+}
+
+/* Dashboard dense workspace cards & Vault rows on clean #FBFAFF glass */
+html body.light-theme main#dashboardMain .obsidian-card,
+html body.light-theme main#dashboardMain .obsidian-panel,
+html body.light-theme .aurora-light-surface {
+  background: var(--zephyr-light-card) !important;
+  border: 1px solid var(--zephyr-light-card-border) !important;
+  box-shadow: var(--zephyr-light-card-shadow) !important;
+  color: var(--zephyr-light-ink) !important;
+}
+
+/* Sub-page light inputs/textareas/selects (outside dark panels & dark nav) */
+html body.light-theme :not(.day-dark-panel):not(.day-dark-nav) > input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+html body.light-theme .aurora-light-surface :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]), textarea, select) {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(139, 92, 246, 0.24) !important;
+  color: var(--zephyr-light-ink) !important;
+}
+html body.light-theme .aurora-light-surface :is(input, textarea)::placeholder {
+  color: var(--zephyr-light-muted) !important;
+}
+html body.light-theme .aurora-light-surface :is(input, textarea, select):focus {
+  border-color: #6366F1 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16) !important;
+}
+
+/* Storefront Landing Hero Accent Gradient & Featured Card */
+html body.light-theme .hero-accent-gradient,
+html body.light-theme .aurora-headline-gradient {
+  background: var(--zephyr-headline-gradient) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+/* Secondary Outline Buttons on Light Surfaces */
+html body.light-theme .btn-secondary-aurora,
+html body.light-theme .zp-btn-use-free {
+  background: #FBFAFF !important;
+  border: 1px solid rgba(139, 92, 246, 0.28) !important;
+  color: var(--zephyr-light-ink) !important;
+}
+html body.light-theme .btn-secondary-aurora:hover,
+html body.light-theme .zp-btn-use-free:hover {
+  background: #F3EFFE !important;
+  border-color: rgba(139, 92, 246, 0.48) !important;
+}
+
+/* Primary Aurora CTA Buttons across sub-pages */
+html body.light-theme .btn-aurora-primary,
+html body.light-theme .sf-btn-primary:not(header *),
+html body.light-theme .brand-btn {
+  background: var(--zephyr-accent-gradient) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  box-shadow: 0 8px 24px -8px rgba(99, 102, 241, 0.45) !important;
+}
+html body.light-theme .btn-aurora-primary *,
+html body.light-theme .sf-btn-primary *,
+html body.light-theme .brand-btn * {
+  color: #FFFFFF !important;
+}
+
+/* Embed Product Standalone Iframe Card (#FBFAFF Aurora Glass, NO full-page bg) */
+html body.zp-embed-transparent.light-theme .embed-card {
+  background: rgba(251, 250, 255, 0.96) !important;
+  border: 1px solid rgba(139, 92, 246, 0.20) !important;
+  box-shadow: var(--zephyr-light-card-shadow) !important;
+  color: var(--zephyr-light-ink) !important;
+}
+html body.zp-embed-transparent.light-theme h1,
+html body.zp-embed-transparent.light-theme .text-white {
+  color: var(--zephyr-light-ink) !important;
+}
+html body.zp-embed-transparent.light-theme .text-slate-400 {
+  color: var(--zephyr-light-muted) !important;
+}
+html body.zp-embed-transparent.light-theme #embEmail,
+html body.zp-embed-transparent.light-theme #embCoupon {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(139, 92, 246, 0.24) !important;
+  color: var(--zephyr-light-ink) !important;
+}
+html body.zp-embed-transparent.light-theme #embEmail::placeholder,
+html body.zp-embed-transparent.light-theme #embCoupon::placeholder {
+  color: var(--zephyr-light-muted) !important;
+}
+html body.zp-embed-transparent.light-theme #embDownloadLink,
+html body.zp-embed-transparent.light-theme #embActions #embFreeBtn,
+html body.zp-embed-transparent.light-theme .brand-btn {
+  background: var(--zephyr-accent-gradient) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+}
+
+/* Secure Viewer: keep PDF/document preview canvas pure neutral white */
+html body.light-theme .secure-doc-canvas,
+html body.light-theme #pdfViewerContainer canvas,
+html body.light-theme #documentStage canvas {
+  background: #FFFFFF !important;
+}
+
+/* Sub-page footer harmonized to faint lavender surface */
+html body.light-theme footer {
+  background-color: rgba(251, 250, 255, 0.85) !important;
+  border-top-color: rgba(139, 92, 246, 0.16) !important;
+  color: var(--zephyr-light-muted) !important;
+}
+html body.light-theme footer h4 {
+  color: var(--zephyr-light-ink) !important;
+}
+
+/* Keep .day-dark-panel focal rules winning on auth, download, branding, storefront_landing */
+html body.light-theme .day-dark-panel button[type="submit"],
+html body.light-theme .day-dark-panel #authBtn,
+html body.light-theme .day-dark-panel #sendResetBtn,
+html body.light-theme .day-dark-panel #verifyOtpBtn,
+html body.light-theme .day-dark-panel #unlockBtn,
+html body.light-theme .day-dark-panel #downloadBtn {
+  background: var(--zephyr-accent-gradient) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  box-shadow: 0 10px 28px -6px rgba(99, 102, 241, 0.48) !important;
+}
+html body.light-theme .day-dark-panel a.text-indigo-400,
+html body.light-theme .day-dark-panel button.text-indigo-400 {
+  color: #C4B5FD !important;
+}
+html body.light-theme .day-dark-panel .opacity-75,
+html body.light-theme .day-dark-panel .opacity-80 {
+  color: var(--zephyr-dark-muted) !important;
+  opacity: 1 !important;
+}
+
+/* Storefront Public Creator Header Band */
+html body.light-theme .sf-hero-band {
+  background: var(--zephyr-dark-base) !important;
+  border-bottom: 1px solid rgba(139, 92, 246, 0.25) !important;
+}
+html body.light-theme #storeProfileCard {
+  background: var(--zephyr-light-card) !important;
+  border: 1px solid var(--zephyr-light-card-border) !important;
+  box-shadow: var(--zephyr-light-card-shadow) !important;
+}
+
+/* Harmonized Decorative Violet / Cyan / Indigo Badges */
+html body.light-theme .badge-aurora-violet {
+  background: #F3EFFE !important;
+  border: 1px solid rgba(139, 92, 246, 0.25) !important;
+  color: #5B21B6 !important;
+}
+html body.light-theme .badge-aurora-cyan {
+  background: #ECFEFF !important;
+  border: 1px solid rgba(34, 211, 238, 0.30) !important;
+  color: #0E7490 !important;
+}
+html body.light-theme .badge-aurora-indigo {
+  background: #EEF2FF !important;
+  border: 1px solid rgba(99, 102, 241, 0.28) !important;
+  color: #4338CA !important;
 }
 
 .zp-delay-1 { animation-delay: -2.2s !important; }
