@@ -156,9 +156,9 @@
     <!-- Cover with graceful fallback -->
     <div class="h-36 relative cover-fallback overflow-hidden border-b border-white/10">
       {% if product.cover_image_url %}
-        <img src="{{ product.cover_image_url }}" alt="{{ product.title }}" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none';">
+        <img src="{{ product.cover_image_url }}" alt="{{ product.title }}" referrerpolicy="no-referrer" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');">
       {% endif %}
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
+      <div class="{% if product.cover_image_url %}hidden {% endif %}absolute inset-0 flex flex-col items-center justify-center gap-1.5">
         <svg class="w-8 h-8 text-white/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
         </svg>

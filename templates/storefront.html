@@ -336,7 +336,7 @@
       <a href="/store/@{{ store.handle }}" class="flex items-center gap-2.5 min-w-0">
         {% if store.logo_url %}
         <div class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 p-1 flex items-center justify-center overflow-hidden shrink-0">
-          <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" class="w-full h-full object-contain rounded-lg" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+          <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
           <img src="/static/icon-192.png" alt="Zephyr" class="hidden w-8 h-8 object-contain shrink-0">
         </div>
         {% else %}
@@ -395,7 +395,7 @@
     <section class="obsidian-panel rounded-3xl overflow-hidden">
       <div class="sf-hero-banner h-32 sm:h-40 relative cover-fallback overflow-hidden">
         {% if store.banner_url %}
-          <img src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" class="w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
+          <img src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
         {% endif %}
         <div class="sf-banner-scrim absolute inset-0 bg-gradient-to-t from-[#090c16] via-[#090c16]/35 to-transparent"></div>
       </div>
@@ -403,7 +403,7 @@
         <!-- Overlapping Avatar Only -->
         <div class="-mt-10 mb-3 relative z-10 w-20 h-20 rounded-2xl sf-avatar-ring bg-[#0b1120] border-4 border-[#090c16] shadow-2xl p-2 flex items-center justify-center overflow-hidden shrink-0">
           {% if store.logo_url %}
-            <img loading="lazy" decoding="async" src="{{ store.logo_url }}" alt="{{ store.display_name }}" class="w-full h-full object-contain rounded-xl" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+            <img loading="lazy" decoding="async" src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-xl" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
             <span class="hidden text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
           {% else %}
             <span class="text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
@@ -466,9 +466,9 @@
           <!-- Cover Image with Graceful Dark-Glass Fallback -->
           <div class="h-44 relative cover-fallback overflow-hidden border-b border-white/10">
             {% if p.cover_image_url %}
-              <img loading="lazy" decoding="async" src="{{ p.cover_image_url }}" alt="{{ p.title }}" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none';">
+              <img loading="lazy" decoding="async" src="{{ p.cover_image_url }}" alt="{{ p.title }}" referrerpolicy="no-referrer" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');">
             {% endif %}
-            <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
+            <div class="{% if p.cover_image_url %}hidden {% endif %}absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <div class="sf-fallback-icon w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-white">
                 <svg class="w-6 h-6 opacity-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>

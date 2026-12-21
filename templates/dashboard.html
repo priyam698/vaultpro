@@ -1314,9 +1314,19 @@ body {
             <label class="block font-bold text-slate-300 mb-1.5">External Main Store / Website URL</label>
             <input id="sfWebsiteUrl" type="url" placeholder="https://yourstore.com" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
           </div>
-          <div class="sm:col-span-2">
-            <label class="block font-bold text-slate-300 mb-1.5">Banner Image URL (optional)</label>
-            <input id="sfBannerUrl" type="url" placeholder="https://..." class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          <div class="sm:col-span-2 space-y-2">
+            <label class="block font-bold text-slate-300">Banner Image URL (optional)</label>
+            <div class="flex items-center gap-2">
+              <input id="sfBannerUrl" type="text" oninput="updateCoverLivePreview('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')" placeholder="https://... or upload directly from your PC" class="flex-1 rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+              <input id="sfBannerFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStorefrontMediaFile(this, 'sfBannerUrl', 'sfBannerUploadBtn', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')">
+              <button type="button" id="sfBannerUploadBtn" onclick="document.getElementById('sfBannerFileInput').click()" class="shrink-0 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white text-xs font-bold transition cursor-pointer">
+                Upload Banner
+              </button>
+            </div>
+            <div id="sfBannerPreviewWrap" class="hidden rounded-xl overflow-hidden border border-indigo-400/25 bg-[#FBFAFF] p-1">
+              <img id="sfBannerPreviewImg" src="" alt="Banner preview" referrerpolicy="no-referrer" class="w-full h-24 object-cover rounded-lg">
+            </div>
+            <p id="sfBannerPreviewWarn" class="hidden text-[11px] font-semibold text-amber-600">Couldn't load this URL (it may be a webpage link or hotlink-blocked). Click Upload Banner to upload directly from your PC.</p>
           </div>
           <div class="sm:col-span-2">
             <label class="block font-bold text-slate-300 mb-1.5">Bio</label>
@@ -5943,9 +5953,21 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
       </div>
 
-      <div>
-        <label class="block font-bold text-slate-300 mb-1">Cover Image URL (optional)</label>
-        <input id="spCoverUrl" type="url" placeholder="https://... (auto-fallback card if blank)" class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+      <div class="space-y-2">
+        <label class="block font-bold text-slate-300">Cover Image URL (optional)</label>
+        <div class="flex items-center gap-2">
+          <input id="spCoverUrl" type="text" oninput="updateCoverLivePreview('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn')" placeholder="https://... or upload from PC" class="flex-1 rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+          <input id="spCoverFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStorefrontMediaFile(this, 'spCoverUrl', 'spCoverUploadBtn', 'spCoverPreviewImg', 'spCoverPreviewWarn')">
+          <button type="button" id="spCoverUploadBtn" onclick="document.getElementById('spCoverFileInput').click()" class="shrink-0 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white text-xs font-bold transition cursor-pointer">
+            Upload Image
+          </button>
+        </div>
+        <div id="spCoverPreviewWrap" class="hidden rounded-2xl overflow-hidden border border-purple-400/25 bg-[#FBFAFF] p-1.5">
+          <div class="aspect-video w-full rounded-xl overflow-hidden bg-slate-100">
+            <img id="spCoverPreviewImg" src="" alt="Cover preview" referrerpolicy="no-referrer" class="w-full h-full object-cover">
+          </div>
+        </div>
+        <p id="spCoverPreviewWarn" class="hidden text-[11px] font-semibold text-amber-600 leading-snug">Couldn't load this URL (it may be a webpage link or hotlink-blocked). Click Upload Image to upload directly from your PC.</p>
       </div>
 
       <div>
@@ -6183,6 +6205,7 @@ function renderStorefrontManager() {
     document.getElementById('sfHeadline').value = sfState.store.headline || '';
     document.getElementById('sfWebsiteUrl').value = sfState.store.external_website_url || '';
     document.getElementById('sfBannerUrl').value = sfState.store.banner_url || '';
+    updateCoverLivePreview('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn');
     document.getElementById('sfBio').value = sfState.store.bio || '';
     document.getElementById('sfIsPublished').checked = Boolean(sfState.store.is_published);
 
@@ -6329,6 +6352,64 @@ function toggleSpPriceInput() {
   if (isFree) document.getElementById('spPriceUsd').value = '0';
 }
 
+function updateCoverLivePreview(inputId, wrapId, imgId, warnId) {
+  const input = document.getElementById(inputId);
+  const wrap = document.getElementById(wrapId);
+  const img = document.getElementById(imgId);
+  const warn = document.getElementById(warnId);
+  if (!input || !wrap || !img || !warn) return;
+  let val = (input.value || '').trim();
+  if (!val) {
+    wrap.classList.add('hidden');
+    warn.classList.add('hidden');
+    img.removeAttribute('src');
+    return;
+  }
+  // Client-side preview normalization for Google Drive share links
+  const gdMatch = val.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([a-zA-Z0-9_-]{10,})/);
+  if (gdMatch) val = `https://lh3.googleusercontent.com/d/${gdMatch[1]}`;
+  warn.classList.add('hidden');
+  wrap.classList.remove('hidden');
+  img.onload = () => {
+    warn.classList.add('hidden');
+    wrap.classList.remove('hidden');
+  };
+  img.onerror = () => {
+    wrap.classList.add('hidden');
+    warn.classList.remove('hidden');
+  };
+  img.src = val;
+}
+
+async function uploadStorefrontMediaFile(fileInput, targetInputId, btnId, previewImgId, warnId) {
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) return;
+  const btn = document.getElementById(btnId);
+  const origLabel = btn ? btn.textContent : '';
+  const warn = document.getElementById(warnId);
+  if (warn) warn.classList.add('hidden');
+  if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('user_id', currentUserId || localStorage.getItem('user_email') || '');
+    const res = await fetch('/api/storefront/upload-image', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Image upload failed');
+    const targetInput = document.getElementById(targetInputId);
+    if (targetInput) {
+      targetInput.value = data.url;
+      const wrapId = targetInputId === 'sfBannerUrl' ? 'sfBannerPreviewWrap' : 'spCoverPreviewWrap';
+      updateCoverLivePreview(targetInputId, wrapId, previewImgId, warnId);
+    }
+  } catch (err) {
+    alert(err.message || 'Could not upload image.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origLabel || 'Upload Image'; }
+    fileInput.value = '';
+  }
+}
+
 function openStoreProductModal(fileId) {
   const file = (sfState.products || []).find(p => p.id === fileId) || (allFiles || []).find(f => f.id === fileId);
   if (!file) return;
@@ -6338,6 +6419,7 @@ function openStoreProductModal(fileId) {
   document.getElementById('spCategory').value = file.category || 'General';
   document.getElementById('spSortOrder').value = file.sort_order || 0;
   document.getElementById('spCoverUrl').value = file.cover_image_url || '';
+  updateCoverLivePreview('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn');
   document.getElementById('spDescription').value = file.product_description || '';
   const isFree = Boolean(file.is_free_lead_magnet ?? true) || Number(file.price_usd || 0) <= 0;
   document.getElementById('spIsFree').checked = isFree;

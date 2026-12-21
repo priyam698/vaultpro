@@ -112,7 +112,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Response-Time-ms"] = str(_dur_ms)
         response.headers["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/embed/"):
-            response.headers["Content-Security-Policy"] = "frame-ancestors *"
+            response.headers["Content-Security-Policy"] = "frame-ancestors *; img-src 'self' data: blob: https: http:"
         else:
             response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
@@ -7266,12 +7266,28 @@ def _sanitize_external_url(url: Optional[str]) -> str:
     val = (url or "").strip()
     if not val:
         return ""
+    # Preserve permanent internal media proxy paths (never prepend https://)
+    if val.startswith("/api/media/public/") or val.startswith("/static/"):
+        return val
+    # Normalize Google Images redirect links (extract & decode imgurl=...)
+    if "imgurl=" in val:
+        try:
+            parsed_tmp = urllib.parse.urlparse(val)
+            qs = urllib.parse.parse_qs(parsed_tmp.query)
+            if qs.get("imgurl") and qs["imgurl"][0]:
+                val = urllib.parse.unquote(qs["imgurl"][0]).strip()
+        except Exception:
+            pass
+    # Normalize Google Drive share links -> direct lh3 image URL
+    gdrive_match = re.search(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?(?:[^#]*&)?id=)([a-zA-Z0-9_-]{10,})", val)
+    if gdrive_match:
+        return f"https://lh3.googleusercontent.com/d/{gdrive_match.group(1)}"
     if not (val.startswith("https://") or val.startswith("http://")):
         val = "https://" + val
     parsed = urllib.parse.urlparse(val)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         return ""
-    return val[:500]
+    return val
 
 
 def _format_file_size(size_bytes: int) -> str:
@@ -8977,6 +8993,97 @@ async def resend_transaction_bill(tx_ref: str, request: Request):
     if not sent:
         raise HTTPException(status_code=502, detail="Could not send invoice email right now. Please try again.")
     return {"status": "sent", "tx_ref": clean_tx}
+
+
+# ----------------- Direct Storefront Cover & Banner Upload (Permanent R2 URLs) -----------------
+_ALLOWED_STORE_IMG_MAGIC = {
+    "png": (b"\x89PNG\r\n\x1a\n", "image/png"),
+    "jpg": (b"\xff\xd8\xff", "image/jpeg"),
+    "webp": (b"RIFF", "image/webp"),
+}
+
+def _detect_valid_image_type(data: bytes, filename: str) -> tuple:
+    if len(data) < 12:
+        return "", ""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png", "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg", "image/jpeg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    return "", ""
+
+@app.post("/api/storefront/upload-image")
+async def upload_storefront_image(
+    request: Request,
+    file: UploadFile = File(...),
+    user_id: Optional[str] = Form(None),
+):
+    """
+    Uploads a storefront cover image or banner directly to Cloudflare R2 under
+    storefront-media/{user_id}/{uuid}.{ext} and returns a PERMANENT non-expiring URL.
+    """
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = str(user_dict.get("user_id") or "").strip()
+
+    content = await file.read()
+    max_bytes = 5 * 1024 * 1024  # 5 MB strict cap
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty image file.")
+    if len(content) > max_bytes:
+        raise HTTPException(status_code=413, detail="Image too large. Maximum allowed size is 5 MB.")
+
+    ext, mime_type = _detect_valid_image_type(content, file.filename or "")
+    if not ext or mime_type not in ("image/png", "image/jpeg", "image/webp"):
+        raise HTTPException(status_code=400, detail="Only valid PNG, JPG, JPEG, or WebP images are allowed.")
+
+    safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
+    object_key = f"storefront-media/{safe_uid}/{uuid.uuid4().hex}.{ext}"
+
+    try:
+        await asyncio.to_thread(
+            s3_client.put_object,
+            Bucket=R2_BUCKET_NAME,
+            Key=object_key,
+            Body=content,
+            ContentType=mime_type,
+            CacheControl="public, max-age=31536000",
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"R2 image upload failed: {str(e)}")
+
+    r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
+    if r2_pub:
+        public_url = f"{r2_pub}/{object_key}"
+    else:
+        public_url = f"/api/media/public/{object_key}"
+
+    return {"url": public_url, "object_key": object_key, "content_type": mime_type}
+
+@app.get("/api/media/public/{object_key:path}")
+async def serve_public_storefront_media(object_key: str):
+    """
+    Permanent non-expiring redirect proxy for storefront cover images & banners stored in R2.
+    Only permits keys strictly inside the storefront-media/ prefix.
+    """
+    clean_key = (object_key or "").lstrip("/")
+    if not clean_key.startswith("storefront-media/") or ".." in clean_key:
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    try:
+        presigned_url = s3_client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": R2_BUCKET_NAME, "Key": clean_key},
+            ExpiresIn=3600,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"Media not available: {str(e)}")
+
+    return RedirectResponse(
+        url=presigned_url,
+        status_code=302,
+        headers={"Cache-Control": "public, max-age=1800"},
+    )
 
 
 if __name__ == "__main__":
