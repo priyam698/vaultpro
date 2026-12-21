@@ -311,9 +311,9 @@
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme2">
+  <link rel="stylesheet" href="/static/style.css?v=theme17">
 </head>
-<body class="min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white">
+<body class="min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white light-theme">
   <div class="store-backdrop"></div>
 
   {% if not_found %}
@@ -359,10 +359,7 @@
             Global · $ USD
           </button>
         </div>
-        <button type="button" id="storeThemeToggle" onclick="toggleStoreTheme()" title="Toggle Light / Dark Mode" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-xs cursor-pointer">
-          <span id="storeThemeIcon">☀️</span>
-        </button>
-        {% if store.external_website_url %}
+{% if store.external_website_url %}
         <a href="{{ store.external_website_url }}" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 transition">
           Website ↗
         </a>
@@ -941,21 +938,14 @@
 
     // Theme sync with Zephyr dark/light preference
     function initStoreTheme() {
-      const saved = localStorage.getItem('zephyr_theme') || 'dark';
-      const icon = document.getElementById('storeThemeIcon');
-      if (saved === 'light') {
+      (function lockZephyrLightTheme() {
+      try {
         document.body.classList.add('light-theme');
-        if (icon) icon.textContent = '🌙';
-      } else {
-        document.body.classList.remove('light-theme');
-        if (icon) icon.textContent = '☀️';
-      }
-    }
-    function toggleStoreTheme() {
-      const isLight = document.body.classList.toggle('light-theme');
-      localStorage.setItem('zephyr_theme', isLight ? 'light' : 'dark');
-      const icon = document.getElementById('storeThemeIcon');
-      if (icon) icon.textContent = isLight ? '🌙' : '☀️';
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    })();
     }
     initStoreTheme();
 

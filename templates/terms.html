@@ -138,9 +138,9 @@
       color: #475569 !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme2">
+  <link rel="stylesheet" href="/static/style.css?v=theme17">
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
 
   <!-- Full-Window Ambient Studio Backdrop -->
   <div class="site-mountain-backdrop"></div>
@@ -157,10 +157,7 @@
       </a>
 
       <div class="flex items-center gap-3">
-        <button id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Dark / Day Mode" class="w-9 h-9 rounded-xl border flex items-center justify-center text-sm font-bold text-amber-400 transition cursor-pointer">
-          <span id="themeIcon">☀️</span>
-        </button>
-        <a href="/" class="header-pill text-xs font-bold px-3.5 py-2 rounded-xl border transition flex items-center gap-1">
+<a href="/" class="header-pill text-xs font-bold px-3.5 py-2 rounded-xl border transition flex items-center gap-1">
           ← Back to App
         </a>
       </div>
@@ -239,22 +236,14 @@
 
   <script>
     function initTheme() {
-      const savedTheme = localStorage.getItem("zephyr_theme") || "dark";
-      const icon = document.getElementById("themeIcon");
-      if (savedTheme === "light") {
-        document.body.classList.add("light-theme");
-        if (icon) icon.innerText = "🌙";
-      } else {
-        document.body.classList.remove("light-theme");
-        if (icon) icon.innerText = "☀️";
-      }
-    }
-
-    function toggleTheme() {
-      const isLight = document.body.classList.toggle("light-theme");
-      localStorage.setItem("zephyr_theme", isLight ? "light" : "dark");
-      const icon = document.getElementById("themeIcon");
-      if (icon) icon.innerText = isLight ? "🌙" : "☀️";
+      (function lockZephyrLightTheme() {
+      try {
+        document.body.classList.add('light-theme');
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    })();
     }
 
     initTheme();

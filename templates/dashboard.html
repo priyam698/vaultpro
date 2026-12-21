@@ -655,9 +655,9 @@ body {
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme2">
+  <link rel="stylesheet" href="/static/style.css?v=theme17">
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
 
   <div class="site-mountain-backdrop"></div>
 
@@ -1031,12 +1031,7 @@ body {
             <button onclick="switchDashboardTab('storefront', true)" class="btn-storefront text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/25 hover:border-emerald-500/40 cursor-pointer">
                 <span>🛍️</span> <span>Storefront</span>
             </button>
-
-            <button id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Dark / Day Mode" class="w-8 h-8 rounded-full border border-slate-200 dark:border-white/10 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/5 transition">
-                <span id="themeIcon">🌙</span>
-            </button>
-
-            <button onclick="signOut()" class="btn-signout text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/20 px-3.5 py-1.5 rounded-full transition font-bold">
+<button onclick="signOut()" class="btn-signout text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/20 px-3.5 py-1.5 rounded-full transition font-bold">
                 Sign Out
             </button>
         </div>
@@ -1418,15 +1413,14 @@ body {
 
   <script>
     function initTheme() {
-      const savedTheme = localStorage.getItem("zephyr_theme") || "dark";
-      const icon = document.getElementById("themeIcon");
-      if (savedTheme === "light") {
-        document.body.classList.add("light-theme");
-        if (icon) icon.innerText = "🌙";
-      } else {
-        document.body.classList.remove("light-theme");
-        if (icon) icon.innerText = "☀️";
-      }
+      (function lockZephyrLightTheme() {
+      try {
+        document.body.classList.add('light-theme');
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    })();
     }
 
     // --- Zephyr Zero-Knowledge Search Engine ---
@@ -1487,13 +1481,6 @@ if (document.readyState === 'loading') {
 } else {
   initZKSearch();
 }
-
-    function toggleTheme() {
-      const isLight = document.body.classList.toggle("light-theme");
-      localStorage.setItem("zephyr_theme", isLight ? "light" : "dark");
-      const icon = document.getElementById("themeIcon");
-      if (icon) icon.innerText = isLight ? "🌙" : "☀️";
-    }
 
     initTheme();
 

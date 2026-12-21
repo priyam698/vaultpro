@@ -548,7 +548,7 @@
       border-radius: 6px;
     }
 
-    /* Adaptive .sf-mock-browser Day Mode styles live in /static/style.css */
+    /* Adaptive .sf-mock-browser Day Mode styles live in /static/style.css?v=theme17 */
 
     body.light-theme #creator-storefront a[href="/storefront"].rounded-full {
       background: linear-gradient(135deg, #059669 0%, #4f46e5 100%) !important;
@@ -594,9 +594,9 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme16">
+  <link rel="stylesheet" href="/static/style.css?v=theme17">
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative">
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
 
   <!-- Full-Window Ambient Studio Backdrop -->
   <div class="site-mountain-backdrop"></div>
@@ -938,14 +938,7 @@
             <option value="id">Bahasa Indonesia</option>
           </select>
         </div>
-
-        <!-- 2. Minimalist Theme Toggle Pill -->
-        <button id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Dark / Day Mode" 
-                class="w-9 h-9 rounded-full bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 flex items-center justify-center text-sm text-amber-400 transition-all shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] cursor-pointer">
-          <span id="themeIcon">☀️</span>
-        </button>
-
-        <!-- 3. Inbound Request Button (Refined Glass Pill) -->
+<!-- 3. Inbound Request Button (Refined Glass Pill) -->
         <button onclick="openRequestModal()" 
                 class="inline-flex items-center h-9 px-4 rounded-full bg-white/[0.03] hover:bg-cyan-500/[0.08] border border-white/[0.08] hover:border-cyan-400/40 text-slate-200 hover:text-white text-xs font-semibold gap-1.5 transition-all shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] cursor-pointer group">
           <svg class="w-3.5 h-3.5 text-cyan-400 group-hover:-translate-y-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3523,22 +3516,14 @@
   <!-- Core Pipeline, Email OTP, FX Widget & Chatbot Scripts -->
   <script>
     function initTheme() {
-      const savedTheme = localStorage.getItem("zephyr_theme") || "dark";
-      const icon = document.getElementById("themeIcon");
-      if (savedTheme === "light") {
-        document.body.classList.add("light-theme");
-        if (icon) icon.innerText = "🌙";
-      } else {
-        document.body.classList.remove("light-theme");
-        if (icon) icon.innerText = "☀️";
-      }
-    }
-
-    function toggleTheme() {
-      const isLight = document.body.classList.toggle("light-theme");
-      localStorage.setItem("zephyr_theme", isLight ? "light" : "dark");
-      const icon = document.getElementById("themeIcon");
-      if (icon) icon.innerText = isLight ? "🌙" : "☀️";
+      (function lockZephyrLightTheme() {
+      try {
+        document.body.classList.add('light-theme');
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    })();
     }
 
     initTheme();

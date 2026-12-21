@@ -297,9 +297,9 @@
       z-index: 50;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme2">
+  <link rel="stylesheet" href="/static/style.css?v=theme17">
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-sky-500 selection:text-white relative">
+<body class="min-h-screen flex flex-col justify-between selection:bg-sky-500 selection:text-white relative light-theme">
 
   <div id="backdropBg" class="site-mountain-backdrop"></div>
 
@@ -332,10 +332,7 @@
       </div>
 
       <div class="flex items-center gap-3">
-        <button id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Dark / Day Mode" class="w-9 h-9 rounded-xl border border-white/10 flex items-center justify-center text-sm font-bold text-amber-400 transition cursor-pointer bg-white/[0.05]">
-          <span id="themeIcon">☀️</span>
-        </button>
-        <div class="delivery-badge inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-sky-500/20 bg-sky-500/10 text-sky-400 text-xs font-semibold backdrop-blur-md">
+<div class="delivery-badge inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-sky-500/20 bg-sky-500/10 text-sky-400 text-xs font-semibold backdrop-blur-md">
           <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
           <span>Direct Cloudflare Delivery</span>
         </div>
@@ -631,22 +628,14 @@
 
   <script>
     function initTheme() {
-      const savedTheme = localStorage.getItem("zephyr_theme") || "dark";
-      const icon = document.getElementById("themeIcon");
-      if (savedTheme === "light") {
-        document.body.classList.add("light-theme");
-        if (icon) icon.innerText = "🌙";
-      } else {
-        document.body.classList.remove("light-theme");
-        if (icon) icon.innerText = "☀️";
-      }
-    }
-
-    function toggleTheme() {
-      const isLight = document.body.classList.toggle("light-theme");
-      localStorage.setItem("zephyr_theme", isLight ? "light" : "dark");
-      const icon = document.getElementById("themeIcon");
-      if (icon) icon.innerText = isLight ? "🌙" : "☀️";
+      (function lockZephyrLightTheme() {
+      try {
+        document.body.classList.add('light-theme');
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    })();
     }
 
     initTheme();

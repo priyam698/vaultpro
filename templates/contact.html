@@ -46,9 +46,9 @@
       backdrop-filter: blur(20px);
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme2">
+  <link rel="stylesheet" href="/static/style.css?v=theme17">
 </head>
-<body class="min-h-screen flex flex-col justify-between relative selection:bg-sky-500 selection:text-white">
+<body class="min-h-screen flex flex-col justify-between relative selection:bg-sky-500 selection:text-white light-theme">
   <div class="site-mountain-backdrop"></div>
 
   <!-- Header -->
@@ -425,11 +425,12 @@
   });
 </script>
   <script>
-    (function(){
+    (function lockZephyrLightTheme() {
       try {
-        if ((localStorage.getItem("zephyr_theme") || "dark") === "light") {
-          document.body.classList.add("light-theme");
-        }
+        document.body.classList.add('light-theme');
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
       } catch (e) {}
     })();
   </script>

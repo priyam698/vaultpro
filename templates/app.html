@@ -25,9 +25,9 @@
   </style>
   <link rel="icon" href="/static/icon.ico" sizes="any">
   <link rel="icon" type="image/png" href="/static/icon-192.png">
-  <link rel="stylesheet" href="/static/style.css?v=theme2">
+  <link rel="stylesheet" href="/static/style.css?v=theme17">
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white light-theme">
 
   <!-- Header -->
   <header class="sticky top-0 z-50 border-b border-white/[0.08] bg-[#060911]/80 backdrop-blur-xl">
@@ -196,11 +196,12 @@
     }
   </script>
   <script>
-    (function(){
+    (function lockZephyrLightTheme() {
       try {
-        if ((localStorage.getItem("zephyr_theme") || "dark") === "light") {
-          document.body.classList.add("light-theme");
-        }
+        document.body.classList.add('light-theme');
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
       } catch (e) {}
     })();
   </script>
