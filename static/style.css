@@ -5,13 +5,13 @@
 
 :root {
   color-scheme: dark;
-  --zephyr-dark-base: #0B1630;
-  --zephyr-dark-raised: #13224A;
-  --zephyr-dark-border: #22345F;
-  --zephyr-dark-muted: #9FB0D3;
-  --zephyr-dark-accent: #3B6CFF;
-  --zephyr-light-bg: #EEF3FC;
-  --zephyr-light-ink: #0A1022;
+  --zephyr-dark-base: #0E0B2B;
+  --zephyr-dark-raised: #171340;
+  --zephyr-dark-border: rgba(255, 255, 255, 0.08);
+  --zephyr-dark-muted: #A9A4CC;
+  --zephyr-accent-gradient: linear-gradient(135deg, #6366F1 0%, #8B5CF6 55%, #22D3EE 100%);
+  --zephyr-light-bg: #F6F5FF;
+  --zephyr-light-ink: #0E0B2B;
   --zp-canvas: #05070d;
   --zp-surface: rgba(12, 17, 32, 0.88);
   --zp-surface-alt: rgba(7, 11, 24, 0.94);
@@ -1228,13 +1228,13 @@ body.light-theme .zp-mesh-spotlight {
   animation: zpMeshDrift3 32s ease-in-out infinite alternate;
 }
 body.light-theme .zp-mesh-indigo {
-  background: radial-gradient(circle, rgba(79, 70, 229, 0.14) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.13) 0%, transparent 70%);
 }
 body.light-theme .zp-mesh-emerald {
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.11) 0%, transparent 70%);
 }
 body.light-theme .zp-mesh-violet {
-  background: radial-gradient(circle, rgba(14, 165, 233, 0.12) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.11) 0%, transparent 70%);
 }
 
 /* Layer B: Whisper-quiet 48px base grid + cursor-illuminated 48px grid */
@@ -1261,8 +1261,8 @@ body.light-theme .zp-grid-base {
 }
 body.light-theme .zp-grid-lit {
   background-image:
-    linear-gradient(to right, rgba(79, 70, 229, 0.15) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(79, 70, 229, 0.15) 1px, transparent 1px);
+    linear-gradient(to right, rgba(99, 102, 241, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(99, 102, 241, 0.16) 1px, transparent 1px);
 }
 
 /* Layer C: Tactile Micro Film-Grain Overlay (eliminates banding) */
@@ -1322,17 +1322,28 @@ body.light-theme .zp-pricing-spotlight {
 }
 
 /* ========================================================================= */
-/* 11. DEEP MIDNIGHT NAVY NAVBAR (.day-dark-nav) & PANEL (.day-dark-panel)   */
-/*     Tokens: --zephyr-dark-base #0B1630 | raised #13224A | border #22345F  */
-/*             accent #3B6CFF | muted #9FB0D3 | light #EEF3FC | ink #0A1022  */
+/* 11. AURORA INDIGO NAVBAR (.day-dark-nav) & PANEL (.day-dark-panel)        */
+/*     Tokens: base #0E0B2B | raised #171340 | border rgba(255,255,255,.08)  */
+/*             gradient #6366F1->#8B5CF6->#22D3EE | light #F6F5FF            */
 /* ========================================================================= */
+/* Harmonized Hero Gradient Accent Headline on #F6F5FF */
+html body.light-theme .hero-headline {
+  color: var(--zephyr-light-ink) !important;
+}
+html body.light-theme .hero-gradient-text {
+  background: linear-gradient(95deg, #4F46E5 0%, #7C3AED 55%, #0891B2 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
 /* Outer Top Navbar */
 html body.light-theme header.day-dark-nav {
-  background: rgba(11, 22, 48, 0.96) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  background: linear-gradient(90deg, rgba(14, 11, 43, 0.96) 0%, rgba(20, 16, 56, 0.96) 50%, rgba(14, 11, 43, 0.96) 100%) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
   border-bottom: 1px solid var(--zephyr-dark-border) !important;
-  box-shadow: 0 12px 32px -12px rgba(11, 22, 48, 0.42) !important;
+  box-shadow: 0 12px 32px -12px rgba(14, 11, 43, 0.45) !important;
 }
 html body.light-theme header.day-dark-nav a[href="/"],
 html body.light-theme header.day-dark-nav a[href="/"] span {
@@ -1359,8 +1370,8 @@ html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontP
   background: transparent !important;
 }
 html body.light-theme header.day-dark-nav #navStorefrontPill {
-  background: rgba(16, 185, 129, 0.18) !important;
-  border: 1px solid rgba(52, 211, 153, 0.40) !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+  border: 1px solid rgba(52, 211, 153, 0.36) !important;
   color: #34D399 !important;
   box-shadow: none !important;
 }
@@ -1368,23 +1379,22 @@ html body.light-theme header.day-dark-nav #navStorefrontPill span {
   color: #34D399 !important;
 }
 html body.light-theme header.day-dark-nav #navStorefrontPill:hover {
-  background: rgba(16, 185, 129, 0.28) !important;
+  background: rgba(16, 185, 129, 0.26) !important;
 }
 html body.light-theme header.day-dark-nav #zpNavbarBtn {
-  background: rgba(16, 185, 129, 0.15) !important;
-  border: 1px solid rgba(52, 211, 153, 0.34) !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+  border: 1px solid rgba(52, 211, 153, 0.32) !important;
   color: #6EE7B7 !important;
 }
 html body.light-theme header.day-dark-nav #zpNavbarBtn span {
   color: #6EE7B7 !important;
 }
 html body.light-theme header.day-dark-nav #zpNavbarBtn:hover {
-  background: rgba(16, 185, 129, 0.25) !important;
+  background: rgba(16, 185, 129, 0.24) !important;
 }
 
 /* Right Navbar Pills */
 html body.light-theme header.day-dark-nav #worldLangSelect,
-html body.light-theme header.day-dark-nav #themeToggleBtn,
 html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"],
 html body.light-theme header.day-dark-nav a[href="/dashboard"],
 html body.light-theme header.day-dark-nav a[href="/dashboard"].header-pill,
@@ -1401,25 +1411,22 @@ html body.light-theme header.day-dark-nav #userEmailBadge {
   color: #F8FAFC !important;
 }
 html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"] svg {
-  color: #60A5FA !important;
-}
-html body.light-theme header.day-dark-nav #themeToggleBtn span {
-  color: #FBBF24 !important;
+  color: #22D3EE !important;
 }
 html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"]:hover,
 html body.light-theme header.day-dark-nav a[href="/dashboard"]:hover {
-  border-color: var(--zephyr-dark-accent) !important;
+  border-color: rgba(139, 92, 246, 0.55) !important;
   color: #FFFFFF !important;
 }
 html body.light-theme header.day-dark-nav #headerTierBadge {
-  background: var(--zephyr-dark-accent) !important;
-  border: 1px solid rgba(59, 108, 255, 0.65) !important;
+  background: var(--zephyr-accent-gradient) !important;
+  border: none !important;
   color: #FFFFFF !important;
 }
 html body.light-theme header.day-dark-nav #worldLangSelect option {
   background: var(--zephyr-dark-base) !important;
   background-color: var(--zephyr-dark-base) !important;
-  color: #F8FAFC !important;
+  color: #FFFFFF !important;
 }
 html body.light-theme header.day-dark-nav #navAuthBtn {
   background: rgba(244, 63, 94, 0.16) !important;
@@ -1431,11 +1438,13 @@ html body.light-theme header.day-dark-nav #navAuthBtn:hover {
   color: #FECDD3 !important;
 }
 
-/* Deep Midnight Navy Hero Transfer Widget (.day-dark-panel) */
+/* Aurora Indigo Hero Transfer Panel With Depth & Glow (.day-dark-panel) */
 html body.light-theme .day-dark-panel {
-  background: var(--zephyr-dark-base) !important;
-  border: 1px solid var(--zephyr-dark-border) !important;
-  box-shadow: 0 28px 64px -16px rgba(11, 22, 48, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+  background:
+    radial-gradient(120% 80% at 85% 0%, rgba(139, 92, 246, 0.22) 0%, rgba(34, 211, 238, 0.09) 35%, rgba(14, 11, 43, 0) 65%),
+    linear-gradient(165deg, #130F38 0%, #0E0B2B 60%, #0A0821 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: 0 32px 72px -16px rgba(14, 11, 43, 0.48), 0 0 40px -12px rgba(99, 102, 241, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
   color: #F8FAFC !important;
 }
 html body.light-theme .day-dark-panel .border-white\/10,
@@ -1450,9 +1459,9 @@ html body.light-theme .day-dark-panel .mode-tab-track {
 }
 html body.light-theme .day-dark-panel #modeLinkBtn.bg-indigo-600,
 html body.light-theme .day-dark-panel #modeEmailBtn.bg-indigo-600 {
-  background: var(--zephyr-dark-accent) !important;
+  background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 60%, #22D3EE 100%) !important;
   color: #FFFFFF !important;
-  box-shadow: 0 4px 14px rgba(59, 108, 255, 0.35) !important;
+  box-shadow: 0 4px 18px rgba(99, 102, 241, 0.42) !important;
 }
 html body.light-theme .day-dark-panel #modeLinkBtn.inactive-tab,
 html body.light-theme .day-dark-panel #modeEmailBtn.inactive-tab {
@@ -1466,19 +1475,20 @@ html body.light-theme .day-dark-panel #modeEmailBtn.inactive-tab:hover {
 
 /* Tier Cap Badge */
 html body.light-theme .day-dark-panel #tierCapBadge {
-  background: var(--zephyr-dark-raised) !important;
-  border: 1px solid var(--zephyr-dark-border) !important;
-  color: #93C5FD !important;
+  background: rgba(99, 102, 241, 0.14) !important;
+  border: 1px solid rgba(139, 92, 246, 0.30) !important;
+  color: #C4B5FD !important;
 }
 
 /* Add files / Add folders Dropzones */
 html body.light-theme .day-dark-panel .drop-zone-btn {
-  background: var(--zephyr-dark-raised) !important;
-  border: 1.5px dashed var(--zephyr-dark-border) !important;
+  background: rgba(23, 19, 64, 0.82) !important;
+  border: 1.5px dashed rgba(255, 255, 255, 0.14) !important;
 }
 html body.light-theme .day-dark-panel .drop-zone-btn:hover {
-  background: var(--zephyr-dark-raised) !important;
-  border-color: var(--zephyr-dark-accent) !important;
+  background: rgba(23, 19, 64, 0.94) !important;
+  border-color: #8B5CF6 !important;
+  box-shadow: inset 0 0 24px rgba(99, 102, 241, 0.14) !important;
 }
 html body.light-theme .day-dark-panel .drop-zone-btn span:first-of-type {
   color: #FFFFFF !important;
@@ -1487,15 +1497,15 @@ html body.light-theme .day-dark-panel .drop-zone-btn span:last-of-type {
   color: var(--zephyr-dark-muted) !important;
 }
 html body.light-theme .day-dark-panel .drop-zone-btn > div {
-  background: rgba(59, 108, 255, 0.18) !important;
-  border-color: rgba(59, 108, 255, 0.36) !important;
+  background: rgba(99, 102, 241, 0.20) !important;
+  border-color: rgba(139, 92, 246, 0.38) !important;
 }
 html body.light-theme .day-dark-panel .drop-zone-btn svg {
-  color: #93C5FD !important;
+  color: #C4B5FD !important;
 }
 html body.light-theme .day-dark-panel .drop-zone-btn:nth-of-type(2) > div {
-  background: rgba(8, 145, 178, 0.20) !important;
-  border-color: rgba(103, 232, 249, 0.36) !important;
+  background: rgba(34, 211, 238, 0.16) !important;
+  border-color: rgba(34, 211, 238, 0.36) !important;
 }
 html body.light-theme .day-dark-panel .drop-zone-btn:nth-of-type(2) svg {
   color: #67E8F9 !important;
@@ -1503,17 +1513,17 @@ html body.light-theme .day-dark-panel .drop-zone-btn:nth-of-type(2) svg {
 
 /* Labels, Headings & Body Copy */
 html body.light-theme .day-dark-panel :is(h2, h3, h4, h5, strong) {
-  color: #F8FAFC !important;
+  color: #FFFFFF !important;
 }
 html body.light-theme .day-dark-panel label {
-  color: #E2E8F0 !important;
+  color: #E2E0F5 !important;
   font-weight: 600 !important;
 }
 html body.light-theme .day-dark-panel p {
   color: var(--zephyr-dark-muted) !important;
 }
 
-/* ALL Form Controls (explicitly beats global body.light-theme input rules) */
+/* ALL Form Controls */
 html body.light-theme .day-dark-panel :is(input[type="text"], input[type="email"], input[type="number"], input[type="password"], input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]), textarea, select) {
   background: var(--zephyr-dark-raised) !important;
   background-color: var(--zephyr-dark-raised) !important;
@@ -1523,10 +1533,11 @@ html body.light-theme .day-dark-panel :is(input[type="text"], input[type="email"
 }
 html body.light-theme .day-dark-panel :is(input[type="text"], input[type="email"], input[type="number"], input[type="password"], textarea)::placeholder {
   color: var(--zephyr-dark-muted) !important;
-  opacity: 0.85 !important;
+  opacity: 0.8 !important;
 }
 html body.light-theme .day-dark-panel :is(input[type="text"], input[type="email"], input[type="number"], input[type="password"], textarea, select):focus {
-  border-color: var(--zephyr-dark-accent) !important;
+  border-color: #8B5CF6 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22) !important;
   outline: none !important;
 }
 html body.light-theme .day-dark-panel select option {
@@ -1539,32 +1550,32 @@ html body.light-theme .day-dark-panel select option {
 html body.light-theme .day-dark-panel button[onclick*="openZephyrDraftModal"],
 html body.light-theme .day-dark-panel button[onclick*="toggleSecurityOptions"] {
   background: var(--zephyr-dark-raised) !important;
-  border: 1px solid var(--zephyr-dark-border) !important;
-  color: #F1F5F9 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  color: #F1F0FA !important;
 }
 html body.light-theme .day-dark-panel button[onclick*="openZephyrDraftModal"] span,
 html body.light-theme .day-dark-panel button[onclick*="toggleSecurityOptions"] span {
-  color: #F1F5F9 !important;
+  color: #F1F0FA !important;
 }
 html body.light-theme .day-dark-panel button[onclick*="toggleSecurityOptions"] svg {
-  color: #93C5FD !important;
+  color: #C4B5FD !important;
 }
 html body.light-theme .day-dark-panel button[onclick*="openZephyrDraftModal"]:hover,
 html body.light-theme .day-dark-panel button[onclick*="toggleSecurityOptions"]:hover {
-  border-color: var(--zephyr-dark-accent) !important;
+  border-color: #8B5CF6 !important;
   color: #FFFFFF !important;
 }
 
 /* Security Drawer */
 html body.light-theme .day-dark-panel #securityDrawer {
-  background: var(--zephyr-dark-raised) !important;
+  background: rgba(23, 19, 64, 0.88) !important;
   border: 1px solid var(--zephyr-dark-border) !important;
 }
 
 /* Pay-to-Unlock Escrow Bar */
 html body.light-theme .day-dark-panel .paywall-feature-card {
-  background: var(--zephyr-dark-raised) !important;
-  border: 1px solid rgba(52, 211, 153, 0.32) !important;
+  background: linear-gradient(135deg, rgba(23, 19, 64, 0.92) 0%, rgba(16, 42, 56, 0.62) 100%) !important;
+  border: 1px solid rgba(34, 211, 238, 0.26) !important;
 }
 html body.light-theme .day-dark-panel .paywall-title {
   color: #FFFFFF !important;
@@ -1573,10 +1584,10 @@ html body.light-theme .day-dark-panel .paywall-subtitle {
   color: var(--zephyr-dark-muted) !important;
 }
 html body.light-theme .day-dark-panel .paywall-feature-card .text-emerald-500 {
-  color: #34D399 !important;
+  color: #22D3EE !important;
 }
 html body.light-theme .day-dark-panel #paywallToggle:not(:checked) + div {
-  background-color: var(--zephyr-dark-border) !important;
+  background-color: rgba(255, 255, 255, 0.16) !important;
   border: none !important;
 }
 html body.light-theme .day-dark-panel #paywallToggle:not(:checked) + div::after {
@@ -1589,7 +1600,7 @@ html body.light-theme .day-dark-panel #paywallPriceContainer {
   border-top-color: var(--zephyr-dark-border) !important;
 }
 html body.light-theme .day-dark-panel #paywallPriceContainer span {
-  color: #E2E8F0 !important;
+  color: #E2E0F5 !important;
 }
 html body.light-theme .day-dark-panel #paywallPriceInput {
   background: var(--zephyr-dark-base) !important;
@@ -1597,30 +1608,31 @@ html body.light-theme .day-dark-panel #paywallPriceInput {
   color: #34D399 !important;
 }
 
-/* Primary Transfer Button & States */
+/* Primary Transfer CTA Button & States */
 html body.light-theme .day-dark-panel #transferBtn,
 html body.light-theme .day-dark-panel #clientDropSubmitBtn,
 html body.light-theme .day-dark-panel #verifyOtpSubmitBtn {
-  background: linear-gradient(135deg, #3B6CFF 0%, #4F46E5 50%, #059669 100%) !important;
+  background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 52%, #22D3EE 100%) !important;
   color: #FFFFFF !important;
+  box-shadow: 0 10px 28px -6px rgba(99, 102, 241, 0.50) !important;
   border: none !important;
 }
 html body.light-theme .day-dark-panel #selectedFilesSummary {
-  background: var(--zephyr-dark-raised) !important;
-  border: 1px solid rgba(59, 108, 255, 0.38) !important;
+  background: rgba(99, 102, 241, 0.16) !important;
+  border: 1px solid rgba(139, 92, 246, 0.36) !important;
 }
 html body.light-theme .day-dark-panel #selectedFilesCountText span,
 html body.light-theme .day-dark-panel #selectedFilesList {
   color: #F8FAFC !important;
 }
 html body.light-theme .day-dark-panel #selectedFilesSizeText {
-  color: #93C5FD !important;
+  color: #C4B5FD !important;
 }
 html body.light-theme .day-dark-panel #progressBox span#progressStatus {
-  color: #E2E8F0 !important;
+  color: #E2E0F5 !important;
 }
 html body.light-theme .day-dark-panel #progressBox span#progressPercent {
-  color: #93C5FD !important;
+  color: #C4B5FD !important;
 }
 html body.light-theme .day-dark-panel #resultBox label {
   color: #34D399 !important;
@@ -1628,10 +1640,10 @@ html body.light-theme .day-dark-panel #resultBox label {
 html body.light-theme .day-dark-panel #shareUrlInput {
   background: var(--zephyr-dark-base) !important;
   border: 1px solid var(--zephyr-dark-border) !important;
-  color: #93C5FD !important;
+  color: #C4B5FD !important;
 }
 html body.light-theme .day-dark-panel #resultBox button {
-  background: var(--zephyr-dark-accent) !important;
+  background: var(--zephyr-accent-gradient) !important;
   color: #FFFFFF !important;
 }
 html body.light-theme .day-dark-panel #resultBox .text-amber-300,
@@ -1645,7 +1657,7 @@ html body.light-theme .day-dark-panel #transferVerificationView button[onclick*=
 }
 html body.light-theme .day-dark-panel #transferVerificationView a,
 html body.light-theme .day-dark-panel #transferVerificationView #resendOtpBtn {
-  color: #93C5FD !important;
+  color: #C4B5FD !important;
 }
 
 .zp-delay-1 { animation-delay: -2.2s !important; }
