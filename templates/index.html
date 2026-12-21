@@ -16,10 +16,13 @@
         navigator.serviceWorker.register('/static/sw.js').catch(console.error);
       }
     </script>
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   
   <style>
@@ -4438,34 +4441,159 @@ function saveZephyrDraft() {
         const data = await res.json();
 
         let loadedTotal = 0;
-        
-        for (let i = 0; i < selectedFiles.length; i++) {
-          const file = selectedFiles[i];
-          const safeName = (file.webkitRelativePath || file.name).replace(/[^a-zA-Z0-9_\-\.]/g, "_");
-          progressStatus.innerText = `Uploading file ${i + 1} of ${selectedFiles.length}...`;
+        const _txStartTs = performance.now();
 
-          await new Promise((resolve, reject) => {
+        function _putBlobToR2(url, blob, contentType, onProg) {
+          return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open("POST", `/api/upload-file/${data.share_id}?filename=${encodeURIComponent(safeName)}`, true);
+            xhr.open("PUT", url, true);
+            if (contentType) xhr.setRequestHeader("Content-Type", contentType);
             xhr.upload.onprogress = (e) => {
-              if (e.lengthComputable) {
-                const currentLoaded = loadedTotal + e.loaded;
-                const pct = Math.round((currentLoaded / overallSize) * 80) + 10;
-                progressBar.style.width = `${pct}%`;
-                progressPercent.innerText = `${pct}%`;
-              }
+              if (e.lengthComputable && onProg) onProg(e.loaded);
             };
             xhr.onload = () => {
               if (xhr.status >= 200 && xhr.status < 300) {
-                loadedTotal += file.size;
-                resolve();
+                resolve({ etag: xhr.getResponseHeader("ETag") || "" });
               } else {
-                reject(new Error("Upload failed for " + safeName));
+                reject(new Error(`Direct R2 PUT HTTP ${xhr.status}`));
               }
             };
-            xhr.onerror = () => reject(new Error("Network error"));
-            xhr.send(file);
+            xhr.onerror = () => reject(new Error("R2 CORS or network error"));
+            xhr.send(blob);
           });
+        }
+
+        function _updateTransferProgress(currentLoaded, labelPrefix) {
+          const pct = Math.min(96, Math.round((currentLoaded / Math.max(1, overallSize)) * 86) + 10);
+          const elapsed = Math.max(0.05, (performance.now() - _txStartTs) / 1000);
+          const mbps = (currentLoaded / (1024 * 1024)) / elapsed;
+          progressBar.style.width = `${pct}%`;
+          progressPercent.innerText = `${pct}%`;
+          progressStatus.innerText = `${labelPrefix} • ${mbps.toFixed(1)} MB/s`;
+        }
+
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const file = selectedFiles[i];
+          const safeName = (file.webkitRelativePath || file.name).replace(/[^a-zA-Z0-9_\-\.]/g, "_");
+          const contentType = file.type || "application/octet-stream";
+          const lbl = `Uploading ${i + 1}/${selectedFiles.length} (Direct R2)`;
+          progressStatus.innerText = `${lbl}...`;
+
+          try {
+            if (file.size > 25 * 1024 * 1024) {
+              // Parallel 10 MB S3 multipart direct upload to R2
+              const initRes = await fetch("/api/uploads/multipart/init", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  mode: "transfer",
+                  share_id: data.share_id,
+                  filename: safeName,
+                  file_size: file.size,
+                  content_type: contentType
+                })
+              });
+              const initData = await initRes.json();
+              if (!initRes.ok) throw new Error(initData.detail || "Multipart init failed");
+              const partSize = initData.part_size_bytes || (10 * 1024 * 1024);
+              const totalParts = initData.total_parts;
+              const partLoaded = new Array(totalParts).fill(0);
+              const partsOut = [];
+              let nextPart = 1;
+
+              async function txWorker() {
+                while (nextPart <= totalParts) {
+                  const pNum = nextPart++;
+                  const start = (pNum - 1) * partSize;
+                  const chunk = file.slice(start, Math.min(file.size, start + partSize));
+                  const prRes = await fetch("/api/uploads/multipart/presign-part", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ object_key: initData.object_key, upload_id: initData.upload_id, part_number: pNum })
+                  });
+                  const prData = await prRes.json();
+                  if (!prRes.ok) throw new Error(prData.detail || "Part presign failed");
+                  const putR = await _putBlobToR2(prData.upload_url, chunk, null, (ld) => {
+                    partLoaded[pNum - 1] = ld;
+                    _updateTransferProgress(loadedTotal + partLoaded.reduce((a, b) => a + b, 0), lbl);
+                  });
+                  partLoaded[pNum - 1] = chunk.size;
+                  partsOut.push({ PartNumber: pNum, ETag: putR.etag });
+                }
+              }
+
+              await Promise.all(Array.from({ length: Math.min(4, totalParts) }, () => txWorker()));
+              const finRes = await fetch("/api/uploads/multipart/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  mode: "transfer",
+                  share_id: data.share_id,
+                  object_key: initData.object_key,
+                  upload_id: initData.upload_id,
+                  filename: safeName,
+                  file_size: file.size,
+                  content_type: contentType,
+                  parts: partsOut
+                })
+              });
+              if (!finRes.ok) throw new Error("Multipart finalize failed");
+              loadedTotal += file.size;
+            } else {
+              const pRes = await fetch("/api/uploads/presign", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  mode: "transfer",
+                  share_id: data.share_id,
+                  filename: safeName,
+                  file_size: file.size,
+                  content_type: contentType
+                })
+              });
+              const pData = await pRes.json();
+              if (!pRes.ok) throw new Error(pData.detail || "Presign failed");
+              await _putBlobToR2(pData.upload_url, file, pData.content_type || contentType, (ld) => {
+                _updateTransferProgress(loadedTotal + ld, lbl);
+              });
+              const cRes = await fetch("/api/uploads/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  mode: "transfer",
+                  share_id: data.share_id,
+                  file_id: pData.file_id,
+                  object_key: pData.object_key,
+                  filename: safeName,
+                  file_size: file.size,
+                  content_type: pData.content_type || contentType
+                })
+              });
+              if (!cRes.ok) throw new Error("Upload finalize failed");
+              loadedTotal += file.size;
+            }
+          } catch (directErr) {
+            console.warn("[Zephyr Direct R2] Falling back to server upload (check R2 CORS):", directErr.message);
+            await new Promise((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              xhr.open("POST", `/api/upload-file/${data.share_id}?filename=${encodeURIComponent(safeName)}`, true);
+              xhr.upload.onprogress = (e) => {
+                if (e.lengthComputable) {
+                  _updateTransferProgress(loadedTotal + e.loaded, `Uploading ${i + 1}/${selectedFiles.length}`);
+                }
+              };
+              xhr.onload = () => {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                  loadedTotal += file.size;
+                  resolve();
+                } else {
+                  reject(new Error("Upload failed for " + safeName));
+                }
+              };
+              xhr.onerror = () => reject(new Error("Network error"));
+              xhr.send(file);
+            });
+          }
         }
 
         progressBar.style.width = "100%";

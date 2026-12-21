@@ -32,6 +32,11 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel
 from fastapi import FastAPI, Request, HTTPException, status, Form, File, UploadFile, Query
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+try:
+    from fastapi.responses import ORJSONResponse
+    _DEFAULT_JSON_RESPONSE = ORJSONResponse
+except Exception:
+    _DEFAULT_JSON_RESPONSE = JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
@@ -39,6 +44,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
 import psycopg2
+from psycopg2 import pool as pg_pool
 from psycopg2.extras import RealDictCursor
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -72,6 +78,7 @@ SUPERSONIC_FAVICON_SVG = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0
 app = FastAPI(
     title="Zephyr Drive & Transfer API",
     version="3.5.0",
+    default_response_class=_DEFAULT_JSON_RESPONSE,
 )
 
 import os
@@ -94,11 +101,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# --- Zero-Leak Strict Security Headers + Static Asset Cache Middleware ---
+# --- Zero-Leak Strict Security Headers + Static Asset Cache + Server-Timing Middleware ---
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        _t0 = time.perf_counter()
         response: Response = await call_next(request)
+        _dur_ms = round((time.perf_counter() - _t0) * 1000.0, 2)
         path = request.url.path
+        response.headers["Server-Timing"] = f"app;dur={_dur_ms}"
+        response.headers["X-Response-Time-ms"] = str(_dur_ms)
         response.headers["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/embed/"):
             response.headers["Content-Security-Policy"] = "frame-ancestors *"
@@ -151,13 +162,140 @@ DODO_API_KEY = os.getenv("DODO_API_KEY", "").strip()
 # Real-ESRGAN AI Super HD Upscaler Token (Replicate)
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN", "").strip()
 
-def get_db():
-    if not DATABASE_URL:
-        raise HTTPException(status_code=500, detail="DATABASE_URL environment variable is missing.")
+# --- Persistent Thread-Safe PostgreSQL Connection Pool (Supabase Transaction Pooler Ready) ---
+_DB_POOL_LOCK = threading.Lock()
+_DB_POOL: Optional[pg_pool.ThreadedConnectionPool] = None
+
+def _normalized_db_url() -> str:
     conn_str = DATABASE_URL
     if conn_str.startswith("postgres://"):
         conn_str = conn_str.replace("postgres://", "postgresql://", 1)
-    return psycopg2.connect(conn_str, cursor_factory=RealDictCursor)
+    return conn_str
+
+def _init_db_pool():
+    global _DB_POOL
+    if not DATABASE_URL:
+        return None
+    with _DB_POOL_LOCK:
+        if _DB_POOL is not None and not _DB_POOL.closed:
+            return _DB_POOL
+        conn_str = _normalized_db_url()
+        # Compatible with Supabase Transaction Pooler (port 6543, no server-side prepared statements)
+        _DB_POOL = pg_pool.ThreadedConnectionPool(
+            minconn=2,
+            maxconn=12,
+            dsn=conn_str,
+            cursor_factory=RealDictCursor,
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=5,
+        )
+        print("[DB POOL]: ThreadedConnectionPool initialized (min=2, max=12).", flush=True)
+        return _DB_POOL
+
+def _close_db_pool():
+    global _DB_POOL
+    with _DB_POOL_LOCK:
+        if _DB_POOL is not None:
+            try:
+                _DB_POOL.closeall()
+                print("[DB POOL]: Closed cleanly.", flush=True)
+            except Exception as ex:
+                print(f"[DB POOL CLOSE NOTICE]: {ex}", flush=True)
+            _DB_POOL = None
+
+class _PooledConnection:
+    """Proxy returning psycopg2 connections safely to ThreadedConnectionPool on .close()."""
+    def __init__(self, raw_conn, pool_ref):
+        self._conn = raw_conn
+        self._pool = pool_ref
+        self._returned = False
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def close(self):
+        if self._returned:
+            return
+        self._returned = True
+        raw = self._conn
+        pool_ref = self._pool
+        if pool_ref is None or pool_ref.closed:
+            try:
+                raw.close()
+            except Exception:
+                pass
+            return
+        is_dead = False
+        try:
+            if raw.closed:
+                is_dead = True
+            elif not raw.autocommit:
+                # Reset any uncommitted transaction before returning to pool
+                tx_status = raw.get_transaction_status()
+                if tx_status != psycopg2.extensions.TRANSACTION_STATUS_IDLE:
+                    raw.rollback()
+        except Exception:
+            is_dead = True
+        try:
+            pool_ref.putconn(raw, close=is_dead)
+        except Exception:
+            try:
+                raw.close()
+            except Exception:
+                pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is not None:
+            try:
+                self._conn.rollback()
+            except Exception:
+                pass
+        self.close()
+        return False
+
+def get_db():
+    if not DATABASE_URL:
+        raise HTTPException(status_code=500, detail="DATABASE_URL environment variable is missing.")
+    pool_ref = _DB_POOL
+    if pool_ref is None or pool_ref.closed:
+        try:
+            pool_ref = _init_db_pool()
+        except Exception as pool_err:
+            print(f"[DB POOL FALLBACK]: {pool_err}", flush=True)
+            return psycopg2.connect(_normalized_db_url(), cursor_factory=RealDictCursor)
+
+    for _attempt in range(2):
+        raw_conn = None
+        try:
+            raw_conn = pool_ref.getconn()
+            if raw_conn.closed:
+                pool_ref.putconn(raw_conn, close=True)
+                continue
+            # Lightweight liveness test for dropped idle Supabase connections
+            with raw_conn.cursor() as _ping:
+                _ping.execute("SELECT 1")
+            if not raw_conn.autocommit:
+                raw_conn.rollback()
+            return _PooledConnection(raw_conn, pool_ref)
+        except Exception as conn_err:
+            if raw_conn is not None:
+                try:
+                    pool_ref.putconn(raw_conn, close=True)
+                except Exception:
+                    pass
+            if _attempt == 1:
+                print(f"[DB POOL RECONNECT FALLBACK]: {conn_err}", flush=True)
+                return psycopg2.connect(_normalized_db_url(), cursor_factory=RealDictCursor)
+    return psycopg2.connect(_normalized_db_url(), cursor_factory=RealDictCursor)
+
+@app.on_event("shutdown")
+def shutdown_db_pool():
+    _close_db_pool()
 
 PLAN_CONFIG = {
     "free":  {"name": "Free Starter", "price": 0.00, "quota": 5 * 1024**3,   "single_mb": 2048,  "esign_daily": 7},
@@ -445,7 +583,10 @@ def init_db_schema():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
             "ALTER TABLE shares ADD COLUMN IF NOT EXISTS message TEXT;",
             "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS dodo_subscription_id VARCHAR(120);",
-            "CREATE INDEX IF NOT EXISTS idx_user_subs_user ON user_subscriptions (user_id);"
+            "CREATE INDEX IF NOT EXISTS idx_user_subs_user ON user_subscriptions (user_id);",
+            "CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));",
+            "CREATE INDEX IF NOT EXISTS idx_drive_files_user_id ON drive_files (user_id);",
+            "CREATE INDEX IF NOT EXISTS idx_drive_files_is_listed ON drive_files (is_listed);",
         ]
 
         for m in migrations:
@@ -4128,6 +4269,327 @@ async def upload_drive_file(request: Request, filename: str, user_id: str):
 
     return {"status": "success", "file_id": file_id}
 
+# =====================================================================
+# DIRECT BROWSER -> CLOUDFLARE R2 PRESIGNED & MULTIPART UPLOAD PIPELINE
+# =====================================================================
+MULTIPART_THRESHOLD_BYTES = 25 * 1024 * 1024  # 25 MB
+MULTIPART_PART_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB per parallel chunk
+
+def _safe_r2_filename(name: str) -> str:
+    base = os.path.basename((name or "file").strip()) or "file"
+    return re.sub(r"[^a-zA-Z0-9_\-\.\s]", "_", base)[:200] or "file"
+
+def _check_vault_quota_for_upload(conn, user_id: str, file_size: int):
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT tier, storage_used_bytes, storage_quota_bytes, plan_price, subscription_end_at FROM users WHERE user_id::text = %s::text LIMIT 1",
+        (user_id,),
+    )
+    user = cursor.fetchone()
+    if not user:
+        cursor.execute(
+            "INSERT INTO users (user_id, tier, storage_used_bytes, storage_quota_bytes) VALUES (%s, 'free', 0, 5368709120)",
+            (user_id,),
+        )
+        conn.commit()
+        used = 0
+        quota = 5368709120
+    else:
+        used = int(user.get("storage_used_bytes") or 0)
+        _, quota, _ = resolve_user_tier(user)
+    if (used + file_size) > quota:
+        raise HTTPException(status_code=403, detail="Drive storage quota exceeded. Upgrade your plan for more space.")
+
+def _check_transfer_limit_for_upload(request: Request, conn, file_size: int):
+    user_email = (
+        request.cookies.get("user_email")
+        or request.cookies.get("email")
+        or request.cookies.get("zephyr_email")
+        or request.cookies.get("auth_email")
+        or ""
+    )
+    if not user_email and hasattr(request, "session"):
+        try:
+            user_email = request.session.get("user_email", "")
+        except Exception:
+            user_email = ""
+    try:
+        true_active_plan = get_highest_active_plan(user_email, conn)
+    except Exception:
+        true_active_plan = "free"
+    transfer_limits_gb = {"pro": 200, "plus": 80, "lite": 50, "micro": 25, "free": 2}
+    max_transfer_gb = transfer_limits_gb.get(true_active_plan, 2)
+    max_transfer_bytes = max_transfer_gb * 1024 * 1024 * 1024
+    if file_size > max_transfer_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Transfer limit exceeded. Your {true_active_plan.title()} plan allows a maximum of {max_transfer_gb} GB per file.",
+        )
+
+@app.post("/api/uploads/presign")
+async def presign_direct_upload(request: Request, payload: dict):
+    """Generates a local SigV4 presigned PUT URL for direct Browser -> Cloudflare R2 uploads (<1ms)."""
+    mode = str(payload.get("mode") or "vault").strip().lower()
+    raw_filename = str(payload.get("filename") or "").strip()
+    if not raw_filename:
+        raise HTTPException(status_code=400, detail="filename is required.")
+    file_size = max(0, int(payload.get("file_size") or 0))
+    content_type = str(payload.get("content_type") or "").strip()
+    if not content_type:
+        guessed, _ = mimetypes.guess_type(raw_filename)
+        content_type = guessed or "application/octet-stream"
+
+    safe_name = _safe_r2_filename(raw_filename)
+    file_id = uuid.uuid4().hex
+
+    def _authorize_sync():
+        conn = get_db()
+        try:
+            if mode == "transfer":
+                share_id = str(payload.get("share_id") or "").strip()
+                if not share_id:
+                    raise HTTPException(status_code=400, detail="share_id is required for transfer uploads.")
+                cur = conn.cursor()
+                cur.execute("SELECT id FROM shares WHERE id = %s LIMIT 1", (share_id,))
+                if not cur.fetchone():
+                    raise HTTPException(status_code=404, detail="Vault transfer record not found.")
+                _check_transfer_limit_for_upload(request, conn, file_size)
+                return f"transfers/{share_id}/{safe_name}"
+            else:
+                user_id = str(payload.get("user_id") or "").strip()
+                if not user_id:
+                    raise HTTPException(status_code=401, detail="user_id is required for vault uploads.")
+                _check_vault_quota_for_upload(conn, user_id, file_size)
+                return f"drive/{user_id}/{file_id}_{safe_name}"
+        finally:
+            conn.close()
+
+    object_key = await asyncio.to_thread(_authorize_sync)
+
+    try:
+        upload_url = s3_client.generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": R2_BUCKET_NAME,
+                "Key": object_key,
+                "ContentType": content_type,
+            },
+            ExpiresIn=3600,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not generate R2 presigned URL: {str(e)}")
+
+    return {
+        "upload_url": upload_url,
+        "object_key": object_key,
+        "file_id": file_id,
+        "content_type": content_type,
+        "safe_filename": safe_name,
+        "multipart_recommended": file_size > MULTIPART_THRESHOLD_BYTES,
+        "part_size_bytes": MULTIPART_PART_SIZE_BYTES,
+    }
+
+@app.post("/api/uploads/complete")
+async def complete_direct_upload(payload: dict):
+    """Records a completed direct-to-R2 PUT upload in PostgreSQL and returns the new file row immediately."""
+    mode = str(payload.get("mode") or "vault").strip().lower()
+    object_key = str(payload.get("object_key") or "").strip()
+    file_id = str(payload.get("file_id") or uuid.uuid4().hex).strip()
+    raw_filename = str(payload.get("filename") or "").strip() or os.path.basename(object_key)
+    file_size = max(0, int(payload.get("file_size") or 0))
+    content_type = str(payload.get("content_type") or "application/octet-stream").strip()
+    if not object_key:
+        raise HTTPException(status_code=400, detail="object_key is required.")
+
+    # Verify uploaded size from R2 when available (non-fatal fallback to client-reported size)
+    try:
+        head = await asyncio.to_thread(s3_client.head_object, Bucket=R2_BUCKET_NAME, Key=object_key)
+        r2_size = int(head.get("ContentLength") or 0)
+        if r2_size > 0:
+            file_size = r2_size
+    except Exception:
+        pass
+
+    def _persist_sync():
+        conn = get_db()
+        cur = conn.cursor()
+        try:
+            if mode == "transfer":
+                share_id = str(payload.get("share_id") or "").strip()
+                if not share_id:
+                    raise HTTPException(status_code=400, detail="share_id is required.")
+                cur.execute("SELECT id FROM share_files WHERE share_id = %s AND filename = %s LIMIT 1", (share_id, raw_filename))
+                if not cur.fetchone():
+                    filesize_mb = round(file_size / (1024 * 1024), 2)
+                    cur.execute(
+                        "INSERT INTO share_files (share_id, filename, filesize_mb, s3_key) VALUES (%s, %s, %s, %s)",
+                        (share_id, raw_filename, filesize_mb, object_key),
+                    )
+                    conn.commit()
+                return {"status": "success", "share_id": share_id, "filename": raw_filename, "size_bytes": file_size}
+            else:
+                user_id = str(payload.get("user_id") or "").strip()
+                if not user_id:
+                    raise HTTPException(status_code=401, detail="user_id is required.")
+                # Enforce ownership prefix match
+                if not object_key.startswith(f"drive/{user_id}/"):
+                    raise HTTPException(status_code=403, detail="Invalid object_key for this user.")
+                cur.execute(
+                    """
+                    INSERT INTO drive_files (id, user_id, filename, file_type, size_bytes, s3_key)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    RETURNING id, filename, file_type, size_bytes, created_at
+                    """,
+                    (file_id, user_id, raw_filename, content_type, file_size, object_key),
+                )
+                row = dict(cur.fetchone())
+                cur.execute(
+                    "UPDATE users SET storage_used_bytes = storage_used_bytes + %s WHERE user_id::text = %s::text",
+                    (file_size, user_id),
+                )
+                conn.commit()
+                return {
+                    "status": "success",
+                    "file": {
+                        "id": str(row["id"]),
+                        "filename": row["filename"],
+                        "file_type": row.get("file_type") or content_type,
+                        "size_bytes": int(row["size_bytes"]),
+                        "size_mb": round(int(row["size_bytes"]) / (1024 * 1024), 2),
+                        "created_at": str(row.get("created_at") or "")[:19],
+                        "is_listed": False,
+                        "product_title": "",
+                        "product_description": "",
+                        "category": "General",
+                        "cover_image_url": "",
+                        "price_usd": 0.0,
+                        "is_free_lead_magnet": True,
+                        "sort_order": 0,
+                    },
+                }
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=500, detail=f"Failed to finalize upload: {str(e)}")
+        finally:
+            conn.close()
+
+    return await asyncio.to_thread(_persist_sync)
+
+@app.post("/api/uploads/multipart/init")
+async def init_multipart_upload(request: Request, payload: dict):
+    """Starts an S3 multipart upload directly to Cloudflare R2 for files > 25 MB."""
+    mode = str(payload.get("mode") or "vault").strip().lower()
+    raw_filename = str(payload.get("filename") or "").strip()
+    if not raw_filename:
+        raise HTTPException(status_code=400, detail="filename is required.")
+    file_size = max(1, int(payload.get("file_size") or 0))
+    content_type = str(payload.get("content_type") or "").strip()
+    if not content_type:
+        guessed, _ = mimetypes.guess_type(raw_filename)
+        content_type = guessed or "application/octet-stream"
+
+    safe_name = _safe_r2_filename(raw_filename)
+    file_id = uuid.uuid4().hex
+
+    def _auth_sync():
+        conn = get_db()
+        try:
+            if mode == "transfer":
+                share_id = str(payload.get("share_id") or "").strip()
+                if not share_id:
+                    raise HTTPException(status_code=400, detail="share_id is required.")
+                cur = conn.cursor()
+                cur.execute("SELECT id FROM shares WHERE id = %s LIMIT 1", (share_id,))
+                if not cur.fetchone():
+                    raise HTTPException(status_code=404, detail="Vault transfer record not found.")
+                _check_transfer_limit_for_upload(request, conn, file_size)
+                return f"transfers/{share_id}/{safe_name}"
+            else:
+                user_id = str(payload.get("user_id") or "").strip()
+                if not user_id:
+                    raise HTTPException(status_code=401, detail="user_id is required.")
+                _check_vault_quota_for_upload(conn, user_id, file_size)
+                return f"drive/{user_id}/{file_id}_{safe_name}"
+        finally:
+            conn.close()
+
+    object_key = await asyncio.to_thread(_auth_sync)
+    resp = await asyncio.to_thread(
+        s3_client.create_multipart_upload,
+        Bucket=R2_BUCKET_NAME,
+        Key=object_key,
+        ContentType=content_type,
+    )
+    upload_id = resp["UploadId"]
+    total_parts = max(1, math.ceil(file_size / MULTIPART_PART_SIZE_BYTES))
+    return {
+        "upload_id": upload_id,
+        "object_key": object_key,
+        "file_id": file_id,
+        "content_type": content_type,
+        "safe_filename": safe_name,
+        "part_size_bytes": MULTIPART_PART_SIZE_BYTES,
+        "total_parts": total_parts,
+    }
+
+@app.post("/api/uploads/multipart/presign-part")
+async def presign_multipart_part(payload: dict):
+    object_key = str(payload.get("object_key") or "").strip()
+    upload_id = str(payload.get("upload_id") or "").strip()
+    part_number = int(payload.get("part_number") or 0)
+    if not object_key or not upload_id or part_number < 1:
+        raise HTTPException(status_code=400, detail="object_key, upload_id, and valid part_number are required.")
+    url = s3_client.generate_presigned_url(
+        "upload_part",
+        Params={
+            "Bucket": R2_BUCKET_NAME,
+            "Key": object_key,
+            "UploadId": upload_id,
+            "PartNumber": part_number,
+        },
+        ExpiresIn=3600,
+    )
+    return {"upload_url": url, "part_number": part_number}
+
+@app.post("/api/uploads/multipart/complete")
+async def complete_multipart_upload_route(payload: dict):
+    object_key = str(payload.get("object_key") or "").strip()
+    upload_id = str(payload.get("upload_id") or "").strip()
+    parts = payload.get("parts") or []
+    if not object_key or not upload_id or not parts:
+        raise HTTPException(status_code=400, detail="object_key, upload_id, and parts are required.")
+    sorted_parts = sorted(
+        [{"PartNumber": int(p["PartNumber"]), "ETag": str(p["ETag"])} for p in parts],
+        key=lambda x: x["PartNumber"],
+    )
+    await asyncio.to_thread(
+        s3_client.complete_multipart_upload,
+        Bucket=R2_BUCKET_NAME,
+        Key=object_key,
+        UploadId=upload_id,
+        MultipartUpload={"Parts": sorted_parts},
+    )
+    return await complete_direct_upload(payload)
+
+@app.post("/api/uploads/multipart/abort")
+async def abort_multipart_upload_route(payload: dict):
+    object_key = str(payload.get("object_key") or "").strip()
+    upload_id = str(payload.get("upload_id") or "").strip()
+    if object_key and upload_id:
+        try:
+            await asyncio.to_thread(
+                s3_client.abort_multipart_upload,
+                Bucket=R2_BUCKET_NAME,
+                Key=object_key,
+                UploadId=upload_id,
+            )
+        except Exception:
+            pass
+    return {"status": "aborted"}
+
 @app.post("/api/drive/upload-client")
 async def upload_client_deposit(
     request: Request,
@@ -4361,6 +4823,21 @@ async def stream_drive_file(file_id: str, user_id: str, request: Request):
         head = s3_client.head_object(Bucket=R2_BUCKET_NAME, Key=s3_key)
         total_size = head["ContentLength"]
         range_header = request.headers.get("range")
+        # Direct R2 Presigned GET redirect (bypasses Render Python streaming) when requested or for non-canvas media
+        direct_flag = request.query_params.get("direct", "").lower() in ("1", "true", "yes")
+        proxy_flag = request.query_params.get("proxy", "").lower() in ("1", "true", "yes")
+        if direct_flag or (not proxy_flag and ext in ("mp4", "mov", "webm", "mkv", "avi", "mp3", "wav", "m4a", "flac", "ogg", "pdf")):
+            presigned_get = s3_client.generate_presigned_url(
+                "get_object",
+                Params={
+                    "Bucket": R2_BUCKET_NAME,
+                    "Key": s3_key,
+                    "ResponseContentType": content_type,
+                    "ResponseContentDisposition": f'inline; filename="{filename}"',
+                },
+                ExpiresIn=3600,
+            )
+            return RedirectResponse(url=presigned_get, status_code=302)
 
         if range_header:
             range_val = range_header.strip().lower().replace("bytes=", "")
@@ -6736,6 +7213,9 @@ def _init_storefront_db():
             "CREATE INDEX IF NOT EXISTS idx_store_coupons_user ON store_coupons (user_id, UPPER(code));",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_creator ON store_leads_orders (creator_user_id, created_at DESC);",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_txref ON store_leads_orders (tx_ref);",
+            "CREATE INDEX IF NOT EXISTS idx_store_orders_seller_id ON store_leads_orders (seller_id, created_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_drive_files_user_id ON drive_files (user_id);",
+            "CREATE INDEX IF NOT EXISTS idx_drive_files_is_listed ON drive_files (is_listed);",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS seller_id VARCHAR(120);",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS seller_email VARCHAR(255);",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS store_handle VARCHAR(60);",
@@ -7722,7 +8202,6 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
 async def public_creator_storefront(request: Request, handle: str):
     clean_handle = (handle or "").strip().lstrip("@").lower()
     cache_key = f"storefront:{clean_handle}"
-    inr_rate = await asyncio.to_thread(_get_live_inr_rate)
     is_india_default = _detect_buyer_is_india(request)
 
     q_unlocked = request.query_params.get("unlocked")
@@ -7772,7 +8251,10 @@ async def public_creator_storefront(request: Request, handle: str):
         finally:
             conn.close()
 
-    bundle = await asyncio.to_thread(_load_public_store_bundle, clean_handle)
+    inr_rate, bundle = await asyncio.gather(
+        asyncio.to_thread(_get_live_inr_rate),
+        asyncio.to_thread(_load_public_store_bundle, clean_handle),
+    )
     if bundle.get("not_found"):
         return render_template("storefront.html", request, {
             "not_found": True,
@@ -8378,60 +8860,72 @@ async def get_user_transactions(request: Request, user_id: Optional[str] = None)
     email = str(user_dict.get("email") or "").strip().lower()
 
     def _fetch_transactions_sync(creator_uid: str, user_email: str):
-        conn = get_db()
-        cursor = conn.cursor()
-        try:
-            base_select = """
-                SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.gateway, o.payment_provider,
-                       o.amount, o.currency, o.coupon_code, o.unlock_token, o.status,
-                       COALESCE(o.receipt_sent, FALSE) AS receipt_sent, o.created_at,
-                       o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
-                       df.filename, df.product_title, df.size_bytes,
-                       cs.handle AS live_store_handle, cs.display_name AS live_store_name,
-                       u.brand_title, u.email AS live_seller_email
-                FROM store_leads_orders o
-                LEFT JOIN drive_files df ON df.id::text = o.file_id::text
-                LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
-                LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
-            """
-            purchases_raw = []
-            if user_email:
-                cursor.execute(
+        base_select = """
+            SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.gateway, o.payment_provider,
+                   o.amount, o.currency, o.coupon_code, o.unlock_token, o.status,
+                   COALESCE(o.receipt_sent, FALSE) AS receipt_sent, o.created_at,
+                   o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
+                   df.filename, df.product_title, df.size_bytes,
+                   cs.handle AS live_store_handle, cs.display_name AS live_store_name,
+                   u.brand_title, u.email AS live_seller_email
+            FROM store_leads_orders o
+            LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+            LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+        """
+        def _q_purchases():
+            if not user_email:
+                return []
+            c = get_db()
+            try:
+                cur = c.cursor()
+                cur.execute(
                     base_select + " WHERE LOWER(o.buyer_email) = LOWER(%s) ORDER BY o.created_at DESC LIMIT 250",
                     (user_email,),
                 )
-                purchases_raw = [dict(r) for r in cursor.fetchall()]
+                return [dict(r) for r in cur.fetchall()]
+            finally:
+                c.close()
 
-            cursor.execute(
-                base_select + """
-                WHERE COALESCE(o.seller_id, o.creator_user_id)::text = %s::text
-                   OR (%s != '' AND LOWER(COALESCE(o.seller_email, '')) = LOWER(%s))
-                ORDER BY o.created_at DESC
-                LIMIT 250
-                """,
-                (creator_uid, user_email, user_email),
-            )
-            sales_raw = [dict(r) for r in cursor.fetchall()]
-        finally:
-            conn.close()
+        def _q_sales():
+            c = get_db()
+            try:
+                cur = c.cursor()
+                cur.execute(
+                    base_select + """
+                    WHERE COALESCE(o.seller_id, o.creator_user_id)::text = %s::text
+                       OR (%s != '' AND LOWER(COALESCE(o.seller_email, '')) = LOWER(%s))
+                    ORDER BY o.created_at DESC
+                    LIMIT 250
+                    """,
+                    (creator_uid, user_email, user_email),
+                )
+                return [dict(r) for r in cur.fetchall()]
+            finally:
+                c.close()
+        return _q_purchases, _q_sales
 
-        purchases = [_serialize_tx_row(r, "purchase") for r in purchases_raw]
-        sales = [_serialize_tx_row(r, "sale") for r in sales_raw]
-        paid_statuses = {"paid", "completed", "unlocked"}
-        rev_inr = round(sum(s["amount"] for s in sales if s["currency"] == "INR" and s["status"] in paid_statuses), 2)
-        rev_usd = round(sum(s["amount"] for s in sales if s["currency"] == "USD" and s["status"] in paid_statuses), 2)
-        return {
-            "purchases": purchases,
-            "sales": sales,
-            "summary": {
-                "total_purchases_count": len(purchases),
-                "total_sales_count": len(sales),
-                "total_revenue_inr": rev_inr,
-                "total_revenue_usd": rev_usd,
-            },
-        }
+    _q_purchases, _q_sales = _fetch_transactions_sync(uid, email)
+    purchases_raw, sales_raw = await asyncio.gather(
+        asyncio.to_thread(_q_purchases),
+        asyncio.to_thread(_q_sales),
+    )
 
-    return await asyncio.to_thread(_fetch_transactions_sync, uid, email)
+    purchases = [_serialize_tx_row(r, "purchase") for r in purchases_raw]
+    sales = [_serialize_tx_row(r, "sale") for r in sales_raw]
+    paid_statuses = {"paid", "completed", "unlocked"}
+    rev_inr = round(sum(s["amount"] for s in sales if s["currency"] == "INR" and s["status"] in paid_statuses), 2)
+    rev_usd = round(sum(s["amount"] for s in sales if s["currency"] == "USD" and s["status"] in paid_statuses), 2)
+    return {
+        "purchases": purchases,
+        "sales": sales,
+        "summary": {
+            "total_purchases_count": len(purchases),
+            "total_sales_count": len(sales),
+            "total_revenue_inr": rev_inr,
+            "total_revenue_usd": rev_usd,
+        },
+    }
 
 
 @app.post("/api/transactions/{tx_ref}/resend-bill")
