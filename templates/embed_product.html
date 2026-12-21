@@ -143,7 +143,7 @@
   </style>
   <link rel="icon" href="/static/icon.ico" sizes="any">
   <link rel="icon" type="image/png" href="/static/icon-192.png">
-  <link rel="stylesheet" href="/static/style.css?v=perf1">
+  <link rel="stylesheet" href="/static/style.css?v=perf2">
 </head>
 <body class="p-2 zp-embed-transparent light-theme">
   {% if not_found %}
@@ -165,11 +165,11 @@
         <span class="emb-fallback-ext font-mono text-[11px] font-black text-white/90 px-2 py-0.5 rounded bg-white/10">.{{ product.ext }}</span>
       </div>
       <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
-        <span class="px-2 py-0.5 rounded bg-black/75 text-[10px] font-mono font-bold text-sky-300">{{ product.ext }}</span>
-        <span class="px-2 py-0.5 rounded bg-black/75 text-[10px] font-mono text-slate-200">{{ product.size_label }}</span>
+        <span class="sf-thumb-badge sf-thumb-ext keep-white px-2 py-0.5 rounded text-[10px] font-mono font-bold">{{ product.ext }}</span>
+        <span class="sf-thumb-badge keep-white px-2 py-0.5 rounded text-[10px] font-mono font-semibold">{{ product.size_label }}</span>
       </div>
       {% if store_handle %}
-      <a href="/store/@{{ store_handle }}" target="_blank" rel="noopener noreferrer" class="absolute top-2.5 right-2.5 z-20 px-2 py-0.5 rounded-full bg-black/75 text-[10px] font-semibold text-slate-200 hover:text-white transition">
+      <a href="/store/@{{ store_handle }}" target="_blank" rel="noopener noreferrer" class="sf-thumb-badge keep-white absolute top-2.5 right-2.5 z-20 px-2 py-0.5 rounded-full text-[10px] font-semibold transition">
         @{{ store_handle }} ↗
       </a>
       {% endif %}
@@ -186,6 +186,9 @@
         {% if product.description %}
           <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">{{ product.description }}</p>
         {% endif %}
+        <div class="sf-digital-meta mt-1.5 flex items-center gap-1 text-[10px] font-semibold">
+          <span>⚡ Instant Digital Access • Direct Download</span>
+        </div>
       </div>
 
       {% if not product.is_free %}
@@ -209,7 +212,7 @@
       <div id="embActions" class="space-y-1.5">
         {% if product.is_free %}
           <button type="button" id="embFreeBtn" onclick="embedFreeUnlock()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition cursor-pointer">
-            Get Free Download ↓
+            Get Free Access
           </button>
         {% endif %}
       </div>
@@ -280,13 +283,13 @@
       if (finalUsd <= 0) {
         badge.textContent = 'FREE';
         badge.className = 'shrink-0 text-xs font-black font-mono text-emerald-400';
-        box.innerHTML = `<button type="button" onclick="embedFreeUnlock()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">Get Free Download ↓</button>`;
+        box.innerHTML = `<button type="button" onclick="embedFreeUnlock()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">Get Free Access</button>`;
         return;
       }
 
       badge.textContent = embRegion === 'IN' ? `₹${Math.round(finalInr)}` : `$${finalUsd.toFixed(2)}`;
-      const cf = `<button type="button" onclick="embedPaidCheckout('cashfree')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion === 'IN' ? 'gw-rec' : ''}"><span>Cashfree (UPI/Cards)</span><span class="font-mono text-emerald-300">₹${Math.round(finalInr)}</span></button>`;
-      const pp = `<button type="button" onclick="embedPaidCheckout('paypal')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion !== 'IN' ? 'gw-rec' : ''}"><span>PayPal (Global)</span><span class="font-mono text-sky-300">$${finalUsd.toFixed(2)}</span></button>`;
+      const cf = `<button type="button" onclick="embedPaidCheckout('cashfree')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion === 'IN' ? 'gw-rec' : ''}"><span>Unlock &amp; Download • UPI/Cards</span><span class="font-mono text-emerald-300">₹${Math.round(finalInr)}</span></button>`;
+      const pp = `<button type="button" onclick="embedPaidCheckout('paypal')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion !== 'IN' ? 'gw-rec' : ''}"><span>Unlock &amp; Download • PayPal</span><span class="font-mono text-sky-300">$${finalUsd.toFixed(2)}</span></button>`;
       box.innerHTML = embRegion === 'IN' ? (cf + pp) : (pp + cf);
     }
 

@@ -309,7 +309,7 @@
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf1">
+  <link rel="stylesheet" href="/static/style.css?v=perf2">
 </head>
 <body class="min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white light-theme">
   {% include '_aurora_bg.html' %}
@@ -427,7 +427,7 @@
             {% endif %}
           </div>
           <div class="flex items-center gap-2 shrink-0 text-[11px] font-mono text-slate-400">
-            <span class="sf-count-pill px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">{{ products|length }} product{{ '' if products|length == 1 else 's' }}</span>
+            <span class="sf-count-pill px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">{{ products|length }} digital drop{{ '' if products|length == 1 else 's' }}</span>
             <button type="button" onclick="copyStoreLink()" class="sf-secondary-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-sans font-semibold transition cursor-pointer">
               Share Store
             </button>
@@ -449,7 +449,7 @@
         {% endfor %}
       </div>
       <div class="relative w-full sm:w-64">
-        <input type="text" id="storeSearchInput" oninput="applyFiltersDebounced()" placeholder="Search products..." class="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
+        <input type="text" id="storeSearchInput" oninput="applyFiltersDebounced()" placeholder="Search digital files, packs & services..." class="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
       </div>
     </div>
 
@@ -457,7 +457,8 @@
     {% if products %}
     <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
       {% for p in products %}
-      <article class="product-card obsidian-panel rounded-3xl overflow-hidden flex flex-col justify-between transition hover:-translate-y-1 hover:border-white/20"
+      {% set is_card_unlocked = unlocked_tx and (unlocked_tx.file_id|string == p.id|string) %}
+      <article class="product-card obsidian-panel rounded-3xl overflow-hidden flex flex-col justify-between transition hover:-translate-y-1 hover:border-white/20 {% if is_card_unlocked %}sf-card-unlocked ring-2 ring-emerald-400/70{% endif %}"
                data-id="{{ p.id }}"
                data-cat="{{ p.category }}"
                data-search="{{ (p.title ~ ' ' ~ p.description ~ ' ' ~ p.category ~ ' ' ~ p.ext)|lower }}">
@@ -475,16 +476,18 @@
               </div>
               <span class="sf-fallback-ext font-mono text-xs font-black tracking-wider text-white/90 px-2.5 py-0.5 rounded-md bg-white/10 border border-white/10">.{{ p.ext }}</span>
             </div>
-            <!-- Format & Category Badges -->
+            <!-- Format & Size Badges -->
             <div class="absolute top-3 left-3 z-20 flex items-center gap-1.5">
-              <span class="px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/15 text-[10px] font-mono font-bold text-sky-300">{{ p.ext }}</span>
-              <span class="px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/15 text-[10px] font-mono font-semibold text-slate-200">{{ p.size_label }}</span>
+              <span class="sf-thumb-badge sf-thumb-ext keep-white px-2 py-0.5 rounded-md text-[10px] font-mono font-bold">{{ p.ext }}</span>
+              <span class="sf-thumb-badge keep-white px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold">{{ p.size_label }}</span>
             </div>
             <div class="absolute top-3 right-3 z-20">
-              {% if p.is_free %}
+              {% if is_card_unlocked %}
+                <span class="sf-unlocked-pill keep-white px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide shadow">✓ Unlocked</span>
+              {% elif p.is_free %}
                 <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/90 text-slate-950 text-[10px] font-black uppercase tracking-wide shadow">Free</span>
               {% else %}
-                <span class="px-2.5 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold price-display"
+                <span class="sf-thumb-badge px-2.5 py-0.5 rounded-full bg-black/80 border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold price-display"
                       data-usd="{{ '%.2f'|format(p.price_usd) }}"
                       data-inr="{{ '%.0f'|format(p.price_inr) }}">
                   ${{ '%.2f'|format(p.price_usd) }}
@@ -499,12 +502,17 @@
             {% if p.description %}
               <p class="text-xs text-slate-400 leading-relaxed line-clamp-3">{{ p.description }}</p>
             {% endif %}
+            <div class="sf-digital-meta pt-1 flex items-center gap-1.5 text-[10px] font-semibold">
+              <span>⚡ Instant Digital Access • Direct Download</span>
+            </div>
           </div>
         </div>
 
         <div class="px-5 pb-5 pt-2 flex items-center justify-between gap-3">
           <div>
-            {% if p.is_free %}
+            {% if is_card_unlocked %}
+              <div class="text-sm font-black text-emerald-400">Unlocked</div>
+            {% elif p.is_free %}
               <div class="text-lg font-black text-emerald-400">$0 <span class="text-[11px] font-semibold text-slate-400">Free</span></div>
             {% else %}
               <div class="text-lg font-black text-white font-mono price-display"
@@ -514,9 +522,15 @@
               </div>
             {% endif %}
           </div>
-          <button type="button" onclick="openCheckoutModal('{{ p.id }}')" class="brand-btn px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer">
-            {% if p.is_free %}Get Free Download{% else %}Buy Now{% endif %}
-          </button>
+          {% if is_card_unlocked %}
+            <a href="{{ unlocked_tx.download_url }}" class="sf-download-now-btn keep-white px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5">
+              Download Now ↓
+            </a>
+          {% else %}
+            <button type="button" onclick="openCheckoutModal('{{ p.id }}')" class="brand-btn keep-white px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer">
+              {% if p.is_free %}Get Free Access{% else %}Unlock &amp; Download{% endif %}
+            </button>
+          {% endif %}
         </div>
       </article>
       {% endfor %}
@@ -533,7 +547,7 @@
     <section class="obsidian-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
       <div class="text-center sm:text-left">
         <div class="sf-trust-title text-xs font-black text-white">Verified Instant Checkout • 0% Zephyr Platform Fee</div>
-        <div class="text-[11px] text-slate-400 mt-0.5">Payments route directly to the creator's verified PayPal (Global) or Cashfree (India — UPI/Cards) account.</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Instant digital unlock right after payment via the creator's verified PayPal (Global) or Cashfree (India — UPI/Cards) account.</div>
       </div>
       <div class="flex items-center gap-1.5 flex-wrap justify-center">
         <span class="sf-trust-badge h-6 px-2 rounded-md bg-white flex items-center justify-center shadow-sm">
