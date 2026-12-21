@@ -1,53 +1,5 @@
-<!-- Shared Aurora Indigo Fixed Full-Viewport Backdrop -->
+<!-- Shared Aurora Indigo Fixed Full-Viewport Backdrop (Static GPU-Free Layers) -->
 <div id="zephyrFullBgLayer" class="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
   <div class="zp-mesh-spotlight absolute inset-0"></div>
-  <div class="zp-mesh-blob zp-mesh-indigo absolute -top-40 -left-24 w-[680px] h-[680px] rounded-full"></div>
-  <div class="zp-mesh-blob zp-mesh-emerald absolute top-[30%] -right-32 w-[640px] h-[640px] rounded-full"></div>
-  <div class="zp-mesh-blob zp-mesh-violet absolute -bottom-44 left-[20%] w-[620px] h-[620px] rounded-full"></div>
   <div class="zp-grid-base absolute inset-0"></div>
-  <div id="zephyrLitGrid" class="zp-grid-lit absolute inset-0"></div>
-  <div class="zp-film-grain absolute inset-0"></div>
 </div>
-<script>
-  (function initZephyrLitGrid() {
-    var litGrid = document.getElementById('zephyrLitGrid');
-    if (!litGrid) return;
-    var isFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
-    var currX = window.innerWidth * 0.5;
-    var currY = window.innerHeight * 0.3;
-    var targetX = currX;
-    var targetY = currY;
-    var lastMoveAt = 0;
-    var rafId = null;
-    if (isFinePointer) {
-      window.addEventListener('pointermove', function (e) {
-        targetX = e.clientX;
-        targetY = e.clientY;
-        lastMoveAt = performance.now();
-      }, { passive: true });
-    }
-    function tick(ts) {
-      var w = window.innerWidth;
-      var h = window.innerHeight;
-      if (!isFinePointer || (ts - lastMoveAt > 3200)) {
-        var t = ts * 0.00028;
-        targetX = w * 0.5 + Math.sin(t) * Math.min(w * 0.28, 320);
-        targetY = h * 0.38 + Math.sin(t * 2) * Math.min(h * 0.16, 130);
-      }
-      currX += (targetX - currX) * 0.06;
-      currY += (targetY - currY) * 0.06;
-      litGrid.style.setProperty('--mx', currX.toFixed(1) + 'px');
-      litGrid.style.setProperty('--my', currY.toFixed(1) + 'px');
-      rafId = window.requestAnimationFrame(tick);
-    }
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden && rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = null;
-      } else if (!document.hidden && !rafId) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    });
-    rafId = window.requestAnimationFrame(tick);
-  })();
-</script>

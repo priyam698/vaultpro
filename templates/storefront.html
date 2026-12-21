@@ -33,8 +33,6 @@
     }
     .obsidian-panel {
       background: linear-gradient(180deg, rgba(16, 22, 38, 0.90) 0%, rgba(9, 12, 22, 0.96) 100%);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
       border: 1px solid rgba(255, 255, 255, 0.10);
       box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
@@ -76,8 +74,8 @@
     }
     body.light-theme header {
       background: rgba(255, 255, 255, 0.88) !important;
-      backdrop-filter: blur(14px) !important;
-      -webkit-backdrop-filter: blur(14px) !important;
+      backdrop-filter: blur(8px) !important;
+      -webkit-backdrop-filter: blur(8px) !important;
       border-bottom: 1px solid #cbd5e1 !important;
       box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.08) !important;
     }
@@ -311,7 +309,7 @@
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme24">
+  <link rel="stylesheet" href="/static/style.css?v=perf1">
 </head>
 <body class="min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white light-theme">
   {% include '_aurora_bg.html' %}
@@ -405,7 +403,7 @@
         <!-- Overlapping Avatar Only -->
         <div class="-mt-10 mb-3 relative z-10 w-20 h-20 rounded-2xl sf-avatar-ring bg-[#0b1120] border-4 border-[#090c16] shadow-2xl p-2 flex items-center justify-center overflow-hidden shrink-0">
           {% if store.logo_url %}
-            <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" class="w-full h-full object-contain rounded-xl" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+            <img loading="lazy" decoding="async" src="{{ store.logo_url }}" alt="{{ store.display_name }}" class="w-full h-full object-contain rounded-xl" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
             <span class="hidden text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
           {% else %}
             <span class="text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
@@ -451,7 +449,7 @@
         {% endfor %}
       </div>
       <div class="relative w-full sm:w-64">
-        <input type="text" id="storeSearchInput" oninput="applyFilters()" placeholder="Search products..." class="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
+        <input type="text" id="storeSearchInput" oninput="applyFiltersDebounced()" placeholder="Search products..." class="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
       </div>
     </div>
 
@@ -467,7 +465,7 @@
           <!-- Cover Image with Graceful Dark-Glass Fallback -->
           <div class="h-44 relative cover-fallback overflow-hidden border-b border-white/10">
             {% if p.cover_image_url %}
-              <img src="{{ p.cover_image_url }}" alt="{{ p.title }}" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none';">
+              <img loading="lazy" decoding="async" src="{{ p.cover_image_url }}" alt="{{ p.title }}" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none';">
             {% endif %}
             <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <div class="sf-fallback-icon w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-white">
@@ -539,26 +537,26 @@
       </div>
       <div class="flex items-center gap-1.5 flex-wrap justify-center">
         <span class="sf-trust-badge h-6 px-2 rounded-md bg-white flex items-center justify-center shadow-sm">
-          <img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg"
+          <img loading="lazy" decoding="async" src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg"
                onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';"
                alt="PayPal" class="h-3.5 w-auto object-contain">
         </span>
         <span class="sf-trust-badge h-6 px-2 rounded-md bg-[#240253] border border-purple-400/30 flex items-center justify-center shadow-sm">
-          <img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png"
+          <img loading="lazy" decoding="async" src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png"
                onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';"
                alt="Cashfree Payments" class="h-3.5 w-auto object-contain">
         </span>
         <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center justify-center shadow-sm">
-          <img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg"
+          <img loading="lazy" decoding="async" src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg"
                alt="UPI" class="h-3 w-auto object-contain">
         </span>
         <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center justify-center shadow-sm">
-          <img src="https://cdn.simpleicons.org/visa/1434CB"
+          <img loading="lazy" decoding="async" src="https://cdn.simpleicons.org/visa/1434CB"
                onerror="this.onerror=null;this.className='h-3 w-auto object-contain';this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';"
                alt="Visa" class="h-6 w-auto object-contain">
         </span>
         <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center justify-center shadow-sm">
-          <img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg"
+          <img loading="lazy" decoding="async" src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg"
                alt="Mastercard" class="h-3.5 w-auto object-contain">
         </span>
       </div>
@@ -566,7 +564,7 @@
   </main>
 
   <!-- Product Checkout Modal -->
-  <div id="checkoutModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
+  <div id="checkoutModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4">
     <div class="obsidian-panel rounded-3xl max-w-md w-full p-6 space-y-4 border border-white/15 max-h-[92vh] overflow-y-auto">
       <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
         <div class="min-w-0">
@@ -631,11 +629,11 @@
 
       <!-- Official Trust Badges -->
       <div class="pt-2 border-t border-white/10 flex items-center justify-center gap-1.5 flex-wrap">
-        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-3 w-auto object-contain"></span>
-        <span class="sf-trust-badge h-5 px-1.5 rounded bg-[#240253] flex items-center"><img src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-3 w-auto object-contain"></span>
-        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-2.5 w-auto object-contain"></span>
-        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-4 w-auto object-contain"></span>
-        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-3 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-3 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-[#240253] flex items-center"><img loading="lazy" decoding="async" src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-3 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-2.5 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-4 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-3 w-auto object-contain"></span>
       </div>
     </div>
   </div>
@@ -704,6 +702,12 @@
         }
       });
       applyFilters();
+    }
+
+    let _filterTimer = null;
+    function applyFiltersDebounced() {
+      clearTimeout(_filterTimer);
+      _filterTimer = setTimeout(applyFilters, 130);
     }
 
     function applyFilters() {

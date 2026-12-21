@@ -1,10 +1,10 @@
 import os
 import asyncio
 import sys
+import threading
 from dotenv import load_dotenv
 
 load_dotenv()
-import replicate
 import uuid
 import time
 import math
@@ -34,6 +34,7 @@ from fastapi import FastAPI, Request, HTTPException, status, Form, File, UploadF
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
@@ -93,12 +94,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# --- Zero-Leak Strict Security Headers Middleware ---
+# --- Zero-Leak Strict Security Headers + Static Asset Cache Middleware ---
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         response: Response = await call_next(request)
+        path = request.url.path
         response.headers["X-Content-Type-Options"] = "nosniff"
-        if request.url.path.startswith("/embed/"):
+        if path.startswith("/embed/"):
             response.headers["Content-Security-Policy"] = "frame-ancestors *"
         else:
             response.headers["X-Frame-Options"] = "DENY"
@@ -106,9 +108,15 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        if path.startswith("/static/"):
+            if "v" in request.query_params:
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     traceback.print_exc()
@@ -158,6 +166,60 @@ PLAN_CONFIG = {
     "plus":  {"name": "Zephyr Plus",  "price": 4.50, "quota": 80 * 1024**3,  "single_mb": 25000, "esign_daily": 50},
     "pro":   {"name": "Zephyr Pro",   "price": 7.00, "quota": 200 * 1024**3, "single_mb": 50000, "esign_daily": -1}
 }
+
+# --- Thread-Safe Short-TTL In-Memory Cache (Public Read-Heavy Data Only) ---
+_TTL_CACHE_LOCK = threading.Lock()
+_TTL_CACHE: Dict[str, tuple] = {}
+
+def _ttl_cache_get(key: str):
+    now = time.monotonic()
+    with _TTL_CACHE_LOCK:
+        entry = _TTL_CACHE.get(key)
+        if not entry:
+            return None
+        expires_at, value = entry
+        if expires_at <= now:
+            _TTL_CACHE.pop(key, None)
+            return None
+        return value
+
+def _ttl_cache_set(key: str, value: Any, ttl_seconds: float = 45.0):
+    with _TTL_CACHE_LOCK:
+        if len(_TTL_CACHE) > 2048:
+            now = time.monotonic()
+            stale = [k for k, (exp, _) in _TTL_CACHE.items() if exp <= now]
+            for k in stale:
+                _TTL_CACHE.pop(k, None)
+        _TTL_CACHE[key] = (time.monotonic() + ttl_seconds, value)
+
+def _ttl_cache_delete(key: str):
+    with _TTL_CACHE_LOCK:
+        _TTL_CACHE.pop(key, None)
+
+def _invalidate_store_cache_by_handle(handle: Optional[str]):
+    if not handle:
+        return
+    clean = str(handle).strip().lstrip("@").lower()
+    if clean:
+        _ttl_cache_delete(f"storefront:{clean}")
+
+def _invalidate_store_cache_by_user(user_id: Optional[str], extra_handle: Optional[str] = None):
+    if extra_handle:
+        _invalidate_store_cache_by_handle(extra_handle)
+    if not user_id:
+        return
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        try:
+            cur.execute("SELECT handle FROM creator_stores WHERE user_id = %s LIMIT 1", (user_id,))
+            row = cur.fetchone()
+            if row and row.get("handle"):
+                _invalidate_store_cache_by_handle(row["handle"])
+        finally:
+            conn.close()
+    except Exception:
+        pass
 
 MAX_VAULT_BYTES = 3000 * 1024**3  # Strict 3000 GB (3 TB) Maximum Ceiling
 
@@ -674,12 +736,19 @@ def save_cached_fx_data(data: dict):
         print(f"[FX CACHE SAVE ERROR]: {e}", flush=True)
 
 def fetch_live_global_fx() -> dict:
+    mem_cached = _ttl_cache_get("fx_global_payload")
+    if mem_cached is not None:
+        return mem_cached
+
     now_ts = int(datetime.now(timezone.utc).timestamp())
     cached = load_cached_fx_data()
 
     # Reuse cached data if updated within the last 12 hours (43,200 seconds)
     if cached and (now_ts - cached.get("last_fetched", 0) < 43200):
-        return cached.get("payload")
+        payload = cached.get("payload")
+        if payload:
+            _ttl_cache_set("fx_global_payload", payload, ttl_seconds=60.0)
+        return payload
 
     live_rates = {}
     
@@ -755,12 +824,13 @@ def fetch_live_global_fx() -> dict:
         "raw_market_rates": {code: live_rates.get(code, meta["fallback"]) for code, meta in TOP_CURRENCIES.items()},
         "payload": payload
     })
+    _ttl_cache_set("fx_global_payload", payload, ttl_seconds=60.0)
 
     return payload
 
 @app.get("/api/exchange-rates")
 async def get_exchange_rates():
-    data = fetch_live_global_fx()
+    data = await asyncio.to_thread(fetch_live_global_fx)
     return JSONResponse(content=data)
 # ---------------- Feature Deep-Dive & Info Page Routes ----------------
 @app.get("/download")
@@ -1393,12 +1463,16 @@ async def index_page(request: Request):
 
     response = render_template("index.html", request, {"supabase_url": SUPABASE_URL, "supabase_anon": SUPABASE_ANON_KEY})
 
-    # CRITICAL FIX: Overwrite stale browser cookie with true active plan
+    # CRITICAL FIX: Overwrite stale browser cookie with true active plan (offloaded off event loop)
     if user_email:
-        try:
+        def _lookup_plan(email: str) -> str:
             conn = get_db()
-            true_active_plan = get_highest_active_plan(user_email, conn)
-            conn.close()
+            try:
+                return get_highest_active_plan(email, conn)
+            finally:
+                conn.close()
+        try:
+            true_active_plan = await asyncio.to_thread(_lookup_plan, user_email)
             response.set_cookie(key="plan", value=true_active_plan, max_age=2592000)
         except Exception:
             pass
@@ -1460,17 +1534,20 @@ async def get_user_stats(request: Request):
     if not user_email:
         return {"used_bytes": 0, "max_bytes": 5 * 1024 * 1024 * 1024, "max_gb": 5, "plan": "free"}
 
-    # 2. Fast SQL Aggregation & Strict Plan Check
-    try:
+    # 2. Fast SQL Aggregation & Strict Plan Check (offloaded off event loop)
+    def _fetch_user_stats_sync(email: str):
         conn = get_db()
-        
-        # Determine the true plan by ignoring expired subscriptions
-        true_active_plan = get_highest_active_plan(user_email, conn)
+        try:
+            active_plan = get_highest_active_plan(email, conn)
+            cursor = conn.cursor()
+            cursor.execute("SELECT COALESCE(SUM(file_size), 0) FROM shares WHERE creator_email = %s", (email,))
+            total_bytes = cursor.fetchone()[0]
+            return active_plan, total_bytes
+        finally:
+            conn.close()
 
-        cursor = conn.cursor()
-        cursor.execute("SELECT COALESCE(SUM(file_size), 0) FROM shares WHERE creator_email = %s", (user_email,))
-        total_bytes_used = cursor.fetchone()[0]
-        conn.close()
+    try:
+        true_active_plan, total_bytes_used = await asyncio.to_thread(_fetch_user_stats_sync, user_email)
     except Exception:
         total_bytes_used = 0
         true_active_plan = "free"
@@ -1788,12 +1865,14 @@ async def create_share(payload: CreateShareRequest, request: Request):
     ))
 
     if file_list:
-        for f in file_list:
-            sub_s3_key = f"transfers/{share_id}/{f.filename}"
-            cursor.execute("""
-                INSERT INTO share_files (share_id, filename, filesize_mb, s3_key)
-                VALUES (%s, %s, %s, %s)
-            """, (share_id, f.filename, f.filesize_mb, sub_s3_key))
+        batch_rows = [
+            (share_id, f.filename, f.filesize_mb, f"transfers/{share_id}/{f.filename}")
+            for f in file_list
+        ]
+        cursor.executemany("""
+            INSERT INTO share_files (share_id, filename, filesize_mb, s3_key)
+            VALUES (%s, %s, %s, %s)
+        """, batch_rows)
     else:
         cursor.execute("""
             INSERT INTO share_files (share_id, filename, filesize_mb, s3_key)
@@ -3511,6 +3590,7 @@ async def update_branding(data: BrandingUpdatePayload):
     
     conn.commit()
     conn.close()
+    await asyncio.to_thread(_invalidate_store_cache_by_user, data.user_id)
     return {"status": "success", "message": "Branding customizations saved successfully."}
 
 @app.post("/api/branding/upload-asset")
@@ -3561,6 +3641,7 @@ async def upload_branding_asset(
     cursor.execute(f"UPDATE users SET {column} = %s WHERE user_id = %s", (public_url, user_id))
     conn.commit()
     conn.close()
+    await asyncio.to_thread(_invalidate_store_cache_by_user, user_id)
 
     return {"status": "success", "url": public_url}
 
@@ -3895,101 +3976,109 @@ async def delete_signature_request(doc_id: str):
 # ----------------- Zephyr Drive Storage Engine -----------------
 @app.get("/api/drive/quota")
 async def get_drive_quota(user_id: str):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT tier, storage_used_bytes, storage_quota_bytes, plan_price, subscription_end_at, grace_period_end_at 
-        FROM users 
-        WHERE user_id = %s
-    """, (user_id,))
-    user = cursor.fetchone()
-
-    if not user:
-        conn.close()
-        return {
-            "tier": "free",
-            "used_bytes": 0,
-            "quota_bytes": 5368709120,
-            "plan_price": 0.00,
-            "subscription_end_at": None,
-            "grace_period_end_at": None
-        }
-
-    resolved_tier, resolved_quota, plan_price = resolve_user_tier(user)
-    current_tier = (user.get("tier") or "free").lower()
-    current_quota = user.get("storage_quota_bytes") or 0
-
-    if current_tier != resolved_tier or current_quota < resolved_quota:
+    def _get_quota_sync(uid: str):
+        conn = get_db()
         try:
+            cursor = conn.cursor()
             cursor.execute("""
-                UPDATE users 
-                SET tier = %s, storage_quota_bytes = %s, grace_period_end_at = NULL 
+                SELECT tier, storage_used_bytes, storage_quota_bytes, plan_price, subscription_end_at, grace_period_end_at 
+                FROM users 
                 WHERE user_id = %s
-            """, (resolved_tier, resolved_quota, user_id))
-            conn.commit()
-            user["tier"] = resolved_tier
-            user["storage_quota_bytes"] = resolved_quota
-        except Exception as ex:
-            print(f"[QUOTA SYNC ERROR]: {ex}", flush=True)
+            """, (uid,))
+            user = cursor.fetchone()
 
-    conn.close()
+            if not user:
+                return {
+                    "tier": "free",
+                    "used_bytes": 0,
+                    "quota_bytes": 5368709120,
+                    "plan_price": 0.00,
+                    "subscription_end_at": None,
+                    "grace_period_end_at": None
+                }
 
-    return {
-        "tier": resolved_tier,
-        "used_bytes": user.get("storage_used_bytes", 0) or 0,
-        "quota_bytes": resolved_quota,
-        "plan_price": plan_price,
-        "subscription_end_at": str(user.get("subscription_end_at"))[:19] if user.get("subscription_end_at") else None,
-        "grace_period_end_at": str(user.get("grace_period_end_at"))[:19] if user.get("grace_period_end_at") else None
-    }
+            resolved_tier, resolved_quota, plan_price = resolve_user_tier(user)
+            current_tier = (user.get("tier") or "free").lower()
+            current_quota = user.get("storage_quota_bytes") or 0
+
+            if current_tier != resolved_tier or current_quota < resolved_quota:
+                try:
+                    cursor.execute("""
+                        UPDATE users 
+                        SET tier = %s, storage_quota_bytes = %s, grace_period_end_at = NULL 
+                        WHERE user_id = %s
+                    """, (resolved_tier, resolved_quota, uid))
+                    conn.commit()
+                    user["tier"] = resolved_tier
+                    user["storage_quota_bytes"] = resolved_quota
+                except Exception as ex:
+                    print(f"[QUOTA SYNC ERROR]: {ex}", flush=True)
+
+            return {
+                "tier": resolved_tier,
+                "used_bytes": user.get("storage_used_bytes", 0) or 0,
+                "quota_bytes": resolved_quota,
+                "plan_price": plan_price,
+                "subscription_end_at": str(user.get("subscription_end_at"))[:19] if user.get("subscription_end_at") else None,
+                "grace_period_end_at": str(user.get("grace_period_end_at"))[:19] if user.get("grace_period_end_at") else None
+            }
+        finally:
+            conn.close()
+
+    return await asyncio.to_thread(_get_quota_sync, user_id)
 
 @app.get("/api/drive/files")
 async def get_drive_files(user_id: str):
     if not user_id or user_id.strip() == "":
         return []
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("""
-            SELECT id, filename, file_type, size_bytes, created_at,
-                   COALESCE(is_listed, FALSE) AS is_listed,
-                   product_title,
-                   product_description,
-                   COALESCE(category, 'General') AS category,
-                   cover_image_url,
-                   COALESCE(price_usd, 0.00) AS price_usd,
-                   COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
-                   COALESCE(sort_order, 0) AS sort_order
-            FROM drive_files
-            WHERE user_id = %s
-            ORDER BY created_at DESC
-        """, (user_id,))
-        files = cursor.fetchall()
-    except Exception:
-        conn.rollback()
-        cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
-        files = cursor.fetchall()
-    conn.close()
 
-    return [
-        {
-            "id": str(f["id"]),
-            "filename": f["filename"],
-            "file_type": f["file_type"] or "Unknown",
-            "size_bytes": f["size_bytes"],
-            "size_mb": round(f["size_bytes"] / (1024 * 1024), 2),
-            "created_at": str(f["created_at"])[:19],
-            "is_listed": bool(f.get("is_listed", False)),
-            "product_title": f.get("product_title") or "",
-            "product_description": f.get("product_description") or "",
-            "category": f.get("category") or "General",
-            "cover_image_url": f.get("cover_image_url") or "",
-            "price_usd": float(f.get("price_usd") or 0.0),
-            "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)),
-            "sort_order": int(f.get("sort_order") or 0),
-        }
-        for f in files
-    ]
+    def _get_files_sync(uid: str):
+        conn = get_db()
+        try:
+            cursor = conn.cursor()
+            try:
+                cursor.execute("""
+                    SELECT id, filename, file_type, size_bytes, created_at,
+                           COALESCE(is_listed, FALSE) AS is_listed,
+                           product_title,
+                           product_description,
+                           COALESCE(category, 'General') AS category,
+                           cover_image_url,
+                           COALESCE(price_usd, 0.00) AS price_usd,
+                           COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                           COALESCE(sort_order, 0) AS sort_order
+                    FROM drive_files
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                """, (uid,))
+                files = cursor.fetchall()
+            except Exception:
+                conn.rollback()
+                cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE user_id = %s ORDER BY created_at DESC", (uid,))
+                files = cursor.fetchall()
+            return [
+                {
+                    "id": str(f["id"]),
+                    "filename": f["filename"],
+                    "file_type": f["file_type"] or "Unknown",
+                    "size_bytes": f["size_bytes"],
+                    "size_mb": round(f["size_bytes"] / (1024 * 1024), 2),
+                    "created_at": str(f["created_at"])[:19],
+                    "is_listed": bool(f.get("is_listed", False)),
+                    "product_title": f.get("product_title") or "",
+                    "product_description": f.get("product_description") or "",
+                    "category": f.get("category") or "General",
+                    "cover_image_url": f.get("cover_image_url") or "",
+                    "price_usd": float(f.get("price_usd") or 0.0),
+                    "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)),
+                    "sort_order": int(f.get("sort_order") or 0),
+                }
+                for f in files
+            ]
+        finally:
+            conn.close()
+
+    return await asyncio.to_thread(_get_files_sync, user_id)
 
 @app.post("/api/drive/upload")
 async def upload_drive_file(request: Request, filename: str, user_id: str):
@@ -4212,6 +4301,7 @@ async def delete_drive_file(file_id: str, user_id: str):
     cursor.execute("UPDATE users SET storage_used_bytes = GREATEST(0, storage_used_bytes - %s) WHERE user_id = %s", (file["size_bytes"], user_id))
     conn.commit()
     conn.close()
+    await asyncio.to_thread(_invalidate_store_cache_by_user, user_id)
 
     return {"status": "deleted"}
 
@@ -4236,6 +4326,8 @@ async def rename_drive_file(payload: RenameFileRequest):
             )
         conn.commit()
         conn.close()
+        if payload.user_id:
+            await asyncio.to_thread(_invalidate_store_cache_by_user, payload.user_id)
         return {"status": "success", "new_filename": new_name}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database update failed: {str(e)}")
@@ -4764,7 +4856,8 @@ async def ai_upscale_endpoint(
             tmp.write(contents)
             tmp_path = tmp.name
 
-        # Send to Replicate Real-ESRGAN
+        # Send to Replicate Real-ESRGAN (lazy import to speed up app startup)
+        import replicate
         with open(tmp_path, "rb") as image_file:
             output = replicate.run(
             "sczhou/codeformer:7de2ea26c616d5bf2245ad0d5e24f0ff9a6204578a5c876db53142edd9d2cd56",
@@ -7011,6 +7104,7 @@ async def save_store_profile(request: Request, payload: dict):
 
     conn = get_db()
     cursor = conn.cursor()
+    old_handle = None
     try:
         cursor.execute(
             "SELECT user_id FROM creator_stores WHERE LOWER(handle) = %s AND user_id != %s LIMIT 1",
@@ -7018,6 +7112,11 @@ async def save_store_profile(request: Request, payload: dict):
         )
         if cursor.fetchone():
             raise HTTPException(status_code=409, detail=f"@{handle} is already claimed by another creator.")
+
+        cursor.execute("SELECT handle FROM creator_stores WHERE user_id = %s LIMIT 1", (uid,))
+        prev_row = cursor.fetchone()
+        if prev_row and prev_row.get("handle"):
+            old_handle = prev_row["handle"]
 
         cursor.execute("""
             INSERT INTO creator_stores (
@@ -7046,6 +7145,9 @@ async def save_store_profile(request: Request, payload: dict):
         raise HTTPException(status_code=500, detail=f"Failed to save store profile: {str(e)}")
     finally:
         conn.close()
+
+    _invalidate_store_cache_by_handle(old_handle)
+    _invalidate_store_cache_by_handle(saved["handle"])
 
     base_url = _get_public_base_url(request)
     return {
@@ -7138,6 +7240,8 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
         raise HTTPException(status_code=500, detail=f"Failed to update product: {str(e)}")
     finally:
         conn.close()
+
+    await asyncio.to_thread(_invalidate_store_cache_by_user, uid)
 
     return {
         "success": True,
@@ -7334,77 +7438,107 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
 @app.get("/store/@{handle}", response_class=HTMLResponse)
 async def public_creator_storefront(request: Request, handle: str):
     clean_handle = (handle or "").strip().lstrip("@").lower()
-    inr_rate = _get_live_inr_rate()
+    cache_key = f"storefront:{clean_handle}"
+    inr_rate = await asyncio.to_thread(_get_live_inr_rate)
     is_india_default = _detect_buyer_is_india(request)
 
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("""
-            SELECT cs.*, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
-                   u.brand_title, u.brand_logo_url, u.brand_bg_url, u.brand_accent_color,
-                   u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.email AS creator_email
-            FROM creator_stores cs
-            JOIN users u ON u.user_id = cs.user_id
-            WHERE LOWER(cs.handle) = %s
-            LIMIT 1
-        """, (clean_handle,))
-        store = cursor.fetchone()
-        if not store or not store.get("is_published"):
-            return render_template("storefront.html", request, {
-                "not_found": True,
-                "requested_handle": clean_handle,
-                "store": None,
-                "products": [],
-                "categories": [],
-                "payout": {},
-                "accent_color": "#6366f1",
-                "hide_zephyr_badge": False,
-                "is_india_default": is_india_default,
-                "inr_rate": inr_rate,
-                "unlocked_tx": None,
-                "preselect_product": "",
-            })
+    q_unlocked = request.query_params.get("unlocked")
+    q_tx_ref = (request.query_params.get("tx_ref") or "").strip()
+    q_file_id = (request.query_params.get("file_id") or "").strip()
 
-        cursor.execute("""
-            SELECT id, filename, file_type, size_bytes, product_title, product_description,
-                   COALESCE(category, 'General') AS category, cover_image_url,
-                   COALESCE(price_usd, 0.00) AS price_usd,
-                   COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
-                   COALESCE(sort_order, 0) AS sort_order
-            FROM drive_files
-            WHERE user_id = %s AND is_listed = TRUE
-            ORDER BY sort_order ASC, created_at DESC
-        """, (store["user_id"],))
-        product_rows = cursor.fetchall()
-
-        unlocked_tx = None
-        q_unlocked = request.query_params.get("unlocked")
-        q_tx_ref = (request.query_params.get("tx_ref") or "").strip()
-        q_file_id = (request.query_params.get("file_id") or "").strip()
-        if q_unlocked == "true" and q_tx_ref:
+    def _load_public_store_bundle(h: str):
+        cached = _ttl_cache_get(cache_key)
+        if cached is not None:
+            return cached
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
             cursor.execute("""
-                SELECT o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
-                       COALESCE(df.product_title, df.filename, 'Your Download') AS product_title
-                FROM store_leads_orders o
-                LEFT JOIN drive_files df ON df.id = o.file_id
-                WHERE o.tx_ref = %s AND o.creator_user_id = %s AND o.status IN ('paid', 'completed')
+                SELECT cs.*, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
+                       u.brand_title, u.brand_logo_url, u.brand_bg_url, u.brand_accent_color,
+                       u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.email AS creator_email
+                FROM creator_stores cs
+                JOIN users u ON u.user_id = cs.user_id
+                WHERE LOWER(cs.handle) = %s
                 LIMIT 1
-            """, (q_tx_ref, store["user_id"]))
-            u_row = cursor.fetchone()
-            if u_row:
-                unlocked_tx = {
-                    "tx_ref": u_row["tx_ref"],
-                    "file_id": u_row["file_id"] or q_file_id,
-                    "product_title": u_row["product_title"],
-                    "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
-                }
-    finally:
-        conn.close()
+            """, (h,))
+            store_row = cursor.fetchone()
+            if not store_row or not store_row.get("is_published"):
+                bundle = {"not_found": True}
+                _ttl_cache_set(cache_key, bundle, ttl_seconds=30.0)
+                return bundle
 
-    tier, _, _ = resolve_user_tier(dict(store))
-    payout = _extract_creator_payout_summary(dict(store))
-    products = [_serialize_public_product(dict(r), inr_rate) for r in product_rows]
+            cursor.execute("""
+                SELECT id, filename, file_type, size_bytes, product_title, product_description,
+                       COALESCE(category, 'General') AS category, cover_image_url,
+                       COALESCE(price_usd, 0.00) AS price_usd,
+                       COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                       COALESCE(sort_order, 0) AS sort_order
+                FROM drive_files
+                WHERE user_id = %s AND is_listed = TRUE
+                ORDER BY sort_order ASC, created_at DESC
+            """, (store_row["user_id"],))
+            product_rows = cursor.fetchall()
+            bundle = {
+                "not_found": False,
+                "store": dict(store_row),
+                "product_rows": [dict(r) for r in product_rows],
+            }
+            _ttl_cache_set(cache_key, bundle, ttl_seconds=45.0)
+            return bundle
+        finally:
+            conn.close()
+
+    bundle = await asyncio.to_thread(_load_public_store_bundle, clean_handle)
+    if bundle.get("not_found"):
+        return render_template("storefront.html", request, {
+            "not_found": True,
+            "requested_handle": clean_handle,
+            "store": None,
+            "products": [],
+            "categories": [],
+            "payout": {},
+            "accent_color": "#6366f1",
+            "hide_zephyr_badge": False,
+            "is_india_default": is_india_default,
+            "inr_rate": inr_rate,
+            "unlocked_tx": None,
+            "preselect_product": "",
+        })
+
+    store = bundle["store"]
+    product_rows = bundle["product_rows"]
+
+    unlocked_tx = None
+    if q_unlocked == "true" and q_tx_ref:
+        def _lookup_unlocked_tx(tx_ref_val: str, creator_uid: str):
+            conn = get_db()
+            cursor = conn.cursor()
+            try:
+                cursor.execute("""
+                    SELECT o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                           COALESCE(df.product_title, df.filename, 'Your Download') AS product_title
+                    FROM store_leads_orders o
+                    LEFT JOIN drive_files df ON df.id = o.file_id
+                    WHERE o.tx_ref = %s AND o.creator_user_id = %s AND o.status IN ('paid', 'completed')
+                    LIMIT 1
+                """, (tx_ref_val, creator_uid))
+                return cursor.fetchone()
+            finally:
+                conn.close()
+
+        u_row = await asyncio.to_thread(_lookup_unlocked_tx, q_tx_ref, store["user_id"])
+        if u_row:
+            unlocked_tx = {
+                "tx_ref": u_row["tx_ref"],
+                "file_id": u_row["file_id"] or q_file_id,
+                "product_title": u_row["product_title"],
+                "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
+            }
+
+    tier, _, _ = resolve_user_tier(store)
+    payout = _extract_creator_payout_summary(store)
+    products = [_serialize_public_product(r, inr_rate) for r in product_rows]
     # Enforce exact Escrow tier parity for paid listings shown publicly
     visible_products = [
         p for p in products if p["is_free"] or (payout["is_paid_tier"] and payout["payout_connected"])
@@ -7438,26 +7572,30 @@ async def public_creator_storefront(request: Request, handle: str):
 
 @app.get("/embed/product/{file_id}", response_class=HTMLResponse)
 async def embed_store_product(request: Request, file_id: str):
-    inr_rate = _get_live_inr_rate()
+    inr_rate = await asyncio.to_thread(_get_live_inr_rate)
     is_india_default = _detect_buyer_is_india(request)
 
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("""
-            SELECT df.*, cs.handle AS store_handle, cs.display_name AS store_name,
-                   u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
-                   u.brand_title, u.brand_logo_url, u.brand_accent_color,
-                   u.payout_method, u.payout_details, u.stripe_payouts_enabled
-            FROM drive_files df
-            JOIN users u ON u.user_id = df.user_id
-            LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
-            WHERE df.id = %s AND df.is_listed = TRUE
-            LIMIT 1
-        """, (file_id,))
-        row = cursor.fetchone()
-    finally:
-        conn.close()
+    def _load_embed_product_sync(fid: str):
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                SELECT df.*, cs.handle AS store_handle, cs.display_name AS store_name,
+                       u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
+                       u.brand_title, u.brand_logo_url, u.brand_accent_color,
+                       u.payout_method, u.payout_details, u.stripe_payouts_enabled
+                FROM drive_files df
+                JOIN users u ON u.user_id = df.user_id
+                LEFT JOIN creator_stores cs ON cs.user_id = df.user_id
+                WHERE df.id = %s AND df.is_listed = TRUE
+                LIMIT 1
+            """, (fid,))
+            r = cursor.fetchone()
+            return dict(r) if r else None
+        finally:
+            conn.close()
+
+    row = await asyncio.to_thread(_load_embed_product_sync, file_id)
 
     if not row:
         return render_template("embed_product.html", request, {

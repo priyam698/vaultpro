@@ -75,11 +75,9 @@ body {
 
     .obsidian-card {
       background: linear-gradient(180deg, rgba(15, 21, 37, 0.88) 0%, rgba(7, 10, 19, 0.96) 100%);
-      backdrop-filter: blur(40px);
-      -webkit-backdrop-filter: blur(40px);
       border: 1px solid rgba(255, 255, 255, 0.10);
       box-shadow: 0 35px 80px -20px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
     }
 
     .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -99,7 +97,7 @@ body {
       justify-content: center;
       padding: 6px 11px;
       border-radius: 12px;
-      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
       color: #94a3b8;
       border: 1px solid transparent;
       user-select: none;
@@ -234,8 +232,6 @@ body {
       pointer-events: auto !important;
     }
     .studio-redact-box.redact-blur {
-      backdrop-filter: blur(16px) brightness(0.95);
-      -webkit-backdrop-filter: blur(16px) brightness(0.95);
       background: rgba(255, 255, 255, 0.16);
       border: 1.5px dashed rgba(244, 63, 94, 0.65);
     }
@@ -538,8 +534,8 @@ body {
     }
     body.light-theme header {
       background: rgba(255, 255, 255, 0.88) !important;
-      backdrop-filter: blur(14px) !important;
-      -webkit-backdrop-filter: blur(14px) !important;
+      backdrop-filter: blur(8px) !important;
+      -webkit-backdrop-filter: blur(8px) !important;
       border-bottom: 1px solid #cbd5e1 !important;
     }
     body.light-theme #themeToggleBtn {
@@ -655,7 +651,7 @@ body {
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=theme24">
+  <link rel="stylesheet" href="/static/style.css?v=perf1">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
   {% include '_aurora_bg.html' %}
@@ -663,7 +659,7 @@ body {
   <div class="site-mountain-backdrop"></div>
 
   <!-- CONFIRM SAVE CHANGES MODAL -->
-  <div id="saveChangesModal" style="display: none;" class="fixed inset-0 z-50 items-center justify-center bg-black/85 backdrop-blur-md hidden p-4">
+  <div id="saveChangesModal" style="display: none;" class="fixed inset-0 z-50 items-center justify-center bg-black/85 hidden p-4">
     <div class="obsidian-card max-w-sm w-full rounded-3xl p-6 text-center space-y-4 border border-indigo-500/40 shadow-2xl">
       <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl font-bold">⚠️</div>
       <h3 class="text-base font-black text-white">Save changes?</h3>
@@ -676,11 +672,11 @@ body {
   </div>
 
   <!-- DRIVE STUDIO ADVANCED WORKSPACE MODAL -->
-  <div id="driveStudioModal" style="display: none;" class="aurora-studio-modal fixed inset-0 z-40 items-center justify-center bg-black/95 backdrop-blur-2xl hidden p-2 sm:p-4">
+  <div id="driveStudioModal" style="display: none;" class="aurora-studio-modal fixed inset-0 z-40 items-center justify-center bg-black/95 hidden p-2 sm:p-4">
     <div class="obsidian-card w-full max-w-[1480px] h-[97vh] rounded-3xl flex flex-col justify-between border border-white/15 shadow-2xl overflow-hidden relative">
       
       <!-- Studio Floating Nav Bar -->
-      <div class="px-5 py-2.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#080d1a]/80 backdrop-blur-xl">
+      <div class="px-5 py-2.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#080d1a]/80">
         <div class="flex items-center gap-3">
           <div id="studioIconBox" class="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-500/20 to-indigo-500/20 border border-sky-400/30 text-sky-400 flex items-center justify-center text-base shadow-sm">📄</div>
           <div>
@@ -756,7 +752,7 @@ body {
                 <div id="textOverlayContainer" class="absolute inset-0 pointer-events-none z-25 overflow-visible" style="width:100%; height:100%;"></div>
 
                 <!-- FLASHING QUICK-ACTION PILL -->
-                <div id="floatingActionPill" class="hidden absolute z-30 flex items-center gap-1.5 p-1 rounded-2xl bg-[#090e1a]/95 border border-indigo-500/60 shadow-2xl backdrop-blur-xl">
+                <div id="floatingActionPill" class="hidden absolute z-30 flex items-center gap-1.5 p-1 rounded-2xl bg-[#090e1a]/95 border border-indigo-500/60 shadow-2xl">
                   <button id="pillEditBtn" onclick="editSelectedTextContent(event)" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-1 transition cursor-pointer">
                     <span>✏️</span> <span>Edit</span>
                   </button>
@@ -875,7 +871,7 @@ body {
   </div>
 
   <!-- RENAME FILE MODAL -->
-  <div id="renameModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md hidden p-4">
+  <div id="renameModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 hidden p-4">
     <div class="obsidian-card max-w-sm w-full rounded-3xl p-6 relative border border-white/15 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-white/10 pb-3">
         <h3 class="text-sm font-black tracking-tight">Rename Vault File</h3>
@@ -893,7 +889,7 @@ body {
   </div>
 
   <!-- YOUR PLANS MODAL -->
-  <div id="plansModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md hidden p-4">
+  <div id="plansModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 hidden p-4">
     <div class="obsidian-card max-w-xl w-full rounded-3xl p-6 sm:p-8 relative border border-indigo-500/30 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between border-b border-white/10 pb-4">
         <div>
@@ -922,7 +918,7 @@ body {
   </div>
 
   <!-- BRANDING SUITE MODAL -->
-<div id="brandingModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md hidden p-4">
+<div id="brandingModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 hidden p-4">
   <div class="obsidian-card max-w-lg w-full rounded-3xl p-6 sm:p-7 relative border border-purple-500/30 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto custom-scroll">
     
     <!-- Modal Header -->
@@ -1040,7 +1036,7 @@ body {
   </header>
   <!-- Flashing Storage & Expiration Warning Banner -->
 <div id="storageAlertBanner" class="hidden mx-auto max-w-7xl px-6 pt-4">
-    <div class="p-4 rounded-2xl border border-red-500/60 bg-red-950/80 text-red-200 text-sm flex flex-col sm:flex-row items-center justify-between gap-3 backdrop-blur-md shadow-2xl animate-pulse">
+    <div class="p-4 rounded-2xl border border-red-500/60 bg-red-950/80 text-red-200 text-sm flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xl animate-pulse">
         <div class="flex items-center gap-3 text-center sm:text-left">
             <span class="text-2xl">⚠️</span>
             <span id="storageAlertText" class="font-semibold text-xs sm:text-sm"></span>
@@ -1192,7 +1188,7 @@ body {
             type="text" 
             id="zkSearchInput" 
             placeholder="Search encrypted files privately (Ctrl + K)..." 
-            class="w-full pl-10 pr-24 py-2.5 bg-white/5 border border-white/10 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all backdrop-blur-md"
+            class="w-full pl-10 pr-24 py-2.5 bg-white/5 border border-white/10 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
             autocomplete="off"
             spellcheck="false"
           />
@@ -1408,7 +1404,7 @@ body {
   </main>
 
   <!-- Footer -->
-  <footer class="relative z-20 border-t border-white/[0.08] bg-[#03050c]/80 backdrop-blur-md py-6 text-center text-xs opacity-75">
+  <footer class="relative z-20 border-t border-white/[0.08] bg-[#03050c]/80 py-6 text-center text-xs opacity-75">
     © 2026 Zephyr Systems. Zero-knowledge Cloud Storage & Automated Grace Period Retention.
   </footer>
 
@@ -1430,8 +1426,9 @@ function initZKSearch() {
   const countBadge = document.getElementById('zkSearchCount');
   if (!searchInput) return;
 
-  // Real-time zero-knowledge search: runs strictly in browser memory
-  searchInput.addEventListener('input', () => {
+  // Real-time zero-knowledge search (debounced 130ms): runs strictly in browser memory
+  let _zkSearchTimer = null;
+  function runZKFilter() {
     const query = searchInput.value.trim().toLowerCase();
     const tokens = query.split(/\s+/).filter(Boolean);
     const rows = document.querySelectorAll('#filesTableBody tr');
@@ -1459,6 +1456,10 @@ function initZKSearch() {
         countBadge.classList.add('hidden');
       }
     }
+  }
+  searchInput.addEventListener('input', () => {
+    clearTimeout(_zkSearchTimer);
+    _zkSearchTimer = setTimeout(runZKFilter, 130);
   });
 
   // Keyboard shortcut: Ctrl + K (or Cmd + K) to focus, Esc to clear
@@ -3712,8 +3713,10 @@ studioModal.style.cssText = "display: flex !important; z-index: 99999 !important
         }
       };
 
-      studioCanvas.onmousemove = (e) => {
-        if (currentCategory === 'hand' || isSpacePressed) {
+      let _studioMoveRaf = null;
+      let _studioPendingEvent = null;
+      function _processStudioCanvasMove(e) {
+        if (!e || currentCategory === 'hand' || isSpacePressed) {
           return;
         }
 
@@ -3795,9 +3798,30 @@ studioModal.style.cssText = "display: flex !important; z-index: 99999 !important
             studioCtx.stroke();
           }
         }
+      }
+
+      studioCanvas.onmousemove = (e) => {
+        if (currentCategory === 'hand' || isSpacePressed) return;
+        _studioPendingEvent = e;
+        if (_studioMoveRaf !== null) return;
+        _studioMoveRaf = window.requestAnimationFrame(() => {
+          _studioMoveRaf = null;
+          const ev = _studioPendingEvent;
+          _studioPendingEvent = null;
+          if (ev) _processStudioCanvasMove(ev);
+        });
       };
 
       window.onmouseup = (e) => {
+        if (_studioMoveRaf !== null) {
+          window.cancelAnimationFrame(_studioMoveRaf);
+          _studioMoveRaf = null;
+        }
+        if (_studioPendingEvent) {
+          const ev = _studioPendingEvent;
+          _studioPendingEvent = null;
+          _processStudioCanvasMove(ev);
+        }
         if (isDragToolActive) {
           isDragToolActive = false;
         }
@@ -5013,7 +5037,7 @@ async function checkAccountStorageStatus() {
     <!-- ZEPHYR ESCROW BANK DETAILS MODAL & CONTROLLER                -->
     <!-- ============================================================ -->
 <!-- 2-OPTION VERIFIED API PAYOUT MODAL: PAYPAL (GLOBAL) | CASHFREE EASY SPLIT (INDIA) -->
-<div id="stripeCountryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+<div id="stripeCountryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
   <div class="relative w-full max-w-md p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl max-h-[92vh] overflow-y-auto">
     <div class="flex items-center justify-between mb-4">
       <div>
@@ -5122,7 +5146,7 @@ async function checkAccountStorageStatus() {
 </div>
 
 <!-- UPGRADE REQUIRED FLASH MODAL FOR FREE USERS -->
-<div id="escrowUpgradeModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+<div id="escrowUpgradeModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
   <div class="relative w-full max-w-md p-6 rounded-3xl bg-slate-900 border border-amber-500/40 shadow-2xl text-center space-y-4">
     <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto text-xl font-bold">
       ⚡
@@ -5599,7 +5623,7 @@ document.addEventListener("DOMContentLoaded", () => {
 </script>
 
 <!-- EDIT STOREFRONT PRODUCT MODAL -->
-<div id="storeProductModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+<div id="storeProductModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 p-4">
   <div class="obsidian-card max-w-lg w-full rounded-3xl p-6 sm:p-7 border border-emerald-500/30 space-y-4 max-h-[92vh] overflow-y-auto custom-scroll">
     <div class="flex items-center justify-between border-b border-white/10 pb-3">
       <h3 class="text-sm font-black text-white">🛍️ Publish / Edit Store Listing</h3>
@@ -5666,7 +5690,7 @@ document.addEventListener("DOMContentLoaded", () => {
 </div>
 
 <!-- EXTERNAL STORE EMBED CODE MODAL -->
-<div id="storeEmbedModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+<div id="storeEmbedModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 p-4">
   <div class="obsidian-card max-w-xl w-full rounded-3xl p-6 sm:p-7 border border-sky-500/30 space-y-4">
     <div class="flex items-center justify-between border-b border-white/10 pb-3">
       <h3 class="text-sm font-black text-white">🔗 Embed Product in Your External Store</h3>
