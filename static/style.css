@@ -1342,10 +1342,10 @@ html body.light-theme .hero-gradient-text {
 
 /* Outer Top Navbar */
 html body.light-theme header.day-dark-nav {
-  background: linear-gradient(90deg, rgba(14, 11, 43, 0.96) 0%, rgba(20, 16, 56, 0.96) 50%, rgba(14, 11, 43, 0.96) 100%) !important;
+  background: linear-gradient(90deg, #0E0B2B 0%, #1B1450 50%, #0E0B2B 100%) !important;
   backdrop-filter: blur(18px) !important;
   -webkit-backdrop-filter: blur(18px) !important;
-  border-bottom: 1px solid var(--zephyr-dark-border) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow: 0 12px 32px -12px rgba(14, 11, 43, 0.45) !important;
 }
 html body.light-theme header.day-dark-nav a[href="/"],
@@ -1353,126 +1353,148 @@ html body.light-theme header.day-dark-nav a[href="/"] span {
   color: #FFFFFF !important;
 }
 
-/* Center Pill Container */
+/* Center Pill Cluster Wrapper (subtle outer frame so inner glassy pills stay clean) */
 html body.light-theme header.day-dark-nav nav.rounded-full,
 html body.light-theme header.day-dark-nav nav {
-  background: var(--zephyr-dark-raised) !important;
-  background-color: var(--zephyr-dark-raised) !important;
-  border: 1px solid rgba(196, 181, 253, 0.14) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  background-color: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
   box-shadow: none !important;
+  gap: 0.3rem !important;
+  padding: 0.25rem !important;
 }
-html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill),
-html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill) span {
-  color: #E2E0F5 !important;
+
+/* Glassy Neutral Nav Pills (Features, Pricing, Branding) */
+html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill):not(#zpNavbarBtn) {
+  background: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #E9E7FF !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  transition: all 0.2s ease !important;
+  padding: 0.35rem 0.68rem !important;
+  font-size: 0.76rem !important;
+  white-space: nowrap !important;
+}
+html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill):not(#zpNavbarBtn) span {
+  color: #E9E7FF !important;
   background: transparent !important;
-  background-color: transparent !important;
 }
-html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill):hover,
-html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill):hover span {
+html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill):not(#zpNavbarBtn):hover {
+  background: rgba(139, 92, 246, 0.22) !important;
+  background-color: rgba(139, 92, 246, 0.22) !important;
+  border-color: rgba(167, 139, 250, 0.5) !important;
   color: #FFFFFF !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-  background-color: rgba(255, 255, 255, 0.06) !important;
 }
-html body.light-theme header.day-dark-nav #navStorefrontPill {
-  background: rgba(16, 185, 129, 0.16) !important;
-  border: 1px solid rgba(52, 211, 153, 0.36) !important;
-  color: #34D399 !important;
-  box-shadow: none !important;
+html body.light-theme header.day-dark-nav nav :is(a, button):not(#navStorefrontPill):not(#zpNavbarBtn):hover span {
+  color: #FFFFFF !important;
 }
-html body.light-theme header.day-dark-nav #navStorefrontPill span {
-  color: #34D399 !important;
-}
-html body.light-theme header.day-dark-nav #navStorefrontPill:hover {
-  background: rgba(16, 185, 129, 0.26) !important;
-}
-/* Analytics styled as clean neutral nav link matching Features & Pricing */
+
+/* Glowing Violet Active Pills (Storefront & Analytics) */
+html body.light-theme header.day-dark-nav #navStorefrontPill,
 html body.light-theme header.day-dark-nav #zpNavbarBtn {
-  background: transparent !important;
-  background-color: transparent !important;
-  border: 1px solid transparent !important;
-  color: #E2E0F5 !important;
-  font-size: 0.78rem !important;
-  font-weight: 600 !important;
-  padding: 0.35rem 0.65rem !important;
-  box-shadow: none !important;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.35), rgba(139, 92, 246, 0.35)) !important;
+  border: 1px solid rgba(167, 139, 250, 0.6) !important;
+  color: #C4B5FD !important;
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.35) !important;
+  padding: 0.35rem 0.72rem !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  transition: all 0.2s ease !important;
 }
+html body.light-theme header.day-dark-nav #navStorefrontPill span:last-child,
 html body.light-theme header.day-dark-nav #zpNavbarBtn span {
-  color: #E2E0F5 !important;
+  color: #C4B5FD !important;
 }
+html body.light-theme header.day-dark-nav #navStorefrontPill span:first-child {
+  background-color: #22D3EE !important;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.9) !important;
+}
+html body.light-theme header.day-dark-nav #navStorefrontPill:hover,
 html body.light-theme header.day-dark-nav #zpNavbarBtn:hover {
-  background: rgba(255, 255, 255, 0.06) !important;
-  background-color: rgba(255, 255, 255, 0.06) !important;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.48), rgba(139, 92, 246, 0.48)) !important;
+  border-color: rgba(196, 181, 253, 0.85) !important;
   color: #FFFFFF !important;
 }
+html body.light-theme header.day-dark-nav #navStorefrontPill:hover span:last-child,
 html body.light-theme header.day-dark-nav #zpNavbarBtn:hover span {
   color: #FFFFFF !important;
 }
 
-/* Right Navbar Pills — aligned with consistent spacing & subtle hover fill */
+/* Right Navbar Glassy Controls (English, Request, Drive, Account Email) */
 html body.light-theme header.day-dark-nav #worldLangSelect,
 html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"],
 html body.light-theme header.day-dark-nav a[href="/dashboard"],
-html body.light-theme header.day-dark-nav a[href="/dashboard"].header-pill {
-  background: transparent !important;
-  background-color: transparent !important;
-  border: 1px solid var(--zephyr-dark-border) !important;
-  color: #F8FAFC !important;
-  box-shadow: none !important;
-  height: 2.25rem !important;
-  display: inline-flex !important;
-  align-items: center !important;
-}
+html body.light-theme header.day-dark-nav a[href="/dashboard"].header-pill,
 html body.light-theme header.day-dark-nav #userEmailBadge {
-  background: var(--zephyr-dark-raised) !important;
-  background-color: var(--zephyr-dark-raised) !important;
-  border: 1px solid rgba(196, 181, 253, 0.14) !important;
-  color: #F8FAFC !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #E9E7FF !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
   box-shadow: none !important;
   height: 2.25rem !important;
   display: inline-flex !important;
   align-items: center !important;
+  transition: all 0.2s ease !important;
+  white-space: nowrap !important;
 }
 html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"] span,
 html body.light-theme header.day-dark-nav a[href="/dashboard"] span:first-child,
 html body.light-theme header.day-dark-nav #userEmailBadge {
-  color: #F8FAFC !important;
+  color: #E9E7FF !important;
 }
 html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"] svg {
   color: #22D3EE !important;
 }
 html body.light-theme header.day-dark-nav #worldLangSelect:hover,
 html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"]:hover,
-html body.light-theme header.day-dark-nav a[href="/dashboard"]:hover {
-  background: rgba(255, 255, 255, 0.06) !important;
-  background-color: rgba(255, 255, 255, 0.06) !important;
-  border-color: rgba(196, 181, 253, 0.24) !important;
+html body.light-theme header.day-dark-nav a[href="/dashboard"]:hover,
+html body.light-theme header.day-dark-nav #userEmailBadge:hover {
+  background: rgba(139, 92, 246, 0.22) !important;
+  background-color: rgba(139, 92, 246, 0.22) !important;
+  border-color: rgba(167, 139, 250, 0.5) !important;
   color: #FFFFFF !important;
 }
+html body.light-theme header.day-dark-nav button[onclick*="openRequestModal"]:hover span,
+html body.light-theme header.day-dark-nav a[href="/dashboard"]:hover span:first-child {
+  color: #FFFFFF !important;
+}
+
+/* Drive 80 GB Badge */
 html body.light-theme header.day-dark-nav #headerTierBadge {
-  background: var(--zephyr-accent-gradient) !important;
+  background: linear-gradient(135deg, #6366F1, #22D3EE) !important;
   border: none !important;
   color: #FFFFFF !important;
 }
+
+/* Language Dropdown Options */
 html body.light-theme header.day-dark-nav #worldLangSelect option {
-  background: var(--zephyr-dark-base) !important;
-  background-color: var(--zephyr-dark-base) !important;
-  color: #FFFFFF !important;
+  background: #0E0B2B !important;
+  background-color: #0E0B2B !important;
+  color: #E9E7FF !important;
 }
-/* Sign Out: clean text + subtle border at rest, soft rose fill on hover */
+
+/* Sign Out Button */
 html body.light-theme header.day-dark-nav #navAuthBtn {
-  background: transparent !important;
-  background-color: transparent !important;
-  border: 1px solid rgba(251, 113, 133, 0.22) !important;
+  background: rgba(244, 63, 94, 0.12) !important;
+  background-color: rgba(244, 63, 94, 0.12) !important;
+  border: 1px solid rgba(244, 63, 94, 0.45) !important;
   color: #FDA4AF !important;
   height: 2.25rem !important;
   display: inline-flex !important;
   align-items: center !important;
+  white-space: nowrap !important;
+  transition: all 0.2s ease !important;
 }
 html body.light-theme header.day-dark-nav #navAuthBtn:hover {
-  background: rgba(244, 63, 94, 0.18) !important;
-  background-color: rgba(244, 63, 94, 0.18) !important;
-  border-color: rgba(251, 113, 133, 0.40) !important;
-  color: #FECDD3 !important;
+  background: rgba(244, 63, 94, 0.25) !important;
+  background-color: rgba(244, 63, 94, 0.25) !important;
+  border-color: rgba(251, 113, 133, 0.65) !important;
+  color: #FFFFFF !important;
 }
 
 /* Aurora Indigo Hero Transfer Panel With Depth & Glow (.day-dark-panel) */
