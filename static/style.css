@@ -2721,35 +2721,76 @@ html body.light-theme #txInvoiceModal .tx-invoice-box {
 }
 
 /* ========================================================================= */
-/* 17. HARD LOCK: DARK PANEL INPUTS (#transferTitle, text, autofill)         */
+/* 17. HARD LOCK: DARK PANEL & DARK MODAL INPUTS (ALL TYPES + AUTOFILL)      */
 /* ========================================================================= */
-html body.light-theme .day-dark-panel input[type="text"],
+html body .day-dark-panel :is(input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="search"], input[type="url"], input[type="tel"], input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]), textarea, select),
+html body.light-theme .day-dark-panel :is(input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="search"], input[type="url"], input[type="tel"], input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]), textarea, select),
 html body.light-theme .day-dark-panel #transferTitle,
-html body.light-theme .day-dark-panel input[type="email"],
-html body.light-theme .day-dark-panel input[type="password"],
-html body.light-theme .day-dark-panel input[type="number"],
-html body.light-theme .day-dark-panel textarea {
+html body.light-theme .day-dark-panel #emailTo,
+html body.light-theme .day-dark-panel #emailFrom,
+html body.light-theme .day-dark-panel #passcode,
+html body.light-theme .day-dark-panel #paywallPriceInput,
+html body.light-theme .day-dark-panel #expiryHours,
+html body.light-theme .day-dark-panel #maxDownloads,
+html body.light-theme .day-dark-panel #clientSenderName,
+html body.light-theme .day-dark-panel #clientSenderEmail,
+html body.light-theme .day-dark-panel #shareUrlInput,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]), textarea, select) {
   background: #171340 !important;
   background-color: #171340 !important;
-  color: #FFFFFF !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  -webkit-text-fill-color: #FFFFFF !important;
-  caret-color: #22D3EE !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
+  color-scheme: dark !important;
 }
-html body.light-theme .day-dark-panel input[type="text"]::placeholder,
+html body.light-theme .day-dark-panel :is(input[type="text"], input[type="email"], input[type="password"], input[type="number"], textarea, select):focus,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select):focus {
+  background: #171340 !important;
+  background-color: #171340 !important;
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
+  border-color: #8B5CF6 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.24) !important;
+}
+html body.light-theme .day-dark-panel :is(input, textarea)::placeholder,
 html body.light-theme .day-dark-panel #transferTitle::placeholder,
-html body.light-theme .day-dark-panel textarea::placeholder {
-  color: #A9A4CC !important;
-  -webkit-text-fill-color: #A9A4CC !important;
-  opacity: 0.9 !important;
+html body.light-theme .day-dark-panel #emailTo::placeholder,
+html body.light-theme .day-dark-panel #emailFrom::placeholder,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) :is(input, textarea)::placeholder {
+  color: #94a3b8 !important;
+  -webkit-text-fill-color: #94a3b8 !important;
+  opacity: 1 !important;
 }
+html body .day-dark-panel input:-webkit-autofill,
+html body .day-dark-panel input:-webkit-autofill:hover,
+html body .day-dark-panel input:-webkit-autofill:focus,
+html body .day-dark-panel input:-webkit-autofill:active,
 html body.light-theme .day-dark-panel input:-webkit-autofill,
 html body.light-theme .day-dark-panel input:-webkit-autofill:hover,
-html body.light-theme .day-dark-panel input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #171340 inset !important;
-  -webkit-text-fill-color: #FFFFFF !important;
+html body.light-theme .day-dark-panel input:-webkit-autofill:focus,
+html body.light-theme .day-dark-panel input:-webkit-autofill:active,
+html body.light-theme .day-dark-panel input:autofill,
+html body.light-theme .day-dark-panel input:-internal-autofill-selected,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) input:-webkit-autofill,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) input:-webkit-autofill:hover,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) input:-webkit-autofill:focus,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #151934 inset !important;
+  box-shadow: 0 0 0 1000px #151934 inset !important;
+  background-color: #151934 !important;
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
   border: 1px solid rgba(139, 92, 246, 0.45) !important;
   transition: background-color 5000s ease-in-out 0s !important;
+}
+html body.light-theme .day-dark-panel select option,
+html body.light-theme :is(#requestModal, #zephyrDraftModal, .force-dark-surface) select option {
+  background: #0E0B2B !important;
+  background-color: #0E0B2B !important;
+  color: #f8fafc !important;
 }
 
 /* ========================================================================= */
