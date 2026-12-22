@@ -198,7 +198,47 @@
       color: #475569 !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf8">
+  <link rel="stylesheet" href="/static/style.css?v=perf9">
+  <style>
+    html body.light-theme header.day-dark-nav .nav-storefront-pill .storefront-live-wrap,
+    .storefront-live-wrap {
+      position: relative !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 8px !important;
+      height: 8px !important;
+      flex-shrink: 0 !important;
+      border-radius: 50% !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      border: none !important;
+    }
+    html body.light-theme header.day-dark-nav .nav-storefront-pill .storefront-live-ping,
+    .storefront-live-ping {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 8px !important;
+      height: 8px !important;
+      border-radius: 50% !important;
+      background-color: #22D3EE !important;
+      opacity: 0.75 !important;
+      box-shadow: 0 0 8px rgba(34, 211, 238, 0.75) !important;
+      border: none !important;
+    }
+    html body.light-theme header.day-dark-nav .nav-storefront-pill .storefront-live-dot,
+    .storefront-live-dot {
+      position: relative !important;
+      display: inline-block !important;
+      width: 8px !important;
+      height: 8px !important;
+      border-radius: 50% !important;
+      background-color: #22D3EE !important;
+      box-shadow: 0 0 8px rgba(34, 211, 238, 0.85) !important;
+      border: none !important;
+    }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between relative selection:bg-emerald-500 selection:text-white light-theme">
   {% include '_aurora_bg.html' %}
@@ -221,9 +261,9 @@
       <nav class="hidden md:flex items-center gap-1.5 p-1.5 rounded-full bg-white/[0.04] border border-white/[0.1] backdrop-blur-xl text-xs">
         <a href="/#control" class="px-4 py-1.5 rounded-full font-semibold text-slate-300 hover:text-white transition">Features</a>
         <a href="/storefront" class="nav-storefront-pill px-4 py-1.5 rounded-full font-extrabold text-white bg-gradient-to-r from-emerald-500/30 via-teal-500/25 to-indigo-500/30 border border-emerald-400/50 inline-flex items-center gap-1.5">
-          <span class="relative inline-flex h-2 w-2 shrink-0 items-center justify-center">
-            <span class="storefront-live-ping absolute inline-flex h-full w-full rounded-full animate-ping opacity-75"></span>
-            <span class="storefront-live-dot relative inline-flex h-1.5 w-1.5 rounded-full"></span>
+          <span class="storefront-live-wrap relative inline-flex items-center justify-center" style="width: 8px; height: 8px; background: transparent; border-radius: 50%;">
+            <span class="storefront-live-ping absolute inset-0 rounded-full animate-ping" style="border-radius: 50%; background-color: #22D3EE; opacity: 0.75;"></span>
+            <span class="storefront-live-dot relative inline-block rounded-full" style="width: 8px; height: 8px; border-radius: 50%; background-color: #22D3EE; box-shadow: 0 0 8px rgba(34, 211, 238, 0.85); border: none;"></span>
           </span>
           <span>Storefront</span>
         </a>
