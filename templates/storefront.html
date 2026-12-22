@@ -850,13 +850,11 @@
       statusEl.classList.remove('hidden');
 
       try {
-        const res = await fetch('/api/store/coupon/validate', {
+        const data = await _sfSafeFetchJson('/api/store/coupon/validate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ file_id: activeProduct.id, code })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Invalid promo code');
         appliedCoupon = data;
         statusEl.className = 'text-[11px] font-semibold text-emerald-400';
         statusEl.textContent = `✓ ${data.code} applied (${data.discount_percent}% off)`;

@@ -298,13 +298,11 @@
       const msg = document.getElementById('embCouponMsg');
       if (!code) return;
       try {
-        const res = await fetch('/api/store/coupon/validate', {
+        const data = await _embSafeFetchJson('/api/store/coupon/validate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ file_id: EMB_PROD.id, code })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Invalid code');
         embCoupon = data;
         msg.className = 'text-[10px] font-semibold text-emerald-400';
         msg.textContent = `✓ ${data.code} (${data.discount_percent}% off)`;
