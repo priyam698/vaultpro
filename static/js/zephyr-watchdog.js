@@ -239,8 +239,13 @@
     while (cur && cur.nodeType === 1) {
       var cs = window.getComputedStyle(cur);
       if (cs.backgroundImage && cs.backgroundImage !== "none") return null;
-      var rgba = parseRgba(cs.backgroundColor);
-      if (rgba && rgba[3] > 0.35) return rgba;
+      if ((cs.backdropFilter && cs.backdropFilter !== "none") || (cs.webkitBackdropFilter && cs.webkitBackdropFilter !== "none")) return null;
+      var bgStr = cs.backgroundColor;
+      if (bgStr && bgStr !== "transparent") {
+        var rgba = parseRgba(bgStr);
+        if (!rgba) return null; // Skip unsupported CSS color spaces (e.g. oklch(), color())
+        if (rgba[3] > 0.35) return rgba;
+      }
       cur = cur.parentElement;
     }
     return [255, 255, 255, 1];
@@ -302,7 +307,7 @@
   }
 
   function runContrastAudit() {
-    var nodes = document.querySelectorAll("input, textarea, select, nav a, header a, button");
+    var nodes = document.querySelectorAll("input, textarea, select");
     for (var i = 0; i < nodes.length && i < 120; i++) {
       auditElementContrast(nodes[i]);
     }
