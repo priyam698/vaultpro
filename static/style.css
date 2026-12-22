@@ -1226,63 +1226,64 @@ body.light-theme .zp-pricing-spotlight {
 }
 
 /* ========================================================================= */
-/* 10. CALM STAGGERED GPU-ONLY DRIFT & FLOATING ARTIFACTS (60FPS LOCKED)     */
+/* 10. SMOOTH WEIGHTLESS LEVITATION & HERO PARALLAX (60FPS GPU-ONLY)         */
 /* ========================================================================= */
-@keyframes zephyrFloatA {
-  0% { transform: translate3d(0, 0, 0) rotate(-0.4deg); }
-  100% { transform: translate3d(5px, -11px, 0) rotate(0.5deg); }
+@keyframes zephyrFloatUp {
+  0% { transform: translate3d(0, 0px, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -14px, 0) rotate(0.6deg); }
+  100% { transform: translate3d(0, 0px, 0) rotate(0deg); }
 }
-@keyframes zephyrFloatB {
-  0% { transform: translate3d(0, 0, 0) rotate(0.4deg); }
-  100% { transform: translate3d(-7px, -9px, 0) rotate(-0.5deg); }
+@keyframes zephyrFloatDown {
+  0% { transform: translate3d(0, 0px, 0) rotate(0deg); }
+  50% { transform: translate3d(0, 14px, 0) rotate(-0.6deg); }
+  100% { transform: translate3d(0, 0px, 0) rotate(0deg); }
 }
-@keyframes zephyrFloatC {
-  0% { transform: translate3d(0, 0, 0) rotate(-0.3deg); }
-  100% { transform: translate3d(6px, 10px, 0) rotate(0.5deg); }
-}
-@keyframes zephyrDriftSlow {
-  0% { transform: translate3d(0, 0, 0) rotate(0.2deg); }
-  100% { transform: translate3d(-10px, 12px, 0) rotate(-0.6deg); }
+@keyframes zephyrChipBob {
+  0% { transform: translate3d(0, 0px, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+  100% { transform: translate3d(0, 0px, 0); }
 }
 
+#heroArtifactsLayer [data-parallax-depth] {
+  will-change: transform;
+}
+
+/* Staggered hero artifact float classes (5.2s - 7.4s smooth ease-in-out) */
+.hero-float-sculpture { animation: zephyrFloatUp 5.6s ease-in-out 0s infinite !important; will-change: transform; }
+.hero-float-wav       { animation: zephyrFloatDown 6.4s ease-in-out -1.8s infinite !important; will-change: transform; }
+.hero-float-lut       { animation: zephyrFloatUp 5.2s ease-in-out -3.2s infinite !important; will-change: transform; }
+.hero-float-rawpsd    { animation: zephyrChipBob 6.8s ease-in-out -1.1s infinite !important; will-change: transform; }
+.hero-float-aes       { animation: zephyrChipBob 7.4s ease-in-out -4.5s infinite !important; will-change: transform; }
+.hero-float-lookbook  { animation: zephyrFloatDown 6.0s ease-in-out -2.4s infinite !important; will-change: transform; }
+.hero-float-fig       { animation: zephyrChipBob 6.6s ease-in-out -3.8s infinite !important; will-change: transform; }
+.hero-float-archive   { animation: zephyrFloatUp 7.2s ease-in-out -5.1s infinite !important; will-change: transform; }
+.hero-float-reel      { animation: zephyrFloatDown 5.8s ease-in-out -2.9s infinite !important; will-change: transform; }
+
+/* Lower-section edge pills (matching calm staggered levitation) */
 .hero-drift-1,
 .zp-edge-float-1 {
-  animation: zephyrFloatA 14s ease-in-out infinite alternate !important;
+  animation: zephyrFloatUp 6.2s ease-in-out -1.2s infinite !important;
   will-change: transform;
 }
 .hero-drift-2,
 .zp-edge-float-2 {
-  animation: zephyrFloatB 17s ease-in-out infinite alternate !important;
+  animation: zephyrFloatDown 6.8s ease-in-out -3.4s infinite !important;
   will-change: transform;
 }
 .hero-drift-3,
 .zp-edge-float-3 {
-  animation: zephyrFloatC 20s ease-in-out infinite alternate !important;
+  animation: zephyrChipBob 5.8s ease-in-out -2.1s infinite !important;
   will-change: transform;
 }
 .hero-drift-4,
 .zp-edge-float-4 {
-  animation: zephyrDriftSlow 23s ease-in-out infinite alternate !important;
+  animation: zephyrFloatUp 7.2s ease-in-out -4.6s infinite !important;
   will-change: transform;
 }
 
 /* Pause ambient GPU animations when fullscreen modals are open or reduced motion is preferred */
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-1,
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-2,
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-3,
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-4,
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-1,
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-2,
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-3,
-body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-4,
-body.modal-open .hero-drift-1,
-body.modal-open .hero-drift-2,
-body.modal-open .hero-drift-3,
-body.modal-open .hero-drift-4,
-body.modal-open .zp-edge-float-1,
-body.modal-open .zp-edge-float-2,
-body.modal-open .zp-edge-float-3,
-body.modal-open .zp-edge-float-4 {
+body:has(#driveStudioModal:not(.hidden)[style*="flex"]) :is(.hero-drift-1, .hero-drift-2, .hero-drift-3, .hero-drift-4, .zp-edge-float-1, .zp-edge-float-2, .zp-edge-float-3, .zp-edge-float-4, [class*="hero-float-"]),
+body.modal-open :is(.hero-drift-1, .hero-drift-2, .hero-drift-3, .hero-drift-4, .zp-edge-float-1, .zp-edge-float-2, .zp-edge-float-3, .zp-edge-float-4, [class*="hero-float-"]) {
   animation-play-state: paused !important;
 }
 
@@ -1294,8 +1295,12 @@ body.modal-open .zp-edge-float-4 {
   .zp-edge-float-1,
   .zp-edge-float-2,
   .zp-edge-float-3,
-  .zp-edge-float-4 {
+  .zp-edge-float-4,
+  [class*="hero-float-"] {
     animation: none !important;
+  }
+  #heroArtifactsLayer [data-parallax-depth] {
+    transform: none !important;
   }
 }
 
