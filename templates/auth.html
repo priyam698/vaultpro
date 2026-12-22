@@ -119,6 +119,87 @@
     }
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf1">
+  <style>
+    /* High-specificity Auth Input & Autofill Override (wins in BOTH light and dark themes) */
+    html body .auth-card input:not([type="checkbox"]),
+    html body .auth-card input[type="email"],
+    html body .auth-card input[type="password"],
+    html body .auth-card input[type="text"],
+    html body .auth-card input:not([type="checkbox"]):hover,
+    html body .auth-card input:not([type="checkbox"]):focus,
+    html body .auth-card input:not([type="checkbox"]):active,
+    html body.light-theme .auth-card.day-dark-panel input:not([type="checkbox"]),
+    html body.light-theme .auth-card.day-dark-panel input[type="email"],
+    html body.light-theme .auth-card.day-dark-panel input[type="password"],
+    html body.light-theme .auth-card.day-dark-panel input[type="text"],
+    html body.light-theme .auth-card.day-dark-panel input:not([type="checkbox"]):hover,
+    html body.light-theme .auth-card.day-dark-panel input:not([type="checkbox"]):focus,
+    html body.light-theme .auth-card.day-dark-panel input:not([type="checkbox"]):active {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      color: #0f172a !important;
+      caret-color: #0f172a !important;
+      -webkit-text-fill-color: #0f172a !important;
+      border: 1px solid rgba(148, 163, 184, 0.55) !important;
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+    }
+
+    html body .auth-card input:not([type="checkbox"]):focus,
+    html body.light-theme .auth-card.day-dark-panel input:not([type="checkbox"]):focus {
+      border-color: #6366f1 !important;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28) !important;
+    }
+
+    html body .auth-card input::placeholder,
+    html body.light-theme .auth-card.day-dark-panel input::placeholder {
+      color: #64748b !important;
+      -webkit-text-fill-color: #64748b !important;
+      opacity: 1 !important;
+    }
+
+    html body .auth-card input:-webkit-autofill,
+    html body .auth-card input:-webkit-autofill:hover,
+    html body .auth-card input:-webkit-autofill:focus,
+    html body .auth-card input:-webkit-autofill:active,
+    html body.light-theme .auth-card.day-dark-panel input:-webkit-autofill,
+    html body.light-theme .auth-card.day-dark-panel input:-webkit-autofill:hover,
+    html body.light-theme .auth-card.day-dark-panel input:-webkit-autofill:focus,
+    html body.light-theme .auth-card.day-dark-panel input:-webkit-autofill:active {
+      -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+      box-shadow: 0 0 0 1000px #ffffff inset !important;
+      -webkit-text-fill-color: #0f172a !important;
+      color: #0f172a !important;
+      caret-color: #0f172a !important;
+      border-color: rgba(148, 163, 184, 0.55) !important;
+      transition: background-color 9999s ease-in-out 0s;
+    }
+
+    /* Hide native Edge reveal icon so our crisp toggle never overlaps or disappears */
+    html body .auth-card input[type="password"]::-ms-reveal,
+    html body .auth-card input[type="password"]::-ms-clear {
+      display: none !important;
+    }
+
+    html body .auth-card button.auth-eye-toggle,
+    html body.light-theme .auth-card.day-dark-panel button.auth-eye-toggle {
+      color: #334155 !important;
+      opacity: 1 !important;
+      z-index: 5 !important;
+      background: transparent !important;
+      border: none !important;
+    }
+    html body .auth-card button.auth-eye-toggle:hover,
+    html body.light-theme .auth-card.day-dark-panel button.auth-eye-toggle:hover {
+      color: #0f172a !important;
+      opacity: 1 !important;
+    }
+    html body .auth-card button.auth-eye-toggle svg,
+    html body.light-theme .auth-card.day-dark-panel button.auth-eye-toggle svg {
+      color: #334155 !important;
+      stroke: currentColor !important;
+      opacity: 1 !important;
+    }
+  </style>
 </head>
 <body class="min-h-screen flex items-center justify-center p-4 relative light-theme">
   {% include '_aurora_bg.html' %}
@@ -127,7 +208,7 @@
         <div class="fixed top-5 right-5 z-40">
 </div>
 
-  <div class="w-full max-w-md obsidian-card day-dark-panel rounded-3xl p-8 relative z-20">
+  <div class="w-full max-w-md auth-card obsidian-card day-dark-panel rounded-3xl p-8 relative z-20">
     <div class="text-center mb-6">
       
       <img src="/static/icon-192.png" alt="Zephyr" class="w-10 h-10 object-contain shrink-0 mx-auto mb-3">
@@ -147,7 +228,15 @@
           <label class="text-xs font-semibold opacity-80">Password</label>
           <button type="button" id="forgotPwdBtn" onclick="toggleForgotView(true)" class="text-xs text-indigo-400 hover:underline transition">Forgot password?</button>
         </div>
-        <input id="password" type="password" placeholder="••••••••" class="w-full bg-slate-900/40 border border-slate-400/30 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition" />
+        <div class="relative">
+          <input id="password" type="password" placeholder="••••••••" class="w-full bg-slate-900/40 border border-slate-400/30 rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none focus:border-indigo-500 transition" />
+          <button type="button" onclick="togglePasswordVisibility('password', this)" aria-label="Toggle password visibility" class="auth-eye-toggle absolute right-3 top-1/2 -translate-y-1/2 p-1 cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- Keep Me Signed In Checkbox -->
@@ -196,7 +285,15 @@
       <p class="text-xs opacity-75">Create a new secure password for your account.</p>
       <div>
         <label class="text-xs font-semibold opacity-80 block mb-1">New Password</label>
-        <input id="newPasswordInput" type="password" placeholder="••••••••" class="w-full bg-slate-900/40 border border-slate-400/30 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition" />
+        <div class="relative">
+          <input id="newPasswordInput" type="password" placeholder="••••••••" class="w-full bg-slate-900/40 border border-slate-400/30 rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none focus:border-indigo-500 transition" />
+          <button type="button" onclick="togglePasswordVisibility('newPasswordInput', this)" aria-label="Toggle new password visibility" class="auth-eye-toggle absolute right-3 top-1/2 -translate-y-1/2 p-1 cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <button id="updatePasswordBtn" onclick="handleUpdatePassword()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-indigo-600/20 active:scale-[0.98] cursor-pointer">
@@ -221,19 +318,97 @@
 
     initTheme();
 
+    // Normalize malformed double-hash recovery URLs (e.g. #type=recovery#access_token=...) BEFORE Supabase initializes
+    if (window.location.hash && window.location.hash.indexOf('#', 1) !== -1) {
+      try {
+        const fixedHash = window.location.hash.slice(1).replace(/#/g, '&');
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${fixedHash}`);
+      } catch (_) {}
+    }
+
     const SUPABASE_URL = "https://xkdchqdratmbauwnrxcl.supabase.co";
     const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZGNocWRyYXRtYmF1d25yeGNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNjYxNjEsImV4cCI6MjEwMzk0MjE2MX0.zGJeNqTMNg8yQgCefFLDnAPuqQ7_ddbNH0GktDJHx7M";
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
     let isSignup = false, issignup = false, isSignUp = false;
+    let recoveryTokens = { access_token: null, refresh_token: null, type: null };
 
-    window.addEventListener('DOMContentLoaded', () => {
-      const hash = window.location.hash;
-      if (hash.includes('type=recovery')) {
-        document.getElementById('formTitle').innerText = 'Set New Password';
-        document.getElementById('authFormSection').classList.add('hidden');
-        document.getElementById('forgotSection').classList.add('hidden');
-        document.getElementById('newPasswordSection').classList.remove('hidden');
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      if (btn) {
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        btn.innerHTML = show
+          ? `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88L3 3m6.88 6.88l4.24 4.24m0 0L21 21M10.477 5.102A9.956 9.956 0 0112 5c4.478 0 8.268 2.943 9.542 7a9.97 9.97 0 01-1.676 2.86" /></svg>`
+          : `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /><circle cx="12" cy="12" r="3" /></svg>`;
+      }
+    }
+
+    function showNewPasswordView() {
+      document.getElementById('formTitle').innerText = 'Set New Password';
+      document.getElementById('authFormSection').classList.add('hidden');
+      document.getElementById('forgotSection').classList.add('hidden');
+      document.getElementById('newPasswordSection').classList.remove('hidden');
+    }
+
+    function parseRecoveryParams() {
+      const rawHash = window.location.hash || '';
+      const normalizedHash = rawHash.startsWith('#') ? rawHash.slice(1).replace(/#/g, '&') : rawHash.replace(/#/g, '&');
+      const hashParams = new URLSearchParams(normalizedHash);
+      const queryParams = new URLSearchParams(window.location.search || '');
+      return {
+        access_token: hashParams.get('access_token') || queryParams.get('access_token'),
+        refresh_token: hashParams.get('refresh_token') || queryParams.get('refresh_token'),
+        type: hashParams.get('type') || queryParams.get('type'),
+        error_description: hashParams.get('error_description') || queryParams.get('error_description'),
+        hasDoubleHash: rawHash.indexOf('#', 1) !== -1,
+        normalizedHash,
+      };
+    }
+
+    // Listen for PASSWORD_RECOVERY events emitted by Supabase Auth
+    sb.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        showNewPasswordView();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const parsed = parseRecoveryParams();
+      recoveryTokens = {
+        access_token: parsed.access_token,
+        refresh_token: parsed.refresh_token,
+        type: parsed.type,
+      };
+
+      if (parsed.hasDoubleHash && parsed.normalizedHash) {
+        try {
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${parsed.normalizedHash}`);
+        } catch (_) {}
+      }
+
+      if (parsed.type === 'recovery') {
+        showNewPasswordView();
+      }
+
+      if (parsed.error_description && parsed.type === 'recovery') {
+        showMsg('newPassMsg', decodeURIComponent(parsed.error_description.replace(/\+/g, ' ')) + ' Please request a new reset link.', 'text-rose-400');
+        return;
+      }
+
+      if (parsed.access_token && parsed.refresh_token) {
+        const { error: sessErr } = await sb.auth.setSession({
+          access_token: parsed.access_token,
+          refresh_token: parsed.refresh_token,
+        });
+        if (parsed.type === 'recovery') {
+          showNewPasswordView();
+          if (sessErr) {
+            showMsg('newPassMsg', 'This password reset link has expired or is invalid. Please request a new reset link.', 'text-rose-400');
+          }
+        }
       }
     });
 
@@ -349,7 +524,7 @@
       showMsg('forgotMsg', "Sending reset instructions...", "text-amber-400");
 
       const { data, error } = await sb.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth#type=recovery`
+        redirectTo: `${window.location.origin}/auth`
       });
 
       btn.disabled = false;
@@ -373,6 +548,34 @@
 
       btn.disabled = true;
       btn.innerText = "Updating...";
+
+      let activeSession = null;
+      try {
+        const { data: sessData } = await sb.auth.getSession();
+        activeSession = sessData?.session || null;
+      } catch (_) {}
+
+      if (!activeSession) {
+        const parsed = parseRecoveryParams();
+        const aTok = parsed.access_token || recoveryTokens.access_token;
+        const rTok = parsed.refresh_token || recoveryTokens.refresh_token;
+        if (aTok && rTok) {
+          const { data: restored, error: restoreErr } = await sb.auth.setSession({
+            access_token: aTok,
+            refresh_token: rTok,
+          });
+          if (!restoreErr) {
+            activeSession = restored?.session || null;
+          }
+        }
+      }
+
+      if (!activeSession) {
+        btn.disabled = false;
+        btn.innerText = "Update Password";
+        showMsg('newPassMsg', "Your password reset link has expired or is missing a valid session. Please request a new reset link.", "text-rose-400");
+        return;
+      }
 
       const { error } = await sb.auth.updateUser({ password: newPassword });
 
