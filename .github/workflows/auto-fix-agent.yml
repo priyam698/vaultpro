@@ -59,14 +59,55 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Run Gemini CLI Auto-Fix Agent
+        id: gemini_primary
         uses: google-github-actions/run-gemini-cli@v0
+        continue-on-error: true
+        timeout-minutes: 4
         env:
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: 'gemini-3.5-flash-lite'
           gemini_debug: 'true'
-          gemini_model: 'gemini-3.8-flash'
+          settings: '{"maxSessionTurns": 15}'
+          prompt: |
+            You are Zephyr's autonomous bug-fixing engineer.
+
+            Context:
+            - Event: ${{ github.event_name }} (${{ github.event.action }})
+            - Repository: ${{ github.repository }}
+            - Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}
+            - Issue Body:
+            ${{ github.event.issue.body }}
+            - Triggering Comment (if any):
+            ${{ github.event.comment.body || 'N/A' }}
+
+            Required Workflow (follow strictly):
+            0. If the triggering comment asks for a read-only check or says 'without editing any files', skip branch creation, edits, and PR creation—just read GEMINI.md and post a short confirmation comment using `gh issue comment`.
+            1. Read `GEMINI.md` first and obey every constraint in it (zero logic trimming, never drop DB columns, protected payment core untouched, Wise permanently removed, locked Aurora Indigo light theme, never push directly to `main`).
+            2. Investigate the root cause in the codebase using minimal, targeted searches and reads.
+            3. Create and switch to a new branch from `main`: `git checkout -b auto-fix/issue-${{ github.event.issue.number }}`. (If that branch already exists locally or on origin, append a short suffix like `-v2`.)
+            4. Apply the minimal surgical fix needed to resolve the issue or instruction. Do NOT trim, remove, or simplify unrelated existing logic.
+            5. Verify your change before committing:
+               - Run `python -m py_compile main.py zephyr_knowledge.py`
+               - If any file in `templates/` was edited, run a Jinja2 AST parse check on `templates/*.html` (if `jinja2` is installed; otherwise install it or note it).
+               - Check `git diff` to confirm the patch is minimal and clean.
+            6. Commit your changes, push the branch (`git push -u origin HEAD`), and open a Pull Request against `main` using `gh pr create` whose body includes `Fixes #${{ github.event.issue.number }}` and summarizes the root cause, exact files changed, and verification output.
+            7. Post a concise summary comment on Issue #${{ github.event.issue.number }} using `gh issue comment ${{ github.event.issue.number }} --body ...` linking the PR (or clearly explaining why no safe automatic patch was applied).
+
+      - name: Run Gemini CLI Auto-Fix Agent (Fallback)
+        if: steps.gemini_primary.outcome != 'success'
+        uses: google-github-actions/run-gemini-cli@v0
+        timeout-minutes: 4
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: 'true'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: 'gemini-3.6-flash'
+          gemini_debug: 'true'
+          settings: '{"maxSessionTurns": 15}'
           prompt: |
             You are Zephyr's autonomous bug-fixing engineer.
 
