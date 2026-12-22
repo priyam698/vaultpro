@@ -1411,201 +1411,218 @@ async def send_transfer_email(req: SendTransferEmailRequest, request: Request):
     return {"status": "dispatched", "recipient": req.recipient_email}
 
 # ----------------- Zephyr Copilot Engine -----------------
-ZEPHYR_SYSTEM_KNOWLEDGE = """
-You are Zephyr Copilot, the friendly, authoritative AI assistant for Zephyr Systems.
-Your job is to answer user questions in clear, concise language while covering all technical and financial specifics accurately.
+from zephyr_knowledge import build_copilot_system_prompt, build_local_copilot_reply
 
-Rules:
-1. Explain clearly like talking to a helpful peer. Keep answers direct, accurate, and easily actionable.
-2. If the user asks for human support, needs developer escalation, or encounters a bug, direct them to Priyam Rana at priyamrana069@gmail.com.
+_COMPETITOR_BLOCKLIST_RE = re.compile(
+    r"\b(gumroad|shopify|wordpress|framer|wetransfer|dropbox|google\s+drive|docusign|lemon\s*squeezy|payhip|patreon)\b",
+    re.IGNORECASE,
+)
 
-Subscription Plans & Quotas:
-- Free Starter ($0/forever): 5 GB Cloud Drive vault, 2 GB per single transfer, 7 E-Sign documents/day, $0 Free Lead Magnet Storefront with email capture, Burn-on-Read self-destruct. Paid 0% Fee Storefront & Escrow are on Plus/Pro.
-- Zephyr Micro ($1/month): 15 GB Cloud Drive vault, 25 GB per single transfer, 15 E-Sign documents/day, $0 Free Lead Magnet Storefront, 20-Day Retention Grace. Paid 0% Fee Storefront & Escrow are on Plus/Pro.
-- Zephyr Lite ($2/month): 30 GB Cloud Drive vault, 50 GB per single transfer, 30 E-Sign documents/day, $0 Free Lead Magnet Storefront, Client Drop & QR links, Custom Wallpapers. Paid 0% Fee Storefront & Escrow are on Plus/Pro.
-- Zephyr Plus ($3/month): 80 GB Cloud Drive vault, 80 GB per single transfer, 50 E-Sign documents/day, Studio Branding Suite, Paid 0% Fee Creator Storefront (PayPal + Cashfree + coupons + embeds), and Pay-to-Unlock Escrow with 0% platform fee.
-- Zephyr Pro ($5/month): 200 GB Cloud Drive vault, 200 GB per single transfer, Unlimited daily E-Signs, Full White-Label Creator Storefront ("Powered by Zephyr" badge removed), Studio Branding, and Pay-to-Unlock Escrow with 0% platform fee.
 
-Pay-to-Unlock Escrow Payouts & Fees:
-- Exclusively available on Zephyr Plus ($3/mo) and Zephyr Pro ($5/mo) plans (not available on Free, Micro, or Lite plans).
-- 0% Zephyr platform fee: creators receive 100% of every paid unlock (standard third-party processor fees may apply).
-- Payout onboarding, OTP/KYC, and bank verification are handled securely through trusted third-party partners: PayPal (Global) and Cashfree Easy Split (India & Cross-Border). Zephyr never stores raw bank credentials.
-- In group deliveries, each buyer purchases an isolated, individual access token. Media is served inside a protected viewer.
-"""
+def _sanitize_copilot_reply(text: str) -> str:
+    cleaned = str(text or "").strip()
+    if not cleaned:
+        return ""
+    return _COMPETITOR_BLOCKLIST_RE.sub("other platforms", cleaned)
+
+
+def _sanitize_copilot_history(raw_history: Optional[list]) -> list:
+    if not isinstance(raw_history, list):
+        return []
+    safe_turns = []
+    for item in raw_history[-8:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get("role") or "").strip().lower()
+        if role not in ("user", "assistant"):
+            continue
+        content = str(item.get("content") or "").strip()[:1200]
+        if content:
+            safe_turns.append({"role": role, "content": content})
+    return safe_turns
+
+
+def _get_copilot_user_context(request: Request) -> dict:
+    """Fetches ONLY safe read-only user metadata for Copilot — zero secrets/bank/IFSC/tokens."""
+    ctx = {"is_logged_in": False}
+    try:
+        sess_email = ""
+        if hasattr(request, "session"):
+            try:
+                sess_email = (request.session.get("user_email") or "").strip().lower()
+            except Exception:
+                sess_email = ""
+        if not sess_email:
+            sess_email = (
+                request.cookies.get("user_email")
+                or request.cookies.get("email")
+                or request.cookies.get("zephyr_email")
+                or request.cookies.get("auth_email")
+                or ""
+            ).strip().lower()
+        if not sess_email or "@" not in sess_email:
+            return ctx
+
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                SELECT user_id, tier, plan_price, subscription_end_at, storage_quota_bytes,
+                       payout_method, payout_details, stripe_payouts_enabled,
+                       cashfree_active, cashfree_vendor_id, cashfree_label, cashfree_upi, cashfree_bank_last4,
+                       paypal_active, paypal_email, paypal_payer_id,
+                       wise_active, wise_handle
+                FROM users
+                WHERE LOWER(email) = %s
+                LIMIT 1
+                """,
+                (sess_email,),
+            )
+            urow = cursor.fetchone()
+            if not urow:
+                return ctx
+            ud = dict(urow)
+            uid = str(ud.get("user_id") or "")
+            tier_key, _, quota_bytes = resolve_user_tier(ud)
+            plan_name = (PLAN_CONFIG.get(tier_key) or PLAN_CONFIG["free"])["name"]
+
+            used_bytes = 0
+            pub_count = 0
+            if uid:
+                cursor.execute(
+                    """
+                    SELECT COALESCE(SUM(size_bytes), 0) AS used_b,
+                           COUNT(*) FILTER (WHERE COALESCE(is_listed, FALSE) = TRUE) AS pub_cnt
+                    FROM drive_files
+                    WHERE user_id::text = %s::text
+                    """,
+                    (uid,),
+                )
+                frow = cursor.fetchone() or {}
+                used_bytes = int(frow.get("used_b") or 0)
+                pub_count = int(frow.get("pub_cnt") or 0)
+
+            store_handle = ""
+            if uid:
+                cursor.execute(
+                    "SELECT handle FROM creator_stores WHERE user_id::text = %s::text LIMIT 1",
+                    (uid,),
+                )
+                srow = cursor.fetchone()
+                if srow and srow.get("handle"):
+                    store_handle = str(srow["handle"]).strip().lstrip("@").lower()
+
+            rails = get_seller_active_payout_rails(ud) if "get_seller_active_payout_rails" in globals() else {}
+            return {
+                "is_logged_in": True,
+                "tier": tier_key,
+                "plan_name": plan_name,
+                "storage_used_gb": round(used_bytes / (1024 ** 3), 2),
+                "storage_quota_gb": round(float(quota_bytes or (5 * 1024 ** 3)) / (1024 ** 3), 1),
+                "store_handle": store_handle,
+                "published_products": pub_count,
+                "cashfree_active": bool(rails.get("cashfree_active")),
+                "paypal_active": bool(rails.get("paypal_active")),
+                "wise_active": bool(rails.get("wise_active")),
+            }
+        finally:
+            conn.close()
+    except Exception:
+        return ctx
+
+
+def _call_configured_llm_sync(system_prompt: str, history: list, user_msg: str) -> Optional[str]:
+    """Calls Groq/Cerebras/Gemini/OpenAI if configured in env; returns None to trigger fast local fallback."""
+    messages = [{"role": "system", "content": system_prompt}]
+    messages.extend(history[-8:])
+    messages.append({"role": "user", "content": user_msg})
+
+    openai_compat_providers = [
+        ("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")),
+        ("CEREBRAS_API_KEY", "https://api.cerebras.ai/v1/chat/completions", os.getenv("CEREBRAS_MODEL", "llama3.1-8b")),
+        ("OPENAI_API_KEY", "https://api.openai.com/v1/chat/completions", os.getenv("OPENAI_MODEL", "gpt-4o-mini")),
+    ]
+
+    for env_key, endpoint, model_name in openai_compat_providers:
+        api_key = os.getenv(env_key, "").strip()
+        if not api_key:
+            continue
+        try:
+            req_body = json.dumps({
+                "model": model_name,
+                "messages": messages,
+                "temperature": 0.25,
+                "max_tokens": 550,
+            }).encode("utf-8")
+            http_req = urllib.request.Request(
+                endpoint,
+                data=req_body,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(http_req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                reply = (((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+                if reply:
+                    return _sanitize_copilot_reply(reply)
+        except Exception as llm_err:
+            print(f"[COPILOT {env_key} NOTICE]: {llm_err}", flush=True)
+
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
+            contents = []
+            for turn in history[-8:]:
+                g_role = "model" if turn["role"] == "assistant" else "user"
+                contents.append({"role": g_role, "parts": [{"text": turn["content"]}]})
+            contents.append({"role": "user", "parts": [{"text": user_msg}]})
+            gem_body = json.dumps({
+                "system_instruction": {"parts": [{"text": system_prompt}]},
+                "contents": contents,
+                "generationConfig": {"temperature": 0.25, "maxOutputTokens": 550},
+            }).encode("utf-8")
+            gem_url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={urllib.parse.quote(gemini_key)}"
+            gem_req = urllib.request.Request(
+                gem_url,
+                data=gem_body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(gem_req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+                reply = "".join(str(p.get("text") or "") for p in parts).strip()
+                if reply:
+                    return _sanitize_copilot_reply(reply)
+        except Exception as gem_err:
+            print(f"[COPILOT GEMINI NOTICE]: {gem_err}", flush=True)
+
+    return None
+
 
 @app.post("/api/support/chat")
-async def support_chat(req: SupportChatRequest):
-    user_msg = (req.message or "").strip()
+async def support_chat(request: Request, req: SupportChatRequest):
+    user_msg = (req.message or "").strip()[:1500]
     if not user_msg:
         raise HTTPException(status_code=400, detail="Empty query.")
-    
-    q = user_msg.lower()
 
-    # 1. Human Support / Live Agent Escalation
-    if any(k in q for k in ["human", "agent", "person", "representative", "contact", "support email", "talk to someone", "real person"]):
-        return {
-            "reply": (
-                "Contact Zephyr Human Support:\n"
-                "• Direct Email: priyamrana069@gmail.com\n"
-                "• Response Times: Pro & Plus (under 2 hrs) | Lite & Micro (under 12 hrs) | Free (under 24 hrs)\n"
-                "• Tip: Include your Share ID or Transaction ID for faster resolution."
-            )
-        }
+    history = _sanitize_copilot_history(req.history)
+    user_context = await asyncio.to_thread(_get_copilot_user_context, request)
+    system_prompt = build_copilot_system_prompt(user_msg, user_context)
 
-    # 2. Payment Failures, Missing Receipts & Billing Troubleshooting
-    if any(k in q for k in ["receipt", "invoice", "fail", "failed", "declined", "didn't get", "did not receive", "billing issue", "charge", "payment issue"]):
-        return {
-            "reply": (
-                "Payment & Receipt Resolution:\n"
-                "• Card Declined: Enable international/online transactions and complete 3D Secure before closing checkout. Failed holds auto-void in 24-48 hrs.\n"
-                "• Missing Receipt / Plan Not Updated: Check your spam folder for the Dodo Payments receipt and wait 60-90 seconds for webhook sync. If not updated after 5 minutes, email priyamrana069@gmail.com."
-            )
-        }
+    # Try configured LLM first; gracefully fall back to fast local knowledge responder
+    llm_reply = await asyncio.to_thread(_call_configured_llm_sync, system_prompt, history, user_msg)
+    if llm_reply:
+        return {"reply": llm_reply, "source": "llm"}
 
-    # 3. Daily E-Sign Document Quotas
-    if any(k in q for k in ["e-sign", "esign", "sign", "signature", "envelope", "contract", "daily limit", "how many sign"]):
-        return {
-            "reply": (
-                "Daily E-Sign Quotas (Resets 00:00 UTC):\n"
-                "• Free: 7/day | Micro ($1): 15/day | Lite ($2): 30/day | Plus ($3): 50/day | Pro ($5): Unlimited\n"
-                "• Features: Drag-and-drop signatures, vector ink, and SHA-256 cryptographic audit trails."
-            )
-        }
-
-    # 4. Zero-Fee Creator Storefront
-    if any(k in q for k in ["store", "storefront", "sell", "gumroad", "coupon", "promo", "embed", "shopify", "wordpress", "framer", "lead magnet"]):
-        return {
-            "reply": (
-                "Zero-Fee Creator Storefront (0% Zephyr Commission vs Gumroad 10%):\n"
-                "• Free / Micro / Lite: Public /store/@handle with $0 Free Lead Magnets & email capture.\n"
-                "• Plus ($3/mo): Paid 0% Fee Storefront with PayPal (Global) + Cashfree (India UPI/Cards), promo codes & external embeds.\n"
-                "• Pro ($5/mo): Full White-Label Storefront (\"Powered by Zephyr\" badge removed).\n"
-                "• Visit /storefront to learn more or /dashboard?tab=storefront to launch."
-            )
-        }
-
-    # 5. Storage Plans, Vault Limits & Prorated Upgrades
-    if any(k in q for k in ["plan", "pricing", "price", "cost", "tier", "subscription", "upgrade", "vault size", "storage", "micro", "lite", "plus", "pro", "limit", "transfer"]):
-        return {
-            "reply": (
-                "Zephyr Plans & Single Transfer Limits:\n"
-                "• Free ($0): 5 GB Vault | 2 GB transfer | 7 E-Signs/day | $0 Free Lead Magnet Storefront\n"
-                "• Micro ($1/mo): 15 GB Vault | 25 GB transfer | 15 E-Signs/day | 20-Day Grace\n"
-                "• Lite ($2/mo): 30 GB Vault | 50 GB transfer | 30 E-Signs/day | Client Drop & QR\n"
-                "• Plus ($3/mo): 80 GB Vault | 80 GB transfer | 50 E-Signs/day | Paid 0% Fee Storefront | Branding | Escrow (0% Fee)\n"
-                "• Pro ($5/mo): 200 GB Vault | 200 GB transfer | Unlimited E-Signs | White-Label Storefront | Branding & Escrow (0% Fee)\n"
-                "Mid-cycle upgrades are prorated (+ $0.50 processing fee)."
-            )
-        }
-
-    # 6. Pay-to-Unlock Escrow, Bank Payouts & Anti-Screenshot Shield
-    payout_keywords = ["payout", "cut", "commission", "percent", "percentage", "split", "fee", "earn", "earnings", "take home", "escrow", "paywall", "unlock"]
-    if any(k in q for k in payout_keywords) or (any(w in q for w in ["pay", "escrow", "paywall", "unlock", "money"]) and any(h in q for h in ["how", "work", "bank", "upi", "qr", "wise", "paypal"])):
-        return {
-            "reply": (
-                "Pay-to-Unlock Escrow Protocol (Plus & Pro Plans Only):\n"
-                "• 0% Platform Fee: Creators keep 100% of every paid unlock with zero Zephyr commission.\n"
-                "• Trusted 3rd-Party Payouts: Verify & connect securely via PayPal (Global) or Cashfree Easy Split (India & Cross-Border) with official OTP/KYC.\n"
-                "• Anti-Screenshot Shield: Media streams inside a forensic viewer with dynamic watermarks.\n"
-                "• Lifetime Unlock: Buyers receive an access passcode via Gmail upon purchase."
-            )
-        }
-
-    # 7. Client Drop Portals & Mobile QR Codes
-    if any(k in q for k in ["client drop", "drop zone", "qr", "deposit", "receive files", "request file", "file request"]):
-        return {
-            "reply": (
-                "Client Deposit Portals & QR Codes:\n"
-                "• No-Account Uploads: Share a deposit link so clients can upload large deliverables directly to your vault.\n"
-                "• Mobile QR Scanner: Clients can scan your QR code with any phone camera to send files instantly.\n"
-                "• Availability: Included in Lite ($2/mo), Plus ($3/mo), and Pro ($5/mo)."
-            )
-        }
-
-    # 7.5 Password, Reset & Transfer Passcode Guidance
-    if any(k in q for k in ["password", "change password", "reset password", "forgot password", "update password"]):
-        return {
-            "reply": (
-                "Password & Authentication Guide:\n"
-                "• Account Logins (Passwordless OTP): Zephyr uses one-time OTP verification codes sent to your email—no static passwords to reset.\n"
-                "• Transfer Passcodes: Encrypted locally via AES-256 and cannot be edited once created. To change a passcode, shred the active link and create a new transfer.\n"
-                "• Need Help? Email priyamrana069@gmail.com."
-            )
-        }
-
-    # 8. Zero-Knowledge Encryption & Burn-on-Read
-    if any(k in q for k in ["security", "encryption", "zero-knowledge", "burn", "shred", "aes", "r2", "privacy", "passcode"]):
-        return {
-            "reply": (
-                "Zero-Knowledge Security & Burn-on-Read:\n"
-                "• Client-Side AES-256: Key derivation and hashing happen entirely in your browser; zero unencrypted data leaves your device.\n"
-                "• Cloudflare R2 Direct Pipe: Files stream through edge nodes with zero server inspection.\n"
-                "• Burn-on-Read: Setting max downloads to 1 instantly purges the file from edge storage after the first download."
-            )
-        }
-
-    # 9. 20-Day Retention Grace Period
-    if any(k in q for k in ["grace", "lapse", "cancel", "expire", "expiration", "retention", "prun", "buffer", "delete files"]):
-        return {
-            "reply": (
-                "20-Day Retention Grace Period:\n"
-                "• If your paid plan lapses, your vault enters a 20-day read-only grace period.\n"
-                "• Your data stays protected and downloadable during these 20 days.\n"
-                "• After 20 days without renewal, the vault auto-prunes down to your active tier limit."
-            )
-        }
-
-    # Greeting Check (Only when user says hi/help)
-    if q in ["hi", "hello", "hey", "help", "start", "menu"]:
-        return {
-            "reply": (
-                "Hi! I'm Zephyr Copilot. Ask me about:\n"
-                "• Storage Plans & Transfer Limits\n"
-                "• Pay-to-Unlock Escrow & Payouts\n"
-                "• Zero-Fee Creator Storefront (/storefront)\n"
-                "• E-Sign Quotas & Client Drop QR\n"
-                "• Zero-Knowledge Security & 20-Day Grace\n"
-                "• Payment & Password Troubleshooting"
-            )
-        }
-
-# 10. System Identity & Ownership
-    if any(k in q for k in ["owner", "creator", "who made", "who created", "who built", "who is behind", "developer", "who are you"]):
-        return {
-            "reply": (
-                "System Identity & Ownership:\n"
-                "• Zephyr was developed and is owned by Priyam Rana.\n"
-                "• It is an advanced zero-knowledge cloud storage and pay-to-unlock escrow platform built to securely transfer massive deliverables."
-            )
-        }
-
-    # 11. Physical Storage Infrastructure
-    if any(k in q for k in ["where are", "physically stored", "server location", "where is my data", "host", "where do files go", "database"]):
-        return {
-            "reply": (
-                "Physical Storage & Infrastructure:\n"
-                "• Edge Storage: Your encrypted files are physically distributed across Cloudflare R2's global edge nodes for maximum retrieval speed.\n"
-                "• Isolation: We do not store raw files on our application servers or standard databases. Files route directly to the edge pipeline.\n"
-                "• Privacy: Because encryption happens locally on your device, the physical servers only hold unreadable ciphertext."
-            )
-        }
-
-    # 12. Tech Stack & Advanced Operations
-    if any(k in q for k in ["what is zephyr", "how does zephyr work", "framework", "tech stack", "backend", "frontend", "architecture", "under the hood"]):
-        return {
-            "reply": (
-                "Zephyr Advanced Architecture:\n"
-                "• Core: Python-based backend architecture operating on a zero-knowledge pipeline.\n"
-                "• Network: Integrated with Cloudflare R2 for zero-egress data transfer.\n"
-                "• Payments: Powered by Dodo Payments for multi-currency processing and global escrow payouts.\n"
-                "• Security: Client-side AES-256 encryption ensuring cryptographic isolation."
-            )
-        }
-        
-    # 13. Out-of-Range Fallback
-    return {
-        "reply": "Sorry, this answer is out of range for Zephyr Copilot. Please contact priyamrana069@gmail.com for direct support."
-    }
+    local_reply = _sanitize_copilot_reply(build_local_copilot_reply(user_msg, user_context, history))
+    return {"reply": local_reply, "source": "knowledge"}
 # ----------------- Main Static Routes -----------------
 @app.get("/favicon.ico", include_in_schema=False)
 async def site_favicon():
