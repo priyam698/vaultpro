@@ -33,7 +33,7 @@ jobs:
         !github.event.issue.pull_request
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       GITHUB_TOKEN: ${{ github.token }}
@@ -65,6 +65,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_debug: 'true'
+          gemini_model: 'gemini-3.8-flash'
           prompt: |
             You are Zephyr's autonomous bug-fixing engineer.
 
@@ -78,6 +80,7 @@ jobs:
             ${{ github.event.comment.body || 'N/A' }}
 
             Required Workflow (follow strictly):
+            0. If the triggering comment asks for a read-only check or says 'without editing any files', skip branch creation, edits, and PR creation—just read GEMINI.md and post a short confirmation comment using `gh issue comment`.
             1. Read `GEMINI.md` first and obey every constraint in it (zero logic trimming, never drop DB columns, protected payment core untouched, Wise permanently removed, locked Aurora Indigo light theme, never push directly to `main`).
             2. Investigate the root cause in the codebase using minimal, targeted searches and reads.
             3. Create and switch to a new branch from `main`: `git checkout -b auto-fix/issue-${{ github.event.issue.number }}`. (If that branch already exists locally or on origin, append a short suffix like `-v2`.)
