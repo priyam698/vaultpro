@@ -1226,34 +1226,43 @@ body.light-theme .zp-pricing-spotlight {
 }
 
 /* ========================================================================= */
-/* 10. CALM BREATHING DRIFT & HIGH-CONTRAST FLOATING PILLS                   */
+/* 10. CALM STAGGERED GPU-ONLY DRIFT & FLOATING ARTIFACTS (60FPS LOCKED)     */
 /* ========================================================================= */
 @keyframes zephyrFloatA {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -6px, 0); }
+  0% { transform: translate3d(0, 0, 0) rotate(-0.4deg); }
+  100% { transform: translate3d(5px, -11px, 0) rotate(0.5deg); }
 }
 @keyframes zephyrFloatB {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(4px, -6px, 0); }
+  0% { transform: translate3d(0, 0, 0) rotate(0.4deg); }
+  100% { transform: translate3d(-7px, -9px, 0) rotate(-0.5deg); }
 }
 @keyframes zephyrFloatC {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-4px, 6px, 0); }
+  0% { transform: translate3d(0, 0, 0) rotate(-0.3deg); }
+  100% { transform: translate3d(6px, 10px, 0) rotate(0.5deg); }
+}
+@keyframes zephyrDriftSlow {
+  0% { transform: translate3d(0, 0, 0) rotate(0.2deg); }
+  100% { transform: translate3d(-10px, 12px, 0) rotate(-0.6deg); }
 }
 
 .hero-drift-1,
 .zp-edge-float-1 {
-  animation: zephyrFloatA 14s ease-in-out infinite !important;
+  animation: zephyrFloatA 14s ease-in-out infinite alternate !important;
   will-change: transform;
 }
 .hero-drift-2,
 .zp-edge-float-2 {
-  animation: zephyrFloatB 16s ease-in-out infinite !important;
+  animation: zephyrFloatB 17s ease-in-out infinite alternate !important;
   will-change: transform;
 }
 .hero-drift-3,
 .zp-edge-float-3 {
-  animation: zephyrFloatC 18s ease-in-out infinite !important;
+  animation: zephyrFloatC 20s ease-in-out infinite alternate !important;
+  will-change: transform;
+}
+.hero-drift-4,
+.zp-edge-float-4 {
+  animation: zephyrDriftSlow 23s ease-in-out infinite alternate !important;
   will-change: transform;
 }
 
@@ -1261,15 +1270,19 @@ body.light-theme .zp-pricing-spotlight {
 body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-1,
 body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-2,
 body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-3,
+body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .hero-drift-4,
 body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-1,
 body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-2,
 body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-3,
+body:has(#driveStudioModal:not(.hidden)[style*="flex"]) .zp-edge-float-4,
 body.modal-open .hero-drift-1,
 body.modal-open .hero-drift-2,
 body.modal-open .hero-drift-3,
+body.modal-open .hero-drift-4,
 body.modal-open .zp-edge-float-1,
 body.modal-open .zp-edge-float-2,
-body.modal-open .zp-edge-float-3 {
+body.modal-open .zp-edge-float-3,
+body.modal-open .zp-edge-float-4 {
   animation-play-state: paused !important;
 }
 
@@ -1277,9 +1290,11 @@ body.modal-open .zp-edge-float-3 {
   .hero-drift-1,
   .hero-drift-2,
   .hero-drift-3,
+  .hero-drift-4,
   .zp-edge-float-1,
   .zp-edge-float-2,
-  .zp-edge-float-3 {
+  .zp-edge-float-3,
+  .zp-edge-float-4 {
     animation: none !important;
   }
 }
@@ -2461,10 +2476,12 @@ html body.light-theme .aurora-studio-modal #studioFallbackStage p {
   color: #A9A4CC !important;
 }
 
-.zp-delay-1 { animation-delay: -2.2s !important; }
-.zp-delay-2 { animation-delay: -5.4s !important; }
-.zp-delay-3 { animation-delay: -8.1s !important; }
-.zp-delay-4 { animation-delay: -11.0s !important; }
+.zp-delay-1 { animation-delay: -2s !important; }
+.zp-delay-2 { animation-delay: -5.5s !important; }
+.zp-delay-3 { animation-delay: -8.5s !important; }
+.zp-delay-4 { animation-delay: -11s !important; }
+.zp-delay-5 { animation-delay: -14s !important; }
+.zp-delay-6 { animation-delay: -17.5s !important; }
 
 /* Crisp Dark & Day Mode pill contrast (unclipped & unmistakable) */
 #heroArtifactsLayer .hero-artifact-item {
@@ -2692,4 +2709,36 @@ html body.light-theme #txInvoiceModal .tx-invoice-box {
   .no-print {
     display: none !important;
   }
+}
+
+/* ========================================================================= */
+/* 17. HARD LOCK: DARK PANEL INPUTS (#transferTitle, text, autofill)         */
+/* ========================================================================= */
+html body.light-theme .day-dark-panel input[type="text"],
+html body.light-theme .day-dark-panel #transferTitle,
+html body.light-theme .day-dark-panel input[type="email"],
+html body.light-theme .day-dark-panel input[type="password"],
+html body.light-theme .day-dark-panel input[type="number"],
+html body.light-theme .day-dark-panel textarea {
+  background: #171340 !important;
+  background-color: #171340 !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  caret-color: #22D3EE !important;
+}
+html body.light-theme .day-dark-panel input[type="text"]::placeholder,
+html body.light-theme .day-dark-panel #transferTitle::placeholder,
+html body.light-theme .day-dark-panel textarea::placeholder {
+  color: #A9A4CC !important;
+  -webkit-text-fill-color: #A9A4CC !important;
+  opacity: 0.9 !important;
+}
+html body.light-theme .day-dark-panel input:-webkit-autofill,
+html body.light-theme .day-dark-panel input:-webkit-autofill:hover,
+html body.light-theme .day-dark-panel input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #171340 inset !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border: 1px solid rgba(139, 92, 246, 0.45) !important;
+  transition: background-color 5000s ease-in-out 0s !important;
 }
