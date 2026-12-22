@@ -652,7 +652,7 @@ body {
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf7">
+  <link rel="stylesheet" href="/static/style.css?v=perf10">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
   {% include '_aurora_bg.html' %}
@@ -1125,7 +1125,12 @@ body {
     <div id="vaultUploadProgressWrap" class="hidden obsidian-card rounded-2xl px-5 py-3.5 space-y-2 border border-indigo-500/30">
       <div class="flex items-center justify-between gap-2 text-xs">
         <span id="vaultUploadStatus" class="font-bold text-white truncate">Preparing direct R2 upload...</span>
-        <span id="vaultUploadSpeed" class="font-mono text-[11px] text-emerald-400 shrink-0">0%</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="vaultUploadSpeed" class="font-mono text-[11px] text-emerald-400">0%</span>
+          <button type="button" id="vaultUploadCancelBtn" onclick="cancelActiveVaultUpload()" class="hidden px-2.5 py-0.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-300 text-[10px] font-bold transition cursor-pointer">
+            Cancel
+          </button>
+        </div>
       </div>
       <div class="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-white/10">
         <div id="vaultUploadBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 transition-all duration-150" style="width: 0%;"></div>
@@ -1164,7 +1169,7 @@ body {
     <!-- Vault / Storefront View Switcher -->
     <div id="dashboardTabAnchor" class="flex flex-wrap items-center justify-between gap-3">
       <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
-        <button type="button" id="dashTabBtnVault" onclick="switchDashboardTab('vault')" class="keep-white px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow transition cursor-pointer">
+        <button type="button" id="dashTabBtnVault" onclick="switchDashboardTab('vault')" class="zp-tab-active keep-white px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow transition cursor-pointer flex items-center gap-1.5">
           📁 Vault Files
         </button>
         <button type="button" id="dashTabBtnStore" onclick="switchDashboardTab('storefront')" class="px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5">
@@ -4697,36 +4702,91 @@ async function saveBrandingPreferences() {
       }
     }
 
-    function _updateVaultUploadUI(show, statusText, pct, speedMbps) {
+    // Track active Direct-to-R2 uploads for clean Cancel + AbortMultipartUpload
+    let _activeVaultUpload = {
+      cancelled: false,
+      xhrs: new Set(),
+      multipart: null, // { object_key, upload_id }
+    };
+
+    function _formatUploadEta(seconds) {
+      if (!isFinite(seconds) || seconds <= 0) return "";
+      const s = Math.round(seconds);
+      if (s < 60) return `${s}s left`;
+      const m = Math.floor(s / 60);
+      const remS = s % 60;
+      if (m < 60) return `${m}m ${remS}s left`;
+      const h = Math.floor(m / 60);
+      return `${h}h ${m % 60}m left`;
+    }
+
+    function cancelActiveVaultUpload() {
+      _activeVaultUpload.cancelled = true;
+      for (const x of _activeVaultUpload.xhrs) {
+        try { x.abort(); } catch (_) {}
+      }
+      _activeVaultUpload.xhrs.clear();
+      if (_activeVaultUpload.multipart && _activeVaultUpload.multipart.upload_id) {
+        const mp = _activeVaultUpload.multipart;
+        _activeVaultUpload.multipart = null;
+        fetch("/api/uploads/multipart/abort", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ object_key: mp.object_key, upload_id: mp.upload_id })
+        }).catch(() => {});
+      }
+      _updateVaultUploadUI(true, "Upload canceled", 0, 0, 0, false);
+      setTimeout(() => _updateVaultUploadUI(false), 1400);
+    }
+
+    function _updateVaultUploadUI(show, statusText, pct, speedMbps, etaSeconds, showCancel) {
       const wrap = document.getElementById("vaultUploadProgressWrap");
       const st = document.getElementById("vaultUploadStatus");
       const sp = document.getElementById("vaultUploadSpeed");
       const bar = document.getElementById("vaultUploadBar");
+      const cancelBtn = document.getElementById("vaultUploadCancelBtn");
       if (!wrap) return;
       wrap.classList.toggle("hidden", !show);
+      if (cancelBtn && showCancel !== undefined) cancelBtn.classList.toggle("hidden", !showCancel);
       if (statusText !== undefined && st) st.textContent = statusText;
       if (bar && pct !== undefined) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
       if (sp && pct !== undefined) {
-        sp.textContent = speedMbps > 0 ? `${Math.round(pct)}% • ${speedMbps.toFixed(1)} MB/s` : `${Math.round(pct)}%`;
+        const parts = [`${Math.round(pct)}%`];
+        if (speedMbps > 0) parts.push(`${speedMbps.toFixed(1)} MB/s`);
+        const etaStr = _formatUploadEta(etaSeconds);
+        if (etaStr && pct < 100) parts.push(etaStr);
+        sp.textContent = parts.join(" • ");
       }
     }
 
     function _xhrPutToR2(url, bodyBlob, contentType, onProgress) {
       return new Promise((resolve, reject) => {
+        if (_activeVaultUpload.cancelled) {
+          return reject(Object.assign(new Error("Upload canceled"), { isCancelled: true }));
+        }
         const xhr = new XMLHttpRequest();
+        _activeVaultUpload.xhrs.add(xhr);
         xhr.open("PUT", url, true);
         if (contentType) xhr.setRequestHeader("Content-Type", contentType);
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total);
         };
         xhr.onload = () => {
+          _activeVaultUpload.xhrs.delete(xhr);
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve({ etag: xhr.getResponseHeader("ETag") || "" });
           } else {
             reject(new Error(`R2 PUT failed (${xhr.status})`));
           }
         };
-        xhr.onerror = () => reject(new Error("R2 CORS or network error"));
+        xhr.onabort = () => {
+          _activeVaultUpload.xhrs.delete(xhr);
+          reject(Object.assign(new Error("Upload canceled"), { isCancelled: true }));
+        };
+        xhr.onerror = () => {
+          _activeVaultUpload.xhrs.delete(xhr);
+          reject(new Error("R2 CORS or network error"));
+        };
         xhr.send(bodyBlob);
       });
     }
@@ -4734,9 +4794,10 @@ async function saveBrandingPreferences() {
     async function _uploadSingleFileDirectToR2(file, onByteProgress) {
       const contentType = file.type || "application/octet-stream";
       const startTime = performance.now();
+      const MULTIPART_THRESHOLD = 50 * 1024 * 1024; // 50 MiB dynamic resumable multipart
 
-      // Use parallel 10 MB S3 multipart uploads for files > 25 MB
-      if (file.size > 25 * 1024 * 1024) {
+      // Use dynamic parallel S3 multipart uploads for files > 50 MiB (supports 100 GB+ / 4.99 TiB)
+      if (file.size > MULTIPART_THRESHOLD) {
         const initRes = await fetch("/api/uploads/multipart/init", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -4751,42 +4812,77 @@ async function saveBrandingPreferences() {
         const initData = await initRes.json();
         if (!initRes.ok) throw new Error(initData.detail || "Multipart init failed");
 
+        _activeVaultUpload.multipart = { object_key: initData.object_key, upload_id: initData.upload_id };
         const partSize = initData.part_size_bytes || (10 * 1024 * 1024);
         const totalParts = initData.total_parts;
         const partLoaded = new Array(totalParts).fill(0);
         const completedParts = [];
         let nextPart = 1;
+        const MAX_PART_RETRIES = 3;
+        const BACKOFF_MS = [800, 1600, 3200];
+
+        const emitProgress = () => {
+          const totalDone = partLoaded.reduce((a, b) => a + b, 0);
+          const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
+          const bytesPerSec = totalDone / elapsedSec;
+          const mbps = bytesPerSec / (1024 * 1024);
+          const etaSec = bytesPerSec > 0 ? Math.max(0, (file.size - totalDone) / bytesPerSec) : 0;
+          onByteProgress(totalDone, file.size, mbps, etaSec);
+        };
+
+        async function uploadPartWithRetry(pNum) {
+          const start = (pNum - 1) * partSize;
+          const chunk = file.slice(start, Math.min(file.size, start + partSize));
+          let lastErr = null;
+          for (let attempt = 0; attempt <= MAX_PART_RETRIES; attempt++) {
+            if (_activeVaultUpload.cancelled) {
+              throw Object.assign(new Error("Upload canceled"), { isCancelled: true });
+            }
+            try {
+              const presignRes = await fetch("/api/uploads/multipart/presign-part", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  object_key: initData.object_key,
+                  upload_id: initData.upload_id,
+                  part_number: pNum
+                })
+              });
+              const presignData = await presignRes.json();
+              if (!presignRes.ok) throw new Error(presignData.detail || "Part presign failed");
+              const putResp = await _xhrPutToR2(presignData.upload_url, chunk, null, (loaded) => {
+                partLoaded[pNum - 1] = loaded;
+                emitProgress();
+              });
+              partLoaded[pNum - 1] = chunk.size;
+              emitProgress();
+              return { PartNumber: pNum, ETag: putResp.etag };
+            } catch (err) {
+              lastErr = err;
+              if (err && err.isCancelled) throw err;
+              partLoaded[pNum - 1] = 0;
+              if (attempt < MAX_PART_RETRIES) {
+                await new Promise(r => setTimeout(r, BACKOFF_MS[attempt] || 2400));
+              }
+            }
+          }
+          throw lastErr || new Error(`Part ${pNum} failed after ${MAX_PART_RETRIES} retries`);
+        }
 
         async function worker() {
-          while (nextPart <= totalParts) {
+          while (nextPart <= totalParts && !_activeVaultUpload.cancelled) {
             const pNum = nextPart++;
-            const start = (pNum - 1) * partSize;
-            const chunk = file.slice(start, Math.min(file.size, start + partSize));
-            const presignRes = await fetch("/api/uploads/multipart/presign-part", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                object_key: initData.object_key,
-                upload_id: initData.upload_id,
-                part_number: pNum
-              })
-            });
-            const presignData = await presignRes.json();
-            if (!presignRes.ok) throw new Error(presignData.detail || "Part presign failed");
-            const putResp = await _xhrPutToR2(presignData.upload_url, chunk, null, (loaded) => {
-              partLoaded[pNum - 1] = loaded;
-              const totalDone = partLoaded.reduce((a, b) => a + b, 0);
-              const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
-              onByteProgress(totalDone, file.size, (totalDone / (1024 * 1024)) / elapsedSec);
-            });
-            partLoaded[pNum - 1] = chunk.size;
-            completedParts.push({ PartNumber: pNum, ETag: putResp.etag });
+            const partInfo = await uploadPartWithRetry(pNum);
+            completedParts.push(partInfo);
           }
         }
 
         try {
           const concurrency = Math.min(4, totalParts);
           await Promise.all(Array.from({ length: concurrency }, () => worker()));
+          if (_activeVaultUpload.cancelled) {
+            throw Object.assign(new Error("Upload canceled"), { isCancelled: true });
+          }
           const doneRes = await fetch("/api/uploads/multipart/complete", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -4798,14 +4894,16 @@ async function saveBrandingPreferences() {
               upload_id: initData.upload_id,
               filename: file.name,
               file_size: file.size,
-              content_type: contentType,
+              content_type: initData.content_type || contentType,
               parts: completedParts
             })
           });
           const doneData = await doneRes.json();
           if (!doneRes.ok) throw new Error(doneData.detail || "Multipart complete failed");
+          _activeVaultUpload.multipart = null;
           return doneData.file;
         } catch (mpErr) {
+          _activeVaultUpload.multipart = null;
           fetch("/api/uploads/multipart/abort", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -4815,7 +4913,7 @@ async function saveBrandingPreferences() {
         }
       }
 
-      // Standard direct single PUT to Cloudflare R2 (< 25 MB)
+      // Standard direct single PUT to Cloudflare R2 (<= 50 MiB)
       const pRes = await fetch("/api/uploads/presign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4831,8 +4929,12 @@ async function saveBrandingPreferences() {
       if (!pRes.ok) throw new Error(pData.detail || "Presign failed");
 
       await _xhrPutToR2(pData.upload_url, file, pData.content_type || contentType, (loaded, total) => {
+        const effTotal = total || file.size;
         const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
-        onByteProgress(loaded, total || file.size, (loaded / (1024 * 1024)) / elapsedSec);
+        const bytesPerSec = loaded / elapsedSec;
+        const mbps = bytesPerSec / (1024 * 1024);
+        const etaSec = bytesPerSec > 0 ? Math.max(0, (effTotal - loaded) / bytesPerSec) : 0;
+        onByteProgress(loaded, effTotal, mbps, etaSec);
       });
 
       const cRes = await fetch("/api/uploads/complete", {
@@ -4865,15 +4967,22 @@ async function saveBrandingPreferences() {
             return;
         }
 
+        _activeVaultUpload.cancelled = false;
+        _activeVaultUpload.xhrs.clear();
+        _activeVaultUpload.multipart = null;
+
         const list = Array.from(files);
+        let uploadedCount = 0;
         for (let i = 0; i < list.length; i++) {
+            if (_activeVaultUpload.cancelled) break;
             const file = list[i];
-            _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)...`, 2, 0);
+            _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)...`, 2, 0, 0, true);
             try {
-                const newRow = await _uploadSingleFileDirectToR2(file, (loaded, total, mbps) => {
+                const newRow = await _uploadSingleFileDirectToR2(file, (loaded, total, mbps, etaSec) => {
                     const pct = total > 0 ? (loaded / total) * 100 : 0;
-                    _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)`, pct, mbps);
+                    _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)`, pct, mbps, etaSec, true);
                 });
+                uploadedCount++;
                 if (newRow) {
                     // Instant DOM insertion without reloading the whole page
                     allFiles = [newRow, ...allFiles];
@@ -4883,8 +4992,11 @@ async function saveBrandingPreferences() {
                     if (qEl) qEl.innerText = `${formatBytes(window.currentUsedBytes)} / ${formatBytes(currentAccountQuotaBytes)}`;
                 }
             } catch (directErr) {
+                if (directErr && directErr.isCancelled) {
+                    break;
+                }
                 console.warn("[Zephyr Direct R2] Falling back to server upload (check R2 CORS):", directErr.message);
-                _updateVaultUploadUI(true, `Fallback upload ${i + 1}/${list.length}: ${file.name}...`, 25, 0);
+                _updateVaultUploadUI(true, `Fallback upload ${i + 1}/${list.length}: ${file.name}...`, 25, 0, 0, false);
                 try {
                     const fbRes = await fetch(`/api/drive/upload?filename=${encodeURIComponent(file.name)}&user_id=${encodeURIComponent(currentUserId)}`, {
                         method: "POST",
@@ -4895,6 +5007,7 @@ async function saveBrandingPreferences() {
                         const errJson = await fbRes.json().catch(() => ({}));
                         alert(errJson.detail || `Upload failed for ${file.name}`);
                     } else {
+                        uploadedCount++;
                         await loadDriveData();
                     }
                 } catch(e) {
@@ -4902,8 +5015,10 @@ async function saveBrandingPreferences() {
                 }
             }
         }
-        _updateVaultUploadUI(true, `✓ Uploaded ${list.length} file${list.length > 1 ? 's' : ''} cleanly`, 100, 0);
-        setTimeout(() => _updateVaultUploadUI(false), 1800);
+        if (!_activeVaultUpload.cancelled && uploadedCount > 0) {
+            _updateVaultUploadUI(true, `✓ Uploaded ${uploadedCount} file${uploadedCount > 1 ? 's' : ''} cleanly`, 100, 0, 0, false);
+            setTimeout(() => _updateVaultUploadUI(false), 1800);
+        }
         document.getElementById("driveFileInput").value = "";
     }
 
@@ -6220,6 +6335,50 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
       </div>
 
+      <!-- Collapsible Software / Game / Web App Delivery Details -->
+      <details id="spDeliveryDetails" class="rounded-2xl border border-purple-400/25 p-3.5 space-y-2.5" style="background: #F6F5FF;">
+        <summary class="cursor-pointer font-bold text-xs flex items-center justify-between gap-2 select-none" style="color: #0E0B2B;">
+          <span>🎮 Software / Game / Web App Delivery Details (Optional)</span>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded-full" style="background: rgba(99,102,241,0.12); color: #4338CA;">Expand</span>
+        </summary>
+        <div class="pt-3 space-y-2.5 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold mb-1" style="color: #334155;">Product Type</label>
+              <select id="spProductType" class="w-full rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none" style="background: #FFFFFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;">
+                <option value="file">Digital File / Asset</option>
+                <option value="software">Software / App / Firewall</option>
+                <option value="game">Game / Mod / Build</option>
+                <option value="os_image">OS Image / ISO</option>
+                <option value="video">Video / Film / 4K Master</option>
+                <option value="web_app">Web App / SaaS Access</option>
+                <option value="archive">Archive / Bundle (.zip / .7z)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold mb-1" style="color: #334155;">Version Label</label>
+              <input id="spVersionLabel" type="text" maxlength="40" placeholder="e.g. v2.1.0" class="w-full rounded-xl px-3 py-2 font-mono text-xs focus:outline-none" style="background: #FFFFFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;">
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold mb-1" style="color: #334155;">Platform Tags</label>
+            <input id="spPlatformTags" type="text" maxlength="160" placeholder="e.g. Windows, macOS, Linux, Android, Web" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #FFFFFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;">
+          </div>
+          <div>
+            <label class="block font-bold mb-1" style="color: #334155;">SHA-256 Checksum <span class="font-normal opacity-75">(optional — shown for integrity verification)</span></label>
+            <input id="spSha256Hash" type="text" maxlength="64" placeholder="64-character hex checksum" class="w-full rounded-xl px-3 py-2 font-mono text-[11px] focus:outline-none" style="background: #FFFFFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;">
+          </div>
+          <div>
+            <label class="block font-bold mb-1" style="color: #334155;">Web App / Private Access URL <span class="font-normal opacity-75">(hidden until purchased)</span></label>
+            <input id="spDeliveryAccessUrl" type="url" placeholder="https://yourapp.com/invite/..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #FFFFFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;">
+          </div>
+          <div>
+            <label class="block font-bold mb-1" style="color: #334155;">Setup / License Notes <span class="font-normal opacity-75">(hidden until purchased &amp; emailed)</span></label>
+            <textarea id="spDeliveryNotes" rows="3" maxlength="4000" placeholder="Installation steps, license activation key instructions, minimum system requirements..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none resize-none" style="background: #FFFFFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;"></textarea>
+          </div>
+        </div>
+      </details>
+
       <div id="spErrorBox" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-rose-300 font-semibold"></div>
 
       <div class="flex flex-wrap gap-2 pt-1">
@@ -6916,6 +7075,22 @@ function openStoreProductModal(fileId) {
   const currEl = document.getElementById('spCurrency');
   if (currEl) currEl.value = SP_SYMBOLS[pCurr] ? pCurr : 'USD';
   document.getElementById('spPriceUsd').value = isFree ? '0' : (SP_ZERO_DECIMAL.has(pCurr) ? String(Math.round(baseAmt)) : baseAmt.toFixed(2));
+  const ptEl = document.getElementById('spProductType');
+  if (ptEl) ptEl.value = file.product_type || 'file';
+  const platEl = document.getElementById('spPlatformTags');
+  if (platEl) platEl.value = file.platform_tags || '';
+  const verEl = document.getElementById('spVersionLabel');
+  if (verEl) verEl.value = file.version_label || '';
+  const shaEl = document.getElementById('spSha256Hash');
+  if (shaEl) shaEl.value = file.sha256_hash || '';
+  const accEl = document.getElementById('spDeliveryAccessUrl');
+  if (accEl) accEl.value = file.delivery_access_url || '';
+  const notesEl = document.getElementById('spDeliveryNotes');
+  if (notesEl) notesEl.value = file.delivery_notes || '';
+  const detailsEl = document.getElementById('spDeliveryDetails');
+  if (detailsEl) {
+    detailsEl.open = Boolean((file.product_type && file.product_type !== 'file') || file.platform_tags || file.version_label || file.sha256_hash || file.delivery_access_url || file.delivery_notes);
+  }
   document.getElementById('spErrorBox').classList.add('hidden');
   onSpCurrencyChange();
   toggleSpPriceInput();
@@ -6981,7 +7156,13 @@ async function saveStoreProduct() {
         is_free_lead_magnet: isFree,
         price_currency,
         base_price,
-        price_usd: price_currency === 'USD' ? base_price : (isFree ? 0 : Math.round((base_price / _getSpRate(price_currency)) * 100) / 100)
+        price_usd: price_currency === 'USD' ? base_price : (isFree ? 0 : Math.round((base_price / _getSpRate(price_currency)) * 100) / 100),
+        product_type: document.getElementById('spProductType')?.value || 'file',
+        platform_tags: (document.getElementById('spPlatformTags')?.value || '').trim(),
+        version_label: (document.getElementById('spVersionLabel')?.value || '').trim(),
+        sha256_hash: (document.getElementById('spSha256Hash')?.value || '').trim(),
+        delivery_access_url: (document.getElementById('spDeliveryAccessUrl')?.value || '').trim(),
+        delivery_notes: (document.getElementById('spDeliveryNotes')?.value || '').trim()
       })
     });
     const data = await res.json();

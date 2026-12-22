@@ -370,18 +370,47 @@
   <main class="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
 
     {% if unlocked_tx %}
-    <div class="sf-unlocked-banner obsidian-panel rounded-3xl p-5 sm:p-6 border border-emerald-500/40 bg-emerald-500/10 flex flex-col sm:flex-row items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5 text-center sm:text-left">
-        <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center text-xl font-bold shrink-0">✓</div>
-        <div>
-          <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider">Payment Verified • Unlocked</div>
-          <div class="text-sm font-black text-white mt-0.5">{{ unlocked_tx.product_title }}</div>
-          <div class="text-[11px] text-slate-300 mt-0.5 font-mono">Ref: {{ unlocked_tx.tx_ref }} • Download link also sent to your email</div>
+    <div class="sf-unlocked-banner obsidian-panel rounded-3xl p-5 sm:p-6 border border-emerald-500/40 bg-emerald-500/10 space-y-4">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5 text-center sm:text-left">
+          <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center text-xl font-bold shrink-0">✓</div>
+          <div>
+            <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider">Payment Verified • Unlocked</div>
+            <div class="text-sm font-black text-white mt-0.5">{{ unlocked_tx.product_title }}</div>
+            <div class="text-[11px] text-slate-300 mt-0.5 font-mono">Ref: {{ unlocked_tx.tx_ref }} • Download link also sent to your email</div>
+          </div>
         </div>
+        <a href="{{ unlocked_tx.download_url }}" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs text-center shadow-lg transition shrink-0">
+          Download Now ↓
+        </a>
       </div>
-      <a href="{{ unlocked_tx.download_url }}" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs text-center shadow-lg transition shrink-0">
-        Download Now ↓
-      </a>
+      {% if unlocked_tx.delivery_access_url or unlocked_tx.delivery_notes or unlocked_tx.sha256_hash %}
+      <div class="rounded-2xl border border-emerald-400/30 bg-white/70 p-4 space-y-2.5 text-xs">
+        {% if unlocked_tx.delivery_access_url %}
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-slate-800">Web App / Private Access Link</span>
+          <a href="{{ unlocked_tx.delivery_access_url }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white font-bold text-[11px] transition">
+            Open Access Link ↗
+          </a>
+        </div>
+        {% endif %}
+        {% if unlocked_tx.sha256_hash %}
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-slate-800">SHA-256 Checksum</span>
+          <div class="flex items-center gap-1.5 max-w-full">
+            <code class="px-2 py-1 rounded-lg bg-slate-900/5 border border-slate-900/10 text-[10px] font-mono text-indigo-800 truncate max-w-[260px] sm:max-w-md">{{ unlocked_tx.sha256_hash }}</code>
+            <button type="button" onclick="navigator.clipboard?.writeText('{{ unlocked_tx.sha256_hash }}'); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy',1500);" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-800 text-[10px] font-bold cursor-pointer">Copy</button>
+          </div>
+        </div>
+        {% endif %}
+        {% if unlocked_tx.delivery_notes %}
+        <div class="pt-1 border-t border-slate-900/10">
+          <div class="font-bold text-slate-800 mb-1">Setup / License Notes</div>
+          <p class="text-[11px] text-slate-700 whitespace-pre-line leading-relaxed">{{ unlocked_tx.delivery_notes }}</p>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
     </div>
     {% endif %}
 
@@ -500,7 +529,14 @@
           </div>
 
           <div class="p-5 space-y-2">
-            <span class="inline-block text-[10px] font-mono uppercase tracking-wider text-indigo-300 font-bold">{{ p.category }}</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="inline-block text-[10px] font-mono uppercase tracking-wider text-indigo-300 font-bold">{{ p.category }}</span>
+              {% if p.platform_tags or p.version_label %}
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: rgba(99,102,241,0.12); color: #4338CA; border: 1px solid rgba(99,102,241,0.24);">
+                {{ p.platform_tags }}{% if p.platform_tags and p.version_label %} · {% endif %}{{ p.version_label }}
+              </span>
+              {% endif %}
+            </div>
             <h2 class="text-base font-black text-white leading-snug line-clamp-2">{{ p.title }}</h2>
             {% if p.description %}
               <p class="text-xs text-slate-400 leading-relaxed line-clamp-3">{{ p.description }}</p>
@@ -650,6 +686,23 @@
         <a id="cmDownloadLink" href="#" class="block w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
           Download File Now ↓
         </a>
+        <div id="cmDeliveryExtras" class="hidden text-left rounded-xl bg-white/80 border border-emerald-500/25 p-3 space-y-2 text-[11px]">
+          <div id="cmAccessUrlRow" class="hidden flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-800">Access Link:</span>
+            <a id="cmAccessUrlLink" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-indigo-600 keep-white text-white font-bold text-[10px]">Open ↗</a>
+          </div>
+          <div id="cmShaRow" class="hidden space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-800">SHA-256:</span>
+              <button type="button" id="cmShaCopyBtn" onclick="navigator.clipboard?.writeText(document.getElementById('cmShaCode').textContent); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy',1500);" class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-800 font-bold text-[10px] cursor-pointer">Copy</button>
+            </div>
+            <code id="cmShaCode" class="block text-[9px] font-mono text-indigo-800 break-all bg-slate-900/5 p-1.5 rounded"></code>
+          </div>
+          <div id="cmNotesRow" class="hidden">
+            <div class="font-bold text-slate-800 mb-0.5">Setup / License Notes:</div>
+            <p id="cmNotesText" class="text-[11px] text-slate-700 whitespace-pre-line leading-snug"></p>
+          </div>
+        </div>
         <div id="cmTxRefLabel" class="text-[10px] font-mono text-slate-400"></div>
       </div>
 
@@ -781,6 +834,8 @@
       document.getElementById('cmCouponInput').value = '';
       document.getElementById('cmCouponStatus').classList.add('hidden');
       document.getElementById('cmUnlockedBox').classList.add('hidden');
+      const _extBox = document.getElementById('cmDeliveryExtras');
+      if (_extBox) _extBox.classList.add('hidden');
       showCmError('');
 
       updateModalPricingAndButtons();
@@ -954,6 +1009,30 @@
       throw lastErr || new Error('Network error. Please try again.');
     }
 
+    function _populateCmDeliveryExtras(data) {
+      const box = document.getElementById('cmDeliveryExtras');
+      if (!box) return;
+      const accessUrl = (data.delivery_access_url || '').trim();
+      const sha = (data.sha256_hash || '').trim();
+      const notes = (data.delivery_notes || '').trim();
+      const accRow = document.getElementById('cmAccessUrlRow');
+      const shaRow = document.getElementById('cmShaRow');
+      const notesRow = document.getElementById('cmNotesRow');
+      if (accessUrl) {
+        document.getElementById('cmAccessUrlLink').href = accessUrl;
+        accRow.classList.remove('hidden');
+      } else accRow.classList.add('hidden');
+      if (sha) {
+        document.getElementById('cmShaCode').textContent = sha;
+        shaRow.classList.remove('hidden');
+      } else shaRow.classList.add('hidden');
+      if (notes) {
+        document.getElementById('cmNotesText').textContent = notes;
+        notesRow.classList.remove('hidden');
+      } else notesRow.classList.add('hidden');
+      box.classList.toggle('hidden', !(accessUrl || sha || notes));
+    }
+
     async function submitFreeUnlock() {
       if (!activeProduct) return;
       showCmError('');
@@ -978,6 +1057,7 @@
         document.getElementById('cmFreeActions').classList.add('hidden');
         document.getElementById('cmDownloadLink').href = data.download_url;
         document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
+        _populateCmDeliveryExtras(data);
         document.getElementById('cmUnlockedBox').classList.remove('hidden');
       } catch (err) {
         showCmError(err.message || 'Could not reach server. Please try again.');
@@ -1011,6 +1091,7 @@
           document.getElementById('cmPaidActions').classList.add('hidden');
           document.getElementById('cmDownloadLink').href = data.download_url;
           document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
+          _populateCmDeliveryExtras(data);
           document.getElementById('cmUnlockedBox').classList.remove('hidden');
           return;
         }

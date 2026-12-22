@@ -1,0 +1,58 @@
+name: Zephyr CI Safety Verify
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ""
+      R2_BUCKET_NAME: "ci-dummy-bucket"
+      R2_ACCOUNT_ID: "ci-dummy-account"
+      R2_ACCESS_KEY_ID: "ci-dummy-key"
+      R2_SECRET_ACCESS_KEY: "ci-dummy-secret"
+      SESSION_SECRET: "ci-dummy-session-secret-not-for-prod"
+      BASE_URL: "https://example.invalid"
+      SENTRY_DSN: ""
+      GITHUB_AGENT_TOKEN: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compile Python modules
+        run: python -m py_compile main.py zephyr_knowledge.py
+
+      - name: Module import boot check
+        run: python -c "import zephyr_knowledge; import main; print('CI_BOOT_OK')"
+
+      - name: Validate all Jinja2 templates
+        run: |
+          python -c "
+          import os
+          from jinja2 import Environment
+          env = Environment()
+          tdir = 'templates'
+          count = 0
+          for fn in sorted(os.listdir(tdir)):
+              if fn.endswith('.html'):
+                  with open(os.path.join(tdir, fn), 'r', encoding='utf-8') as f:
+                      env.parse(f.read())
+                  count += 1
+          print(f'ALL_JINJA_OK ({count} templates)')
+          "

@@ -6,6 +6,22 @@ import threading
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Optional zero-crash Sentry error monitoring hook (active only when SENTRY_DSN is set)
+_SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+if _SENTRY_DSN:
+    try:
+        import sentry_sdk
+        sentry_sdk.init(
+            dsn=_SENTRY_DSN,
+            traces_sample_rate=0.1,
+            send_default_pii=False,
+            environment=os.getenv("RENDER_ENV", os.getenv("ENV", "production")),
+        )
+        print("[OBSERVABILITY] Sentry SDK initialized.", flush=True)
+    except Exception as _sentry_err:
+        print(f"[OBSERVABILITY] Sentry init skipped: {_sentry_err}", flush=True)
+
 import uuid
 import time
 import math
@@ -149,9 +165,172 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=500)
+
+# =====================================================================
+# 24/7 AUTONOMOUS AGENT INTEGRATION: HEALTH CHECK + GITHUB BUG REPORTER
+# =====================================================================
+_AUTO_BUG_DEDUPE: Dict[str, float] = {}
+_AUTO_BUG_DEDUPE_TTL_SEC = 6 * 3600  # 6-hour cooldown per (route, exc_type, frame)
+_AUTO_BUG_LOCK = threading.Lock()
+
+
+def _scrub_sensitive_text(text: str) -> str:
+    """Redacts API keys, Bearer tokens, DB URLs, secrets, passwords, and emails before reporting."""
+    if not text:
+        return ""
+    s = str(text)
+    s = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9\-\._~\+\/=]+", r"\1[REDACTED]", s)
+    s = re.sub(r"(?i)(postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?):\/\/[^\s'\"<>]+", r"\1://[REDACTED_DB_URL]", s)
+    s = re.sub(
+        r"(?i)\b(api[_-]?key|secret|token|password|passwd|auth[_-]?token|client[_-]?secret|dsn)\s*([=:])\s*['\"]?[^\s'\",;&}]+['\"]?",
+        r"\1\2[REDACTED]",
+        s,
+    )
+    s = re.sub(r"\b(sk-|pk_|ghp_|github_pat_|re_|xkeysib-)[A-Za-z0-9_\-]{8,}\b", "[REDACTED_KEY]", s)
+    s = re.sub(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b", "[REDACTED_EMAIL]", s)
+    return s[:6000]
+
+
+def _should_report_bug_fingerprint(fingerprint: str) -> bool:
+    now = time.time()
+    with _AUTO_BUG_LOCK:
+        # Opportunistically prune expired entries
+        stale = [k for k, ts in _AUTO_BUG_DEDUPE.items() if (now - ts) >= _AUTO_BUG_DEDUPE_TTL_SEC]
+        for k in stale:
+            _AUTO_BUG_DEDUPE.pop(k, None)
+        last_ts = _AUTO_BUG_DEDUPE.get(fingerprint)
+        if last_ts is not None and (now - last_ts) < _AUTO_BUG_DEDUPE_TTL_SEC:
+            return False
+        _AUTO_BUG_DEDUPE[fingerprint] = now
+        return True
+
+
+def _report_bug_to_github_sync(route_path: str, method: str, exc_type: str, exc_msg: str, tb_text: str):
+    """Posts a deduplicated, scrubbed production 500 bug issue labeled ['auto-bug', 'jules']."""
+    token = os.getenv("GITHUB_AGENT_TOKEN", "").strip()
+    repo = os.getenv("GITHUB_REPO", "").strip().strip("/")
+    if not token or not repo or "/" not in repo:
+        return False
+
+    tb_lines = [ln.strip() for ln in (tb_text or "").splitlines() if 'File "' in ln]
+    top_frame = tb_lines[-1] if tb_lines else "unknown"
+    fp_raw = f"{route_path}|{exc_type}|{top_frame}"
+    fingerprint = hashlib.md5(fp_raw.encode("utf-8", errors="ignore")).hexdigest()[:12]
+    if not _should_report_bug_fingerprint(fingerprint):
+        return False
+
+    clean_route = _scrub_sensitive_text(route_path)[:120]
+    clean_msg = _scrub_sensitive_text(exc_msg)[:400]
+    clean_tb = _scrub_sensitive_text(tb_text)[-3500:]
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "zephyr-auto-bug-reporter",
+        "Content-Type": "application/json",
+    }
+
+    # Check if an open issue already tracks this exact fingerprint
+    try:
+        search_q = urllib.parse.quote(f"repo:{repo} is:issue is:open \"{fingerprint}\" in:body")
+        s_req = urllib.request.Request(f"https://api.github.com/search/issues?q={search_q}", headers=headers, method="GET")
+        with urllib.request.urlopen(s_req, timeout=8) as s_resp:
+            s_data = json.loads(s_resp.read().decode("utf-8", errors="ignore") or "{}")
+            if int(s_data.get("total_count") or 0) > 0:
+                return False
+    except Exception:
+        pass
+
+    title = f"[auto-bug] {exc_type} on {method} {clean_route}"[:200]
+    body = (
+        f"### Automated Production Error Report\n\n"
+        f"- **Fingerprint:** `{fingerprint}`\n"
+        f"- **Endpoint:** `{method} {clean_route}`\n"
+        f"- **Exception:** `{exc_type}`\n"
+        f"- **Message:** {clean_msg}\n"
+        f"- **Timestamp (UTC):** `{datetime.now(timezone.utc).isoformat()}`\n\n"
+        f"#### Scrubbed Traceback\n"
+        f"```text\n{clean_tb}\n```\n\n"
+        f"> Automatically filed by Zephyr's 24/7 autonomous bug reporter for triage & fix (zero secrets/PII included)."
+    )
+    payload = json.dumps({
+        "title": title,
+        "body": body,
+        "labels": ["auto-bug", "jules"],
+    }).encode("utf-8")
+
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{repo}/issues",
+            data=payload,
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print(f"[AUTO-BUG] Filed GitHub issue {fingerprint} (status {resp.status})", flush=True)
+            return True
+    except Exception as gh_err:
+        print(f"[AUTO-BUG] GitHub issue skipped: {gh_err}", flush=True)
+        return False
+
+
+def _schedule_bug_report(request: Request, exc: Exception):
+    try:
+        token = os.getenv("GITHUB_AGENT_TOKEN", "").strip()
+        repo = os.getenv("GITHUB_REPO", "").strip()
+        if not token or not repo:
+            return
+        route_path = request.url.path if request else "unknown"
+        method = request.method if request else "GET"
+        exc_type = type(exc).__name__
+        exc_msg = str(exc)
+        tb_text = traceback.format_exc()
+        loop = asyncio.get_running_loop()
+        loop.create_task(asyncio.to_thread(_report_bug_to_github_sync, route_path, method, exc_type, exc_msg, tb_text))
+    except Exception:
+        pass
+
+
+@app.get("/api/health")
+async def api_health_check():
+    """Lightweight uptime & dependency check for external monitors (UptimeRobot, Better Stack, etc.)."""
+    def _probe_db():
+        conn = None
+        try:
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("SELECT 1 AS ok")
+            cur.fetchone()
+            return "connected"
+        except Exception:
+            return "error" if DATABASE_URL else "disconnected"
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    db_status = await asyncio.to_thread(_probe_db)
+    r2_configured = bool(
+        os.getenv("R2_BUCKET_NAME") or os.getenv("CLOUDFLARE_R2_BUCKET_NAME")
+    ) and bool(
+        os.getenv("R2_ACCESS_KEY_ID") or os.getenv("CLOUDFLARE_R2_ACCESS_KEY_ID")
+    )
+    overall = "ok" if (db_status == "connected" and r2_configured) else "degraded"
+    return {
+        "status": overall,
+        "db": db_status,
+        "r2": "configured" if r2_configured else "unconfigured",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     traceback.print_exc()
+    _schedule_bug_report(request, exc)
     return JSONResponse(
         status_code=500,
         content={"detail": f"Server error: {str(exc)}"}
@@ -3567,7 +3746,7 @@ async def process_download(
             for fr in file_records:
                 u = s3_client.generate_presigned_url(
                     "get_object",
-                    Params={"Bucket": R2_BUCKET_NAME, "Key": fr["s3_key"], "ResponseContentDisposition": f'attachment; filename="{fr["filename"]}"'},
+                    Params={"Bucket": R2_BUCKET_NAME, "Key": fr["s3_key"], "ResponseContentDisposition": _safe_download_disposition(fr["filename"])},
                     ExpiresIn=3600
                 )
                 urls.append({"filename": fr["filename"], "download_url": u})
@@ -3584,7 +3763,7 @@ async def process_download(
 
     url = s3_client.generate_presigned_url(
         "get_object",
-        Params={"Bucket": R2_BUCKET_NAME, "Key": target_s3_key, "ResponseContentDisposition": f'attachment; filename="{target_filename}"'},
+        Params={"Bucket": R2_BUCKET_NAME, "Key": target_s3_key, "ResponseContentDisposition": _safe_download_disposition(target_filename)},
         ExpiresIn=3600
     )
     new_count = row["downloads"] + 1
@@ -4500,11 +4679,17 @@ async def get_drive_files(user_id: str):
                            product_description,
                            COALESCE(category, 'General') AS category,
                            cover_image_url,
-                    COALESCE(price_usd, 0.00) AS price_usd,
-                    COALESCE(price_currency, 'USD') AS price_currency,
-                    base_price,
-                    COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
-                    COALESCE(sort_order, 0) AS sort_order
+                           COALESCE(price_usd, 0.00) AS price_usd,
+                           COALESCE(price_currency, 'USD') AS price_currency,
+                           base_price,
+                           COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                           COALESCE(sort_order, 0) AS sort_order,
+                           COALESCE(product_type, 'file') AS product_type,
+                           platform_tags,
+                           version_label,
+                           delivery_access_url,
+                           delivery_notes,
+                           sha256_hash
                     FROM drive_files
                     WHERE user_id::text = %s::text
                     ORDER BY created_at DESC
@@ -4532,6 +4717,12 @@ async def get_drive_files(user_id: str):
                     "base_price": float(f["base_price"]) if f.get("base_price") is not None else float(f.get("price_usd") or 0.0),
                     "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)),
                     "sort_order": int(f.get("sort_order") or 0),
+                    "product_type": str(f.get("product_type") or "file").strip().lower(),
+                    "platform_tags": str(f.get("platform_tags") or "").strip(),
+                    "version_label": str(f.get("version_label") or "").strip(),
+                    "delivery_access_url": str(f.get("delivery_access_url") or "").strip(),
+                    "delivery_notes": str(f.get("delivery_notes") or "").strip(),
+                    "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
                 }
                 for f in files
             ]
@@ -4591,8 +4782,53 @@ async def upload_drive_file(request: Request, filename: str, user_id: str):
 # =====================================================================
 # DIRECT BROWSER -> CLOUDFLARE R2 PRESIGNED & MULTIPART UPLOAD PIPELINE
 # =====================================================================
-MULTIPART_THRESHOLD_BYTES = 25 * 1024 * 1024  # 25 MB
-MULTIPART_PART_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB per parallel chunk
+MULTIPART_THRESHOLD_BYTES = 50 * 1024 * 1024  # 50 MB
+MULTIPART_PART_SIZE_BYTES = 10 * 1024 * 1024  # 10 MiB minimum chunk size
+MULTIPART_MAX_PARTS = 9500  # Stay safely below Cloudflare R2's 10,000-part hard ceiling
+
+_OCTET_STREAM_EXTS = {
+    ".exe", ".msi", ".iso", ".dmg", ".pkg", ".apk", ".aab", ".deb", ".rpm",
+    ".appimage", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst",
+    ".bin", ".img", ".vhd", ".vhdx", ".vmdk", ".unitypackage", ".pak", ".obb",
+    ".dll", ".so", ".dylib", ".sys", ".bat", ".sh", ".ps1", ".cmd", ".run",
+    ".xapk", ".ipa", ".cab", ".rom", ".elf", ".wasm",
+}
+
+
+def _resolve_safe_content_type(filename: str, raw_content_type: str = "") -> str:
+    """Universal MIME resolver: accepts any file extension; defaults binaries/OS images/unknowns to octet-stream."""
+    name = (filename or "").strip().lower()
+    if name.endswith(".tar.gz") or name.endswith(".tar.xz") or name.endswith(".tar.bz2"):
+        return "application/octet-stream"
+    ext = os.path.splitext(name)[1]
+    if ext in _OCTET_STREAM_EXTS:
+        return "application/octet-stream"
+    ct = (raw_content_type or "").split(";", 1)[0].strip().lower()
+    if ct and ct not in ("application/x-unknown", "unknown/unknown"):
+        return ct
+    guessed, _ = mimetypes.guess_type(filename or "")
+    return guessed or "application/octet-stream"
+
+
+def _safe_download_disposition(filename: str) -> str:
+    """Forces attachment download with sanitized ASCII filename so executables/HTML never render inline."""
+    safe = _safe_r2_filename(filename or "download")
+    safe = safe.replace('"', "").replace("\r", "").replace("\n", "")
+    encoded = urllib.parse.quote(os.path.basename((filename or "download").strip()) or "download")
+    return f"attachment; filename=\"{safe}\"; filename*=UTF-8''{encoded}"
+
+
+def _compute_dynamic_part_size(file_size: int) -> int:
+    """Dynamically scales multipart chunk size (>= 10 MiB) so total parts <= 9,500 even for 100GB–4.9TB files."""
+    size = max(1, int(file_size or 1))
+    min_part = MULTIPART_PART_SIZE_BYTES
+    required = math.ceil(size / MULTIPART_MAX_PARTS)
+    if required <= min_part:
+        return min_part
+    # Round up cleanly to whole MiB increments
+    mib = 1024 * 1024
+    return int(math.ceil(required / mib) * mib)
+
 
 def _safe_r2_filename(name: str) -> str:
     base = os.path.basename((name or "file").strip()) or "file"
@@ -4653,13 +4889,11 @@ async def presign_direct_upload(request: Request, payload: dict):
     if not raw_filename:
         raise HTTPException(status_code=400, detail="filename is required.")
     file_size = max(0, int(payload.get("file_size") or 0))
-    content_type = str(payload.get("content_type") or "").strip()
-    if not content_type:
-        guessed, _ = mimetypes.guess_type(raw_filename)
-        content_type = guessed or "application/octet-stream"
+    content_type = _resolve_safe_content_type(raw_filename, str(payload.get("content_type") or ""))
 
     safe_name = _safe_r2_filename(raw_filename)
     file_id = uuid.uuid4().hex
+    dynamic_part_size = _compute_dynamic_part_size(file_size)
 
     def _authorize_sync():
         conn = get_db()
@@ -4705,7 +4939,7 @@ async def presign_direct_upload(request: Request, payload: dict):
         "content_type": content_type,
         "safe_filename": safe_name,
         "multipart_recommended": file_size > MULTIPART_THRESHOLD_BYTES,
-        "part_size_bytes": MULTIPART_PART_SIZE_BYTES,
+        "part_size_bytes": dynamic_part_size,
     }
 
 @app.post("/api/uploads/complete")
@@ -4799,16 +5033,13 @@ async def complete_direct_upload(payload: dict):
 
 @app.post("/api/uploads/multipart/init")
 async def init_multipart_upload(request: Request, payload: dict):
-    """Starts an S3 multipart upload directly to Cloudflare R2 for files > 25 MB."""
+    """Starts a dynamic S3 multipart upload directly to Cloudflare R2 for files > 50 MB (supports up to 4.99 TiB)."""
     mode = str(payload.get("mode") or "vault").strip().lower()
     raw_filename = str(payload.get("filename") or "").strip()
     if not raw_filename:
         raise HTTPException(status_code=400, detail="filename is required.")
     file_size = max(1, int(payload.get("file_size") or 0))
-    content_type = str(payload.get("content_type") or "").strip()
-    if not content_type:
-        guessed, _ = mimetypes.guess_type(raw_filename)
-        content_type = guessed or "application/octet-stream"
+    content_type = _resolve_safe_content_type(raw_filename, str(payload.get("content_type") or ""))
 
     safe_name = _safe_r2_filename(raw_filename)
     file_id = uuid.uuid4().hex
@@ -4843,14 +5074,15 @@ async def init_multipart_upload(request: Request, payload: dict):
         ContentType=content_type,
     )
     upload_id = resp["UploadId"]
-    total_parts = max(1, math.ceil(file_size / MULTIPART_PART_SIZE_BYTES))
+    part_size_bytes = _compute_dynamic_part_size(file_size)
+    total_parts = max(1, math.ceil(file_size / part_size_bytes))
     return {
         "upload_id": upload_id,
         "object_key": object_key,
         "file_id": file_id,
         "content_type": content_type,
         "safe_filename": safe_name,
-        "part_size_bytes": MULTIPART_PART_SIZE_BYTES,
+        "part_size_bytes": part_size_bytes,
         "total_parts": total_parts,
     }
 
@@ -5055,7 +5287,7 @@ async def download_drive_file(file_id: str, user_id: str):
             Params={
                 "Bucket": R2_BUCKET_NAME,
                 "Key": file["s3_key"],
-                "ResponseContentDisposition": f'attachment; filename="{file["filename"]}"'
+                "ResponseContentDisposition": _safe_download_disposition(file["filename"])
             },
             ExpiresIn=3600
         )
@@ -8142,6 +8374,12 @@ def _init_storefront_db():
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS base_price NUMERIC(12, 2);",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_free_lead_magnet BOOLEAN DEFAULT TRUE;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS product_type VARCHAR(40) DEFAULT 'file';",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS platform_tags VARCHAR(160);",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS version_label VARCHAR(40);",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS delivery_access_url TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS delivery_notes TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS sha256_hash VARCHAR(64);",
             """
             CREATE TABLE IF NOT EXISTS store_coupons (
                 id SERIAL PRIMARY KEY,
@@ -8596,6 +8834,35 @@ def send_buyer_invoice_email(invoice: dict) -> bool:
 
         meta_line = f"<div style='color:#5B567A;font-size:11px;margin-top:3px;font-family:monospace;'>{item_meta}</div>" if item_meta else ""
 
+        delivery_url_raw = str(invoice.get("delivery_access_url") or "").strip()
+        delivery_notes_raw = str(invoice.get("delivery_notes") or "").strip()
+        sha256_raw = str(invoice.get("sha256_hash") or "").strip().lower()
+        delivery_extras_html = ""
+        if delivery_url_raw or delivery_notes_raw or sha256_raw:
+            parts_html = []
+            if delivery_url_raw:
+                parts_html.append(
+                    f"<div style='margin-bottom:8px;'><strong style='color:#0E0B2B;font-size:11px;'>Web App / Access Link:</strong> "
+                    f"<a href='{_esc_html(delivery_url_raw)}' style='color:#4F46E5;font-size:11px;word-break:break-all;'>{_esc_html(delivery_url_raw)}</a></div>"
+                )
+            if delivery_notes_raw:
+                notes_esc = _esc_html(delivery_notes_raw).replace("\n", "<br>")
+                parts_html.append(
+                    f"<div style='margin-bottom:8px;'><strong style='color:#0E0B2B;font-size:11px;'>Setup / License Notes:</strong><br>"
+                    f"<span style='color:#334155;font-size:11px;line-height:1.5;'>{notes_esc}</span></div>"
+                )
+            if sha256_raw:
+                parts_html.append(
+                    f"<div><strong style='color:#0E0B2B;font-size:11px;'>SHA-256 Checksum:</strong> "
+                    f"<code style='color:#4338CA;font-size:10px;word-break:break-all;'>{_esc_html(sha256_raw)}</code></div>"
+                )
+            delivery_extras_html = (
+                "<div style='border:1px solid rgba(16,185,129,0.28);background:#ECFDF5;border-radius:14px;padding:14px 16px;margin-bottom:18px;'>"
+                "<div style='font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#047857;margin-bottom:8px;'>Post-Purchase Access &amp; Verification</div>"
+                + "".join(parts_html)
+                + "</div>"
+            )
+
         html_content = f"""
         <!DOCTYPE html>
         <html>
@@ -8662,6 +8929,8 @@ def send_buyer_invoice_email(invoice: dict) -> bool:
                   </tr>
                 </table>
               </div>
+
+              {delivery_extras_html}
 
               {cta_block}
 
@@ -8737,6 +9006,7 @@ def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_
                    o.amount, o.currency, o.coupon_code, o.unlock_token, o.status, o.created_at,
                    o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
                    df.filename, df.product_title, df.size_bytes,
+                   df.delivery_access_url, df.delivery_notes, df.sha256_hash,
                    cs.handle AS live_store_handle, cs.display_name AS live_store_name,
                    u.brand_title, u.email AS live_seller_email
             FROM store_leads_orders o
@@ -8792,6 +9062,9 @@ def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_
         "coupon_code": r.get("coupon_code") or "",
         "status": r.get("status") or "paid",
         "download_url": dl_url,
+        "delivery_access_url": str(r.get("delivery_access_url") or "").strip(),
+        "delivery_notes": str(r.get("delivery_notes") or "").strip(),
+        "sha256_hash": str(r.get("sha256_hash") or "").strip().lower(),
     })
 
     # If atomic claim succeeded but Brevo failed transiently, release receipt_sent so retries can deliver it
@@ -9128,7 +9401,13 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    COALESCE(price_currency, 'USD') AS price_currency,
                    base_price,
                    COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
-                   COALESCE(sort_order, 0) AS sort_order
+                   COALESCE(sort_order, 0) AS sort_order,
+                   COALESCE(product_type, 'file') AS product_type,
+                   platform_tags,
+                   version_label,
+                   delivery_access_url,
+                   delivery_notes,
+                   sha256_hash
             FROM drive_files
             WHERE user_id::text = %s::text
             ORDER BY sort_order ASC, created_at DESC
@@ -9213,6 +9492,12 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                 "native_label": "FREE ($0)" if _extract_product_pricing(f)[3] else _format_money_label(_extract_product_pricing(f)[1], _extract_product_pricing(f)[0]),
                 "is_free_lead_magnet": _extract_product_pricing(f)[3],
                 "sort_order": int(f.get("sort_order") or 0),
+                "product_type": str(f.get("product_type") or "file").strip().lower(),
+                "platform_tags": str(f.get("platform_tags") or "").strip(),
+                "version_label": str(f.get("version_label") or "").strip(),
+                "delivery_access_url": str(f.get("delivery_access_url") or "").strip(),
+                "delivery_notes": str(f.get("delivery_notes") or "").strip(),
+                "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
             }
             for f in files
         ],
@@ -9347,6 +9632,19 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     except Exception:
         sort_order = 0
 
+    _allowed_product_types = {"file", "software", "game", "os_image", "video", "web_app", "archive"}
+    product_type = str(payload.get("product_type") or "file").strip().lower()
+    if product_type not in _allowed_product_types:
+        product_type = "file"
+    platform_tags = str(payload.get("platform_tags") or "").strip()[:160]
+    version_label = str(payload.get("version_label") or "").strip()[:40]
+    delivery_access_url = _sanitize_external_url(payload.get("delivery_access_url"))
+    delivery_notes = str(payload.get("delivery_notes") or "").strip()[:4000]
+    raw_sha256 = re.sub(r"\s+", "", str(payload.get("sha256_hash") or "")).lower()
+    if raw_sha256 and not re.fullmatch(r"[0-9a-f]{64}", raw_sha256):
+        raise HTTPException(status_code=400, detail="SHA-256 hash must be exactly 64 hexadecimal characters (or leave blank).")
+    sha256_hash = raw_sha256
+
     rates = await asyncio.to_thread(get_currency_rates_per_usd)
     if is_free or base_price <= 0.0:
         is_free = True
@@ -9411,11 +9709,18 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 price_currency = %s,
                 base_price = %s,
                 is_free_lead_magnet = %s,
-                sort_order = %s
+                sort_order = %s,
+                product_type = %s,
+                platform_tags = %s,
+                version_label = %s,
+                delivery_access_url = %s,
+                delivery_notes = %s,
+                sha256_hash = %s
             WHERE id::text = %s::text AND user_id::text = %s::text
         """, (
             is_listed, final_title, product_description, category,
             cover_image_url, price_usd, raw_currency, base_price, is_free, sort_order,
+            product_type, platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
             file_id, uid
         ))
         conn.commit()
@@ -9445,6 +9750,12 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             "native_label": "FREE ($0)" if is_free else _format_money_label(base_price, raw_currency),
             "is_free_lead_magnet": is_free,
             "sort_order": sort_order,
+            "product_type": product_type,
+            "platform_tags": platform_tags,
+            "version_label": version_label,
+            "delivery_access_url": delivery_access_url,
+            "delivery_notes": delivery_notes,
+            "sha256_hash": sha256_hash,
         }
     }
 
@@ -9733,6 +10044,10 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
             "paypal_label": "$0.00 USD",
             "paypal_eligible": False,
             "is_free": True,
+            "product_type": str(row.get("product_type") or "file").strip().lower(),
+            "platform_tags": str(row.get("platform_tags") or "").strip(),
+            "version_label": str(row.get("version_label") or "").strip(),
+            "sha256_hash": str(row.get("sha256_hash") or "").strip().lower(),
         }
 
     # Zero-drift native currency math
@@ -9777,6 +10092,10 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
         "paypal_label": _format_money_label(paypal_amount, paypal_currency),
         "paypal_eligible": paypal_eligible,
         "is_free": False,
+        "product_type": str(row.get("product_type") or "file").strip().lower(),
+        "platform_tags": str(row.get("platform_tags") or "").strip(),
+        "version_label": str(row.get("version_label") or "").strip(),
+        "sha256_hash": str(row.get("sha256_hash") or "").strip().lower(),
     }
 
 
@@ -9823,7 +10142,11 @@ async def public_creator_storefront(request: Request, handle: str):
                        COALESCE(price_currency, 'USD') AS price_currency,
                        base_price,
                        COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
-                       COALESCE(sort_order, 0) AS sort_order
+                       COALESCE(sort_order, 0) AS sort_order,
+                       COALESCE(product_type, 'file') AS product_type,
+                       platform_tags,
+                       version_label,
+                       sha256_hash
                 FROM drive_files
                 WHERE user_id::text = %s::text AND is_listed = TRUE
                 ORDER BY sort_order ASC, created_at DESC
@@ -9870,7 +10193,9 @@ async def public_creator_storefront(request: Request, handle: str):
             try:
                 cursor.execute("""
                     SELECT o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
-                           COALESCE(df.product_title, df.filename, 'Your Download') AS product_title
+                           COALESCE(df.product_title, df.filename, 'Your Download') AS product_title,
+                           df.delivery_access_url, df.delivery_notes, df.sha256_hash,
+                           df.platform_tags, df.version_label, COALESCE(df.product_type, 'file') AS product_type
                     FROM store_leads_orders o
                     LEFT JOIN drive_files df ON df.id::text = o.file_id::text
                     WHERE o.tx_ref = %s AND o.creator_user_id::text = %s::text AND o.status IN ('paid', 'completed')
@@ -9887,6 +10212,12 @@ async def public_creator_storefront(request: Request, handle: str):
                 "file_id": u_row["file_id"] or q_file_id,
                 "product_title": u_row["product_title"],
                 "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
+                "delivery_access_url": str(u_row.get("delivery_access_url") or "").strip(),
+                "delivery_notes": str(u_row.get("delivery_notes") or "").strip(),
+                "sha256_hash": str(u_row.get("sha256_hash") or "").strip().lower(),
+                "platform_tags": str(u_row.get("platform_tags") or "").strip(),
+                "version_label": str(u_row.get("version_label") or "").strip(),
+                "product_type": str(u_row.get("product_type") or "file").strip().lower(),
             }
 
     tier, _, _ = resolve_user_tier(store)
@@ -10099,6 +10430,7 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
             try:
                 cursor.execute("""
                     SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.price_currency, df.base_price, df.is_free_lead_magnet,
+                           df.delivery_access_url, df.delivery_notes, df.sha256_hash,
                            cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title, u.email AS seller_email
                     FROM drive_files df
                     JOIN users u ON u.user_id::text = df.user_id::text
@@ -10153,6 +10485,9 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                     "unlock_token": unlock_token,
                     "prod_title": prod_title_val,
                     "store_handle": store_handle_val,
+                    "delivery_access_url": str(file_row.get("delivery_access_url") or "").strip(),
+                    "delivery_notes": str(file_row.get("delivery_notes") or "").strip(),
+                    "sha256_hash": str(file_row.get("sha256_hash") or "").strip().lower(),
                 }
             except HTTPException:
                 conn.rollback()
@@ -10187,6 +10522,9 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
             "download_url": download_path,
             "unlocked_url": unlocked_url,
             "product_title": prod_title,
+            "delivery_access_url": str(unlock_data.get("delivery_access_url") or ""),
+            "delivery_notes": str(unlock_data.get("delivery_notes") or ""),
+            "sha256_hash": str(unlock_data.get("sha256_hash") or ""),
         }
     except HTTPException as he:
         return JSONResponse(status_code=he.status_code, content={"detail": str(he.detail)})
@@ -10500,7 +10838,7 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
             Params={
                 "Bucket": R2_BUCKET_NAME,
                 "Key": file_row["s3_key"],
-                "ResponseContentDisposition": f'attachment; filename="{file_row["filename"]}"',
+                "ResponseContentDisposition": _safe_download_disposition(file_row["filename"]),
             },
             ExpiresIn=3600,
         )
@@ -10565,6 +10903,7 @@ async def get_user_transactions(request: Request, user_id: Optional[str] = None)
                    COALESCE(o.receipt_sent, FALSE) AS receipt_sent, o.created_at,
                    o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
                    df.filename, df.product_title, df.size_bytes,
+                   df.delivery_access_url, df.delivery_notes, df.sha256_hash,
                    cs.handle AS live_store_handle, cs.display_name AS live_store_name,
                    u.brand_title, u.email AS live_seller_email
             FROM store_leads_orders o
