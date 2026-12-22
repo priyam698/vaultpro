@@ -39,6 +39,7 @@ jobs:
           import json
           import os
           import sys
+          import time
           import urllib.request
           from playwright.sync_api import sync_playwright
 
@@ -59,7 +60,9 @@ jobs:
             function effectiveBg(el) {
               let cur = el;
               while (cur && cur.nodeType === 1) {
-                const rgba = parseRgba(getComputedStyle(cur).backgroundColor);
+                const cs = getComputedStyle(cur);
+                if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
+                const rgba = parseRgba(cs.backgroundColor);
                 if (rgba && rgba[3] > 0.35) return rgba;
                 cur = cur.parentElement;
               }
@@ -81,6 +84,11 @@ jobs:
               const r = el.getBoundingClientRect();
               if (r.width < 20 || r.height < 14) continue;
               if (el.tagName === 'INPUT' && ['hidden','checkbox','radio','range','file','color'].includes(el.type)) continue;
+              const hasVisibleContent =
+                ((el.textContent || '').trim().length > 0) ||
+                (typeof el.value === 'string' && el.value.trim().length > 0) ||
+                ((el.getAttribute('placeholder') || '').trim().length > 0);
+              if (!hasVisibleContent) continue;
               const fg = parseRgba(st.webkitTextFillColor || st.color) || parseRgba(st.color);
               const bg = effectiveBg(el);
               if (!fg || !bg || fg[3] < 0.2) continue;
@@ -175,9 +183,34 @@ jobs:
               browser.close()
 
           if failures:
+              grouped = {}
               for route, category, message, details, vp_name in failures:
                   print(f"FAILURE [{category}] {route} ({vp_name}): {message}")
-                  report_failure(route, category, message, details, vp_name)
+                  if details:
+                      for d_line in str(details).splitlines():
+                          print(f"  {d_line}")
+                  key = (route, category)
+                  if key not in grouped:
+                      grouped[key] = {
+                          "route": route,
+                          "category": category,
+                          "message": message,
+                          "details": [f"[{vp_name}] {details}" if details else f"[{vp_name}]"],
+                          "viewports": [vp_name],
+                      }
+                  else:
+                      if vp_name not in grouped[key]["viewports"]:
+                          grouped[key]["viewports"].append(vp_name)
+                      if details:
+                          grouped[key]["details"].append(f"[{vp_name}] {details}")
+
+              items = list(grouped.values())
+              for idx, item in enumerate(items):
+                  combined_vp = ",".join(item["viewports"])
+                  combined_details = "\n".join(item["details"])[:2000]
+                  report_failure(item["route"], item["category"], item["message"], combined_details, combined_vp)
+                  if idx < len(items) - 1:
+                      time.sleep(0.5)
               sys.exit(1)
 
           print("Universal Customer Patrol passed across all routes and viewports.")

@@ -237,7 +237,9 @@
   function getEffectiveBackground(el) {
     var cur = el;
     while (cur && cur.nodeType === 1) {
-      var rgba = parseRgba(window.getComputedStyle(cur).backgroundColor);
+      var cs = window.getComputedStyle(cur);
+      if (cs.backgroundImage && cs.backgroundImage !== "none") return null;
+      var rgba = parseRgba(cs.backgroundColor);
       if (rgba && rgba[3] > 0.35) return rgba;
       cur = cur.parentElement;
     }
@@ -275,6 +277,12 @@
     var rect = el.getBoundingClientRect();
     if (rect.width < 20 || rect.height < 14) return;
     if (el.tagName === "INPUT" && ["hidden", "checkbox", "radio", "range", "file", "color"].indexOf(el.type) !== -1) return;
+
+    var hasVisibleContent =
+      ((el.textContent || "").trim().length > 0) ||
+      (typeof el.value === "string" && el.value.trim().length > 0) ||
+      ((el.getAttribute("placeholder") || "").trim().length > 0);
+    if (!hasVisibleContent) return;
 
     var fg = parseRgba(style.webkitTextFillColor || style.color) || parseRgba(style.color);
     var bg = getEffectiveBackground(el);

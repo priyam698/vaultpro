@@ -25,7 +25,7 @@ logger = logging.getLogger("zephyr.auto_heal")
 # Deduplication & rate-limiting configuration
 FINGERPRINT_COOLDOWN_SECONDS = 3600  # 1 hour per unique bug fingerprint
 IP_WINDOW_SECONDS = 600              # 10-minute rate-limit window
-IP_MAX_REPORTS = 15                  # Max telemetry reports per IP per window
+IP_MAX_REPORTS = 30                  # Max telemetry reports per IP per window
 MAX_ERROR_BODY_BYTES = 2048          # Cap error body inspection; never buffer 200 streams
 
 # Routes skipped to prevent recursion or noise
