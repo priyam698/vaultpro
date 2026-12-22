@@ -547,7 +547,13 @@
     <section class="obsidian-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
       <div class="text-center sm:text-left">
         <div class="sf-trust-title text-xs font-black text-white">Verified Instant Checkout • 0% Zephyr Platform Fee</div>
-        <div class="text-[11px] text-slate-400 mt-0.5">Instant digital unlock right after payment via the creator's verified PayPal (Global) or Cashfree (India — UPI/Cards) account.</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">
+          {% if payout.active_names and payout.active_names | length > 0 %}
+            100% Direct Payouts Active: {{ payout.active_names | join(' + ') }}. Instant digital unlock right after payment.
+          {% else %}
+            Instant digital unlock right after payment via the creator's verified PayPal (Global) or Cashfree (India — UPI/Cards) account.
+          {% endif %}
+        </div>
       </div>
       <div class="flex items-center gap-1.5 flex-wrap justify-center">
         <span class="sf-trust-badge h-6 px-2 rounded-md bg-white flex items-center justify-center shadow-sm">
@@ -817,27 +823,44 @@
       const inrLabel = `₹${Math.round(finalInr)}`;
       const usdLabel = `$${finalUsd.toFixed(2)}`;
 
-      const cashfreeBtn = `
-        <button type="button" onclick="startPaidCheckout('cashfree')"
-                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${buyerRegion === 'IN' ? 'gateway-recommended' : ''}">
-          <span>Pay with Cashfree (UPI / Cards) ${buyerRegion === 'IN' ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
-          <span class="font-mono text-emerald-300">${inrLabel}</span>
-        </button>`;
-      const paypalBtn = `
-        <button type="button" onclick="startPaidCheckout('paypal')"
-                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${buyerRegion !== 'IN' ? 'gateway-recommended' : ''}">
-          <span>Pay with PayPal (Global) ${buyerRegion !== 'IN' ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
-          <span class="font-mono text-sky-300">${usdLabel}</span>
-        </button>`;
+      const hasCf = Boolean(STORE_PAYOUT.cashfree_active ?? STORE_PAYOUT.has_cashfree);
+      const hasPp = Boolean(STORE_PAYOUT.paypal_active ?? STORE_PAYOUT.has_paypal);
+      const hasWise = Boolean(STORE_PAYOUT.wise_active ?? STORE_PAYOUT.has_wise);
+      const cfRecommended = hasCf && (buyerRegion === 'IN' || !hasPp);
+      const ppRecommended = hasPp && (buyerRegion !== 'IN' || !hasCf);
+
+      const cashfreeBtn = hasCf
+        ? `<button type="button" onclick="startPaidCheckout('cashfree')"
+                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${cfRecommended ? 'gateway-recommended' : ''}">
+            <span>Pay with Cashfree (UPI / Cards) ${cfRecommended ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
+            <span class="font-mono text-emerald-300">${inrLabel}</span>
+          </button>`
+        : `<button type="button" disabled
+                class="w-full py-3 px-4 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-xs font-bold flex items-center justify-between opacity-65 cursor-not-allowed">
+            <span>Pay with Cashfree (UPI / Cards)</span>
+            <span class="text-[10px] font-semibold">Not enabled by creator</span>
+          </button>`;
+
+      const paypalBtn = hasPp
+        ? `<button type="button" onclick="startPaidCheckout('paypal')"
+                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${ppRecommended ? 'gateway-recommended' : ''}">
+            <span>Pay with PayPal (Global) ${ppRecommended ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
+            <span class="font-mono text-sky-300">${usdLabel}</span>
+          </button>`
+        : `<button type="button" disabled
+                class="w-full py-3 px-4 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-xs font-bold flex items-center justify-between opacity-65 cursor-not-allowed">
+            <span>Pay with PayPal (Global)</span>
+            <span class="text-[10px] font-semibold">Not enabled by creator</span>
+          </button>`;
 
       gwBox.innerHTML = buyerRegion === 'IN' ? (cashfreeBtn + paypalBtn) : (paypalBtn + cashfreeBtn);
-      if (STORE_PAYOUT.has_paypal && !STORE_PAYOUT.has_cashfree) {
-        gwNote.textContent = 'Creator payout connected: PayPal (USD).';
-      } else if (STORE_PAYOUT.has_cashfree && !STORE_PAYOUT.has_paypal) {
-        gwNote.textContent = 'Creator payout connected: Cashfree Easy Split (INR / UPI).';
-      } else {
-        gwNote.textContent = '0% Zephyr platform fee — routed directly to creator.';
-      }
+      const activeList = [];
+      if (hasCf) activeList.push('Cashfree (INR/UPI)');
+      if (hasPp) activeList.push('PayPal (USD)');
+      if (hasWise) activeList.push('Wise (USD)');
+      gwNote.textContent = activeList.length
+        ? `100% Direct Payouts Active: ${activeList.join(' + ')} • 0% Zephyr fee.`
+        : 'Creator payout account setup pending.';
     }
 
     async function applyStoreCoupon() {

@@ -288,8 +288,20 @@
       }
 
       badge.textContent = embRegion === 'IN' ? `₹${Math.round(finalInr)}` : `$${finalUsd.toFixed(2)}`;
-      const cf = `<button type="button" onclick="embedPaidCheckout('cashfree')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion === 'IN' ? 'gw-rec' : ''}"><span>Unlock &amp; Download • UPI/Cards</span><span class="font-mono text-emerald-300">₹${Math.round(finalInr)}</span></button>`;
-      const pp = `<button type="button" onclick="embedPaidCheckout('paypal')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${embRegion !== 'IN' ? 'gw-rec' : ''}"><span>Unlock &amp; Download • PayPal</span><span class="font-mono text-sky-300">$${finalUsd.toFixed(2)}</span></button>`;
+      const pInfo = EMB_META.payout || {};
+      const hasCf = Boolean(pInfo.cashfree_active ?? pInfo.has_cashfree);
+      const hasPp = Boolean(pInfo.paypal_active ?? pInfo.has_paypal);
+      const cfRec = hasCf && (embRegion === 'IN' || !hasPp);
+      const ppRec = hasPp && (embRegion !== 'IN' || !hasCf);
+
+      const cf = hasCf
+        ? `<button type="button" onclick="embedPaidCheckout('cashfree')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${cfRec ? 'gw-rec' : ''}"><span>Unlock &amp; Download • UPI/Cards${cfRec ? ' • Rec' : ''}</span><span class="font-mono text-emerald-300">₹${Math.round(finalInr)}</span></button>`
+        : `<button type="button" disabled class="w-full py-2 px-3 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-[10px] font-bold flex justify-between opacity-65 cursor-not-allowed"><span>Cashfree (UPI/Cards)</span><span>Not enabled</span></button>`;
+
+      const pp = hasPp
+        ? `<button type="button" onclick="embedPaidCheckout('paypal')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${ppRec ? 'gw-rec' : ''}"><span>Unlock &amp; Download • PayPal${ppRec ? ' • Rec' : ''}</span><span class="font-mono text-sky-300">$${finalUsd.toFixed(2)}</span></button>`
+        : `<button type="button" disabled class="w-full py-2 px-3 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-[10px] font-bold flex justify-between opacity-65 cursor-not-allowed"><span>PayPal (Global)</span><span>Not enabled</span></button>`;
+
       box.innerHTML = embRegion === 'IN' ? (cf + pp) : (pp + cf);
     }
 

@@ -803,6 +803,7 @@ class BrandingUpdatePayload(BaseModel):
 class InitiatePaywallRequest(BaseModel):
     share_id: str
     buyer_email: str
+    gateway: Optional[str] = None
 
 class ConfirmEmailSendPassRequest(BaseModel):
     share_id: str
@@ -2226,12 +2227,15 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
                u.payout_method,
                u.payout_details,
                u.stripe_payouts_enabled,
+               u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
+               u.paypal_active, u.paypal_email, u.paypal_payer_id,
+               u.wise_active, u.wise_handle,
                u.email AS creator_email_joined,
                u.bank_account_number,
                u.upi_id
         FROM shares s
-        LEFT JOIN users u ON s.paywall_creator_id = u.user_id
-        WHERE s.id = %s AND s.is_paywalled = TRUE
+        LEFT JOIN users u ON s.paywall_creator_id::text = u.user_id::text
+        WHERE s.id::text = %s::text AND s.is_paywalled = TRUE
     """, (payload.share_id,))
     share = cursor.fetchone()
 
@@ -2239,26 +2243,46 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
         conn.close()
         raise HTTPException(status_code=404, detail="Paywalled transfer session not found.")
 
-    if share.get("payout_method") and share.get("stripe_payouts_enabled") == 1:
+    if share.get("paywall_creator_id") or (share.get("payout_method") and share.get("stripe_payouts_enabled") == 1):
         payout_user = {
             "email": share.get("creator_email_joined") or "",
             "payout_method": share.get("payout_method"),
             "payout_details": share.get("payout_details"),
             "stripe_payouts_enabled": share.get("stripe_payouts_enabled"),
+            "cashfree_active": share.get("cashfree_active"),
+            "cashfree_vendor_id": share.get("cashfree_vendor_id"),
+            "cashfree_label": share.get("cashfree_label"),
+            "cashfree_upi": share.get("cashfree_upi"),
+            "cashfree_bank_last4": share.get("cashfree_bank_last4"),
+            "paypal_active": share.get("paypal_active"),
+            "paypal_email": share.get("paypal_email"),
+            "paypal_payer_id": share.get("paypal_payer_id"),
+            "wise_active": share.get("wise_active"),
+            "wise_handle": share.get("wise_handle"),
         }
     else:
         cursor.execute("""
-            SELECT email, payout_method, payout_details, stripe_payouts_enabled
+            SELECT email, payout_method, payout_details, stripe_payouts_enabled,
+                   cashfree_active, cashfree_vendor_id, cashfree_label, cashfree_upi, cashfree_bank_last4,
+                   paypal_active, paypal_email, paypal_payer_id,
+                   wise_active, wise_handle
             FROM users
-            WHERE payout_method IS NOT NULL AND stripe_payouts_enabled = 1
+            WHERE (payout_method IS NOT NULL AND stripe_payouts_enabled = 1)
+               OR cashfree_active = TRUE
+               OR paypal_active = TRUE
+               OR wise_active = TRUE
             LIMIT 1
         """)
         payout_user = cursor.fetchone()
 
+    pw_rails = get_seller_active_payout_rails(payout_user or {})
     has_stripe = bool(share.get("stripe_account_id"))
     has_linked = bool(
         share.get("bank_account_number")
         or share.get("upi_id")
+        or pw_rails["cashfree_active"]
+        or pw_rails["paypal_active"]
+        or pw_rails["wise_active"]
         or (payout_user and payout_user.get("payout_method"))
     )
 
@@ -2293,12 +2317,42 @@ async def initiate_paywall_checkout(payload: InitiatePaywallRequest, request: Re
     cancel_url = f"{base_url}/share/{payload.share_id}"
     tx_ref = f"ZP{uuid.uuid4().hex[:8].upper()}"
 
-    payout_method = str((payout_user.get("payout_method") if payout_user else "") or "").strip().lower()
+    legacy_method = str((payout_user.get("payout_method") if payout_user else "") or "").strip().lower()
+    requested_gw = str(payload.gateway or "").strip().lower()
+    if requested_gw == "cashfree":
+        if not pw_rails["cashfree_active"]:
+            conn.close()
+            raise HTTPException(status_code=400, detail="This creator has not enabled Cashfree (INR / UPI) payouts.")
+        payout_method = "cashfree"
+    elif requested_gw == "paypal":
+        if not pw_rails["paypal_active"]:
+            conn.close()
+            raise HTTPException(status_code=400, detail="This creator has not enabled PayPal (USD) payouts.")
+        payout_method = "paypal"
+    elif pw_rails["cashfree_active"] and legacy_method == "cashfree":
+        payout_method = "cashfree"
+    elif pw_rails["paypal_active"] and legacy_method == "paypal":
+        payout_method = "paypal"
+    elif pw_rails["cashfree_active"]:
+        payout_method = "cashfree"
+    elif pw_rails["paypal_active"]:
+        payout_method = "paypal"
+    else:
+        payout_method = legacy_method
+
     payout_details_raw = payout_user.get("payout_details") if payout_user else "{}"
     try:
         details = json.loads(payout_details_raw) if payout_details_raw else {}
     except Exception:
         details = {}
+    if payout_method == "paypal":
+        if pw_rails.get("paypal_email") and not details.get("paypal_email"):
+            details["paypal_email"] = pw_rails["paypal_email"]
+        if pw_rails.get("paypal_payer_id") and not details.get("paypal_payer_id"):
+            details["paypal_payer_id"] = pw_rails["paypal_payer_id"]
+    elif payout_method == "cashfree":
+        if pw_rails.get("cashfree_vendor_id") and not details.get("cashfree_vendor_id"):
+            details["cashfree_vendor_id"] = pw_rails["cashfree_vendor_id"]
 
     holder_name = details.get("account_holder", "Creator")
     creator_email = payout_user.get("email", "") if payout_user else ""
@@ -5523,6 +5577,16 @@ def _init_payout_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_details_submitted INTEGER DEFAULT 0;",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS payout_method TEXT;",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS payout_details TEXT;",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS cashfree_active BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS cashfree_vendor_id VARCHAR(120);",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS cashfree_label VARCHAR(160);",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS cashfree_upi VARCHAR(255);",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS cashfree_bank_last4 VARCHAR(10);",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS paypal_active BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS paypal_email VARCHAR(255);",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS paypal_payer_id VARCHAR(120);",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS wise_active BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS wise_handle VARCHAR(255);",
             """
             CREATE TABLE IF NOT EXISTS escrow_payment_sessions (
                 tx_ref TEXT PRIMARY KEY,
@@ -5543,6 +5607,79 @@ def _init_payout_db():
                 conn.commit()
             except Exception:
                 conn.rollback()
+
+        # Idempotent startup auto-backfill from legacy single-method payout columns
+        try:
+            cursor.execute("""
+                SELECT user_id, payout_method, payout_details, stripe_payouts_enabled,
+                       cashfree_vendor_id, cashfree_label, paypal_email, wise_handle
+                FROM users
+                WHERE stripe_payouts_enabled = 1
+                  AND payout_method IS NOT NULL
+                  AND payout_details IS NOT NULL
+            """)
+            legacy_rows = cursor.fetchall() or []
+            for lr in legacy_rows:
+                lr_d = dict(lr) if isinstance(lr, dict) else {}
+                uid = lr_d.get("user_id")
+                lmethod = str(lr_d.get("payout_method") or "").strip().lower()
+                try:
+                    ldet = json.loads(lr_d.get("payout_details") or "{}")
+                except Exception:
+                    ldet = {}
+                if not uid or not isinstance(ldet, dict):
+                    continue
+                if lmethod == "cashfree" and not (lr_d.get("cashfree_vendor_id") or lr_d.get("cashfree_label")):
+                    vid = str(ldet.get("cashfree_vendor_id") or "").strip() or None
+                    lbl = str(ldet.get("label") or "").strip() or None
+                    dest = str(ldet.get("destination") or "").strip()
+                    upi_val = dest if "@" in dest else None
+                    m_last4 = re.search(r"(\d{4})", dest or lbl or "")
+                    last4 = m_last4.group(1) if (m_last4 and not upi_val) else None
+                    cursor.execute(
+                        """
+                        UPDATE users
+                        SET cashfree_active = TRUE,
+                            cashfree_vendor_id = COALESCE(cashfree_vendor_id, %s),
+                            cashfree_label = COALESCE(cashfree_label, %s),
+                            cashfree_upi = COALESCE(cashfree_upi, %s),
+                            cashfree_bank_last4 = COALESCE(cashfree_bank_last4, %s)
+                        WHERE user_id::text = %s::text
+                        """,
+                        (vid, lbl or (f"Cashfree Bank (••••{last4})" if last4 else (f"Cashfree UPI ({upi_val})" if upi_val else "Cashfree Easy Split")), upi_val, last4, str(uid)),
+                    )
+                elif lmethod == "paypal" and not lr_d.get("paypal_email"):
+                    pp_email = str(ldet.get("paypal_email") or "").strip() or None
+                    pp_payer = str(ldet.get("paypal_payer_id") or "").strip() or None
+                    if pp_email or pp_payer:
+                        cursor.execute(
+                            """
+                            UPDATE users
+                            SET paypal_active = TRUE,
+                                paypal_email = COALESCE(paypal_email, %s),
+                                paypal_payer_id = COALESCE(paypal_payer_id, %s)
+                            WHERE user_id::text = %s::text
+                            """,
+                            (pp_email, pp_payer, str(uid)),
+                        )
+                elif lmethod in ("wise", "bank") and not lr_d.get("wise_handle"):
+                    wh = str(ldet.get("wise_handle") or ldet.get("account_number") or ldet.get("label") or "").strip() or None
+                    if wh:
+                        if lmethod == "bank" or (wh.isdigit() and len(wh) >= 4):
+                            wh = f"Bank ••••{wh[-4:]}"
+                        cursor.execute(
+                            """
+                            UPDATE users
+                            SET wise_active = TRUE,
+                                wise_handle = COALESCE(wise_handle, %s)
+                            WHERE user_id::text = %s::text
+                            """,
+                            (wh, str(uid)),
+                        )
+            conn.commit()
+        except Exception as bf_err:
+            conn.rollback()
+            print(f"[PAYOUT BACKFILL NOTICE]: {bf_err}")
     except Exception as e:
         if conn:
             try:
@@ -5629,9 +5766,566 @@ def _is_user_on_paid_plan(user_dict: dict) -> bool:
 
     return False
 
+def _parse_legacy_payout_json(user_row: dict) -> tuple:
+    method = str((user_row or {}).get("payout_method") or "").strip().lower()
+    raw = (user_row or {}).get("payout_details")
+    enabled = bool((user_row or {}).get("stripe_payouts_enabled")) and bool(raw)
+    details = {}
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                details = parsed
+        except Exception:
+            details = {}
+    return method, enabled, details
+
+
+def _backfill_legacy_payout_rail(cursor, user_dict: Optional[dict], matched_col: str, user_ident: str):
+    """Preserves a legacy single-method payout row in per-rail columns before another rail updates users."""
+    if not user_dict:
+        return
+    lmethod, lenabled, ldet = _parse_legacy_payout_json(user_dict)
+    if not lenabled or not lmethod:
+        return
+    if lmethod == "cashfree" and not (user_dict.get("cashfree_vendor_id") or user_dict.get("cashfree_label")):
+        vid = str(ldet.get("cashfree_vendor_id") or "").strip() or None
+        dest = str(ldet.get("destination") or "").strip()
+        upi_val = dest if "@" in dest else None
+        lbl = str(ldet.get("label") or "").strip() or None
+        m_last4 = re.search(r"(\d{4})", dest or lbl or "")
+        last4 = m_last4.group(1) if (m_last4 and not upi_val) else None
+        if not lbl:
+            lbl = f"Cashfree UPI ({upi_val})" if upi_val else (f"Cashfree Bank (••••{last4})" if last4 else "Cashfree Easy Split")
+        cursor.execute(
+            f"""
+            UPDATE users
+            SET cashfree_active = TRUE,
+                cashfree_vendor_id = COALESCE(cashfree_vendor_id, %s),
+                cashfree_label = COALESCE(cashfree_label, %s),
+                cashfree_upi = COALESCE(cashfree_upi, %s),
+                cashfree_bank_last4 = COALESCE(cashfree_bank_last4, %s)
+            WHERE {matched_col}::text = %s::text
+            """,
+            (vid, lbl, upi_val, last4, str(user_ident)),
+        )
+    elif lmethod == "paypal" and not (user_dict.get("paypal_email") or user_dict.get("paypal_payer_id")):
+        pp_email = str(ldet.get("paypal_email") or "").strip() or None
+        pp_payer = str(ldet.get("paypal_payer_id") or "").strip() or None
+        if pp_email or pp_payer:
+            cursor.execute(
+                f"""
+                UPDATE users
+                SET paypal_active = TRUE,
+                    paypal_email = COALESCE(paypal_email, %s),
+                    paypal_payer_id = COALESCE(paypal_payer_id, %s)
+                WHERE {matched_col}::text = %s::text
+                """,
+                (pp_email, pp_payer, str(user_ident)),
+            )
+    elif lmethod in ("wise", "bank") and not user_dict.get("wise_handle"):
+        wh = str(ldet.get("wise_handle") or "").strip()
+        if not wh:
+            acct = str(ldet.get("account_number") or "").strip()
+            wh = f"Bank ••••{acct[-4:]}" if len(acct) >= 4 else str(ldet.get("label") or "").strip()
+        if wh:
+            cursor.execute(
+                f"""
+                UPDATE users
+                SET wise_active = TRUE,
+                    wise_handle = COALESCE(wise_handle, %s)
+                WHERE {matched_col}::text = %s::text
+                """,
+                (wh[:255], str(user_ident)),
+            )
+
+
+def get_seller_active_payout_rails(user_row: dict) -> dict:
+    """
+    Single shared helper returning independent simultaneous multi-rail payout state
+    with read-time fallback to legacy single-method columns (so Cashfree Bank ••••1191
+    and other legacy links stay live even before/during migration).
+    """
+    u = user_row or {}
+    lmethod, lenabled, ldet = _parse_legacy_payout_json(u)
+
+    # Cashfree (India / INR)
+    cf_vendor_id = str(u.get("cashfree_vendor_id") or "").strip()
+    cf_label = str(u.get("cashfree_label") or "").strip()
+    cf_upi = str(u.get("cashfree_upi") or "").strip()
+    cf_last4 = str(u.get("cashfree_bank_last4") or "").strip()
+    cf_active_col = u.get("cashfree_active")
+    if lmethod == "cashfree" and lenabled:
+        if not cf_vendor_id:
+            cf_vendor_id = str(ldet.get("cashfree_vendor_id") or "").strip()
+        if not cf_label:
+            cf_label = str(ldet.get("label") or "").strip()
+        dest = str(ldet.get("destination") or "").strip()
+        if not cf_upi and "@" in dest:
+            cf_upi = dest
+        if not cf_last4 and not cf_upi:
+            m4 = re.search(r"(\d{4})", dest or cf_label)
+            if m4:
+                cf_last4 = m4.group(1)
+    cf_connected = bool(cf_vendor_id or cf_label or cf_upi or cf_last4)
+    if cf_active_col is None:
+        cf_active = bool(lmethod == "cashfree" and lenabled and cf_connected)
+    else:
+        cf_active = bool(cf_active_col) and cf_connected
+    if cf_connected and not cf_label:
+        if cf_upi:
+            cf_label = f"Cashfree UPI ({cf_upi})"
+        elif cf_last4:
+            cf_label = f"Cashfree Bank (••••{cf_last4})"
+        else:
+            cf_label = "Cashfree Easy Split"
+
+    # PayPal (Global / USD)
+    pp_email = str(u.get("paypal_email") or "").strip()
+    pp_payer_id = str(u.get("paypal_payer_id") or "").strip()
+    pp_active_col = u.get("paypal_active")
+    if lmethod == "paypal" and lenabled:
+        if not pp_email:
+            pp_email = str(ldet.get("paypal_email") or "").strip()
+        if not pp_payer_id:
+            pp_payer_id = str(ldet.get("paypal_payer_id") or "").strip()
+    pp_connected = bool(pp_email or pp_payer_id)
+    if pp_active_col is None:
+        pp_active = bool(lmethod == "paypal" and lenabled and pp_connected)
+    else:
+        pp_active = bool(pp_active_col) and pp_connected
+    pp_label = f"PayPal ({pp_email or 'Verified'})" if pp_connected else ""
+
+    # Wise (Global / USD Bank)
+    wise_handle = str(u.get("wise_handle") or "").strip()
+    wise_active_col = u.get("wise_active")
+    if lmethod in ("wise", "bank") and lenabled and not wise_handle:
+        acct = str(ldet.get("account_number") or "").strip()
+        wise_handle = str(ldet.get("wise_handle") or "").strip() or (f"Bank ••••{acct[-4:]}" if len(acct) >= 4 else str(ldet.get("label") or "").strip())
+    wise_connected = bool(wise_handle)
+    if wise_active_col is None:
+        wise_active = bool(lmethod in ("wise", "bank") and lenabled and wise_connected)
+    else:
+        wise_active = bool(wise_active_col) and wise_connected
+    wise_label = f"Wise ({wise_handle})" if wise_connected else ""
+
+    supports_inr = cf_active
+    supports_usd = pp_active or wise_active
+    labels = []
+    active_names = []
+    if cf_active:
+        labels.append(cf_label)
+        active_names.append("Cashfree (INR/UPI)")
+    if pp_active:
+        labels.append(pp_label)
+        active_names.append("PayPal (USD)")
+    if wise_active:
+        labels.append(wise_label)
+        active_names.append("Wise (USD)")
+
+    if cf_active and pp_active:
+        primary_method = lmethod if lmethod in ("cashfree", "paypal") else "cashfree"
+    elif cf_active:
+        primary_method = "cashfree"
+    elif pp_active:
+        primary_method = "paypal"
+    elif wise_active:
+        primary_method = "wise"
+    else:
+        primary_method = ""
+
+    return {
+        "cashfree_connected": cf_connected,
+        "cashfree_active": cf_active,
+        "cashfree_vendor_id": cf_vendor_id,
+        "cashfree_label": cf_label,
+        "cashfree_upi": cf_upi,
+        "cashfree_bank_last4": cf_last4,
+        "paypal_connected": pp_connected,
+        "paypal_active": pp_active,
+        "paypal_email": pp_email,
+        "paypal_payer_id": pp_payer_id,
+        "paypal_label": pp_label,
+        "wise_connected": wise_connected,
+        "wise_active": wise_active,
+        "wise_handle": wise_handle,
+        "wise_label": wise_label,
+        "supports_inr": supports_inr,
+        "supports_usd": supports_usd,
+        "labels": labels,
+        "active_names": active_names,
+        "primary_method": primary_method,
+        "primary_label": " + ".join(labels) if labels else "",
+    }
+
+
+def _build_payout_rails_public_payload(user_dict: dict) -> dict:
+    is_paid = _is_user_on_paid_plan(user_dict)
+    r = get_seller_active_payout_rails(user_dict)
+    any_active = bool(r["cashfree_active"] or r["paypal_active"] or r["wise_active"])
+    if r["supports_inr"] and r["supports_usd"]:
+        coverage_label = "INR + USD Active"
+    elif r["supports_inr"]:
+        coverage_label = "INR Active"
+    elif r["supports_usd"]:
+        coverage_label = "USD Active"
+    else:
+        coverage_label = "Setup Needed"
+
+    return {
+        "connected": any_active,
+        "payouts_enabled": any_active,
+        "is_paid_plan": is_paid,
+        "method": r["primary_method"],
+        "label": r["primary_label"],
+        "labels": r["labels"],
+        "active_names": r["active_names"],
+        "supports_inr": r["supports_inr"],
+        "supports_usd": r["supports_usd"],
+        "coverage_label": coverage_label,
+        "rails": {
+            "cashfree": {
+                "connected": r["cashfree_connected"],
+                "active": r["cashfree_active"],
+                "label": r["cashfree_label"],
+                "details": {
+                    "upi": r["cashfree_upi"],
+                    "bank_last4": r["cashfree_bank_last4"],
+                    "has_vendor_id": bool(r["cashfree_vendor_id"]),
+                },
+            },
+            "paypal": {
+                "connected": r["paypal_connected"],
+                "active": r["paypal_active"],
+                "label": r["paypal_label"],
+                "details": {
+                    "email": r["paypal_email"],
+                    "verified": bool(r["paypal_payer_id"]),
+                },
+            },
+            "wise": {
+                "connected": r["wise_connected"],
+                "active": r["wise_active"],
+                "label": r["wise_label"],
+                "details": {
+                    "handle": r["wise_handle"],
+                },
+            },
+        },
+    }
+
+
+def _recalc_legacy_payout_pointer(cursor, matched_col: str, user_ident: str, removed_rail: str = ""):
+    """Keeps legacy stripe_payouts_enabled synced with whether ANY rail remains active."""
+    cursor.execute(
+        f"""
+        SELECT payout_method, payout_details, stripe_payouts_enabled,
+               cashfree_active, cashfree_vendor_id, cashfree_label, cashfree_upi, cashfree_bank_last4,
+               paypal_active, paypal_email, paypal_payer_id,
+               wise_active, wise_handle
+        FROM users
+        WHERE {matched_col}::text = %s::text
+        LIMIT 1
+        """,
+        (str(user_ident),),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return
+    rd = dict(row)
+    r = get_seller_active_payout_rails(rd)
+    any_active = 1 if (r["cashfree_active"] or r["paypal_active"] or r["wise_active"]) else 0
+    legacy_method = str(rd.get("payout_method") or "").strip().lower()
+    if removed_rail and (legacy_method == removed_rail or (removed_rail == "wise" and legacy_method == "bank")):
+        new_method = r["primary_method"] or None
+        new_details = None
+        if new_method == "cashfree":
+            new_details = json.dumps({
+                "provider": "cashfree",
+                "cashfree_vendor_id": r["cashfree_vendor_id"],
+                "label": r["cashfree_label"],
+                "destination": r["cashfree_upi"] or (f"••••{r['cashfree_bank_last4']}" if r["cashfree_bank_last4"] else ""),
+            })
+        elif new_method == "paypal":
+            new_details = json.dumps({
+                "provider": "paypal",
+                "paypal_email": r["paypal_email"],
+                "paypal_payer_id": r["paypal_payer_id"],
+                "label": r["paypal_label"],
+            })
+        elif new_method == "wise":
+            new_details = json.dumps({
+                "provider": "wise",
+                "wise_handle": r["wise_handle"],
+                "label": r["wise_label"],
+            })
+        cursor.execute(
+            f"""
+            UPDATE users
+            SET payout_method = %s,
+                payout_details = %s,
+                stripe_payouts_enabled = %s,
+                stripe_details_submitted = %s
+            WHERE {matched_col}::text = %s::text
+            """,
+            (new_method, new_details, any_active, any_active, str(user_ident)),
+        )
+    else:
+        cursor.execute(
+            f"""
+            UPDATE users
+            SET stripe_payouts_enabled = %s
+            WHERE {matched_col}::text = %s::text
+            """,
+            (any_active, str(user_ident)),
+        )
+
+
 # ------------------------------------------------------------
-# 1. GET PAYOUT STATUS (QR / UPI / BANK TRANSFER)
+# 1. GET PAYOUT STATUS (MULTI-RAIL + LEGACY COMPAT)
 # ------------------------------------------------------------
+@app.get("/api/payouts/status")
+async def get_multi_rail_payout_status(request: Request, user_id: Optional[str] = None):
+    ident = str(user_id or "").strip()
+    if not ident:
+        try:
+            u = _resolve_authenticated_store_user(request, None)
+            ident = u.get("email") or u.get("user_id") or ""
+        except Exception:
+            ident = ""
+    if not ident:
+        return {
+            "connected": False, "payouts_enabled": False, "is_paid_plan": False,
+            "supports_inr": False, "supports_usd": False, "coverage_label": "Setup Needed",
+            "labels": [], "active_names": [],
+            "rails": {
+                "cashfree": {"connected": False, "active": False, "label": "", "details": {}},
+                "paypal": {"connected": False, "active": False, "label": "", "details": {}},
+                "wise": {"connected": False, "active": False, "label": "", "details": {}},
+            },
+        }
+    conn, cursor, user_dict, _ = _db_get_user_and_plan(ident)
+    if conn:
+        conn.close()
+    if not user_dict:
+        return {
+            "connected": False, "payouts_enabled": False, "is_paid_plan": False,
+            "supports_inr": False, "supports_usd": False, "coverage_label": "Setup Needed",
+            "labels": [], "active_names": [],
+            "rails": {
+                "cashfree": {"connected": False, "active": False, "label": "", "details": {}},
+                "paypal": {"connected": False, "active": False, "label": "", "details": {}},
+                "wise": {"connected": False, "active": False, "label": "", "details": {}},
+            },
+        }
+    return _build_payout_rails_public_payload(user_dict)
+
+
+@app.post("/api/payouts/connect")
+async def connect_multi_rail_payout(request: Request, payload: dict):
+    """Saves/updates ONE specific rail (cashfree, paypal, or wise) without wiping other rails."""
+    user_ident = str(payload.get("user_id") or payload.get("email") or "").strip()
+    user_dict = _resolve_authenticated_store_user(request, user_ident or None)
+    uid = str(user_dict["user_id"])
+    rail = str(payload.get("rail") or payload.get("method") or "").strip().lower()
+    if rail not in ("cashfree", "paypal", "wise"):
+        raise HTTPException(status_code=400, detail="Invalid payout rail. Choose cashfree, paypal, or wise.")
+
+    is_paid = _is_user_on_paid_plan(user_dict) or bool(payload.get("is_paid_plan"))
+    if not is_paid:
+        raise HTTPException(
+            status_code=403,
+            detail="Upgrade Required: Direct multi-rail payouts (0% Fee) require Zephyr Plus ($3) or Pro ($5).",
+        )
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        # Preserve any legacy single-method payout before editing this rail
+        _backfill_legacy_payout_rail(cursor, user_dict, "user_id", uid)
+
+        if rail == "wise":
+            wise_handle = str(payload.get("wise_handle") or payload.get("handle") or payload.get("email") or "").strip()[:255]
+            if not wise_handle or ("@" not in wise_handle and len(wise_handle) < 3):
+                raise HTTPException(status_code=400, detail="Enter a valid Wise email address or @wisetag.")
+            cursor.execute(
+                """
+                UPDATE users
+                SET wise_active = TRUE,
+                    wise_handle = %s,
+                    stripe_payouts_enabled = 1,
+                    stripe_details_submitted = 1
+                WHERE user_id::text = %s::text
+                """,
+                (wise_handle, uid),
+            )
+        elif rail == "paypal":
+            pp_email = str(payload.get("paypal_email") or payload.get("email") or "").strip().lower()[:255]
+            if not pp_email or "@" not in pp_email or "." not in pp_email.split("@")[-1]:
+                raise HTTPException(status_code=400, detail="Enter a valid PayPal email address.")
+            cursor.execute(
+                """
+                UPDATE users
+                SET paypal_active = TRUE,
+                    paypal_email = %s,
+                    stripe_payouts_enabled = 1,
+                    stripe_details_submitted = 1
+                WHERE user_id::text = %s::text
+                """,
+                (pp_email, uid),
+            )
+        elif rail == "cashfree":
+            vendor_id = str(payload.get("cashfree_vendor_id") or payload.get("vendor_id") or "").strip()[:120]
+            upi_val = str(payload.get("cashfree_upi") or payload.get("upi_vpa") or "").strip()[:255]
+            last4 = re.sub(r"\D", "", str(payload.get("cashfree_bank_last4") or ""))[-4:]
+            label = str(payload.get("cashfree_label") or payload.get("label") or "").strip()[:160]
+            if not label:
+                label = f"Cashfree UPI ({upi_val})" if upi_val else (f"Cashfree Bank (••••{last4})" if last4 else "Cashfree Easy Split")
+            if not (vendor_id or upi_val or last4):
+                raise HTTPException(status_code=400, detail="Use Cashfree API verification to connect your Indian bank or UPI ID.")
+            cursor.execute(
+                """
+                UPDATE users
+                SET cashfree_active = TRUE,
+                    cashfree_vendor_id = COALESCE(NULLIF(%s, ''), cashfree_vendor_id),
+                    cashfree_label = %s,
+                    cashfree_upi = COALESCE(NULLIF(%s, ''), cashfree_upi),
+                    cashfree_bank_last4 = COALESCE(NULLIF(%s, ''), cashfree_bank_last4),
+                    stripe_payouts_enabled = 1,
+                    stripe_details_submitted = 1
+                WHERE user_id::text = %s::text
+                """,
+                (vendor_id, label, upi_val, last4, uid),
+            )
+
+        cursor.execute("SELECT * FROM users WHERE user_id::text = %s::text LIMIT 1", (uid,))
+        updated_user = dict(cursor.fetchone() or {})
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to save {rail} payout rail: {str(e)}")
+    finally:
+        conn.close()
+
+    _invalidate_store_cache_by_user(uid)
+    status_data = _build_payout_rails_public_payload(updated_user)
+    return {"success": True, "rail": rail, **status_data}
+
+
+@app.patch("/api/payouts/{rail}/toggle")
+async def toggle_payout_rail(rail: str, request: Request, payload: Optional[dict] = None):
+    clean_rail = str(rail or "").strip().lower()
+    if clean_rail not in ("cashfree", "paypal", "wise"):
+        raise HTTPException(status_code=400, detail="Invalid payout rail.")
+    body = payload or {}
+    user_dict = _resolve_authenticated_store_user(request, body.get("user_id") or body.get("email"))
+    uid = str(user_dict["user_id"])
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        _backfill_legacy_payout_rail(cursor, user_dict, "user_id", uid)
+        cursor.execute("SELECT * FROM users WHERE user_id::text = %s::text LIMIT 1", (uid,))
+        fresh = dict(cursor.fetchone() or {})
+        cur_rails = get_seller_active_payout_rails(fresh)
+        if not cur_rails.get(f"{clean_rail}_connected"):
+            raise HTTPException(status_code=404, detail=f"{clean_rail.title()} is not connected yet.")
+
+        if "active" in body and body["active"] is not None:
+            new_state = bool(body["active"])
+        else:
+            new_state = not bool(cur_rails.get(f"{clean_rail}_active"))
+
+        col_name = f"{clean_rail}_active"
+        cursor.execute(
+            f"UPDATE users SET {col_name} = %s WHERE user_id::text = %s::text",
+            (new_state, uid),
+        )
+        _recalc_legacy_payout_pointer(cursor, "user_id", uid)
+        cursor.execute("SELECT * FROM users WHERE user_id::text = %s::text LIMIT 1", (uid,))
+        updated_user = dict(cursor.fetchone() or {})
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Could not toggle {clean_rail}: {str(e)}")
+    finally:
+        conn.close()
+
+    _invalidate_store_cache_by_user(uid)
+    return {"success": True, "rail": clean_rail, **_build_payout_rails_public_payload(updated_user)}
+
+
+@app.delete("/api/payouts/{rail}")
+async def delete_payout_rail(rail: str, request: Request, user_id: Optional[str] = None):
+    clean_rail = str(rail or "").strip().lower()
+    if clean_rail not in ("cashfree", "paypal", "wise"):
+        raise HTTPException(status_code=400, detail="Invalid payout rail.")
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = str(user_dict["user_id"])
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        # Preserve other rails before clearing this specific rail
+        _backfill_legacy_payout_rail(cursor, user_dict, "user_id", uid)
+        if clean_rail == "cashfree":
+            cursor.execute(
+                """
+                UPDATE users
+                SET cashfree_active = FALSE,
+                    cashfree_vendor_id = NULL,
+                    cashfree_label = NULL,
+                    cashfree_upi = NULL,
+                    cashfree_bank_last4 = NULL
+                WHERE user_id::text = %s::text
+                """,
+                (uid,),
+            )
+        elif clean_rail == "paypal":
+            cursor.execute(
+                """
+                UPDATE users
+                SET paypal_active = FALSE,
+                    paypal_email = NULL,
+                    paypal_payer_id = NULL
+                WHERE user_id::text = %s::text
+                """,
+                (uid,),
+            )
+        elif clean_rail == "wise":
+            cursor.execute(
+                """
+                UPDATE users
+                SET wise_active = FALSE,
+                    wise_handle = NULL
+                WHERE user_id::text = %s::text
+                """,
+                (uid,),
+            )
+
+        _recalc_legacy_payout_pointer(cursor, "user_id", uid, removed_rail=clean_rail)
+        cursor.execute("SELECT * FROM users WHERE user_id::text = %s::text LIMIT 1", (uid,))
+        updated_user = dict(cursor.fetchone() or {})
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Could not disconnect {clean_rail}: {str(e)}")
+    finally:
+        conn.close()
+
+    _invalidate_store_cache_by_user(uid)
+    return {"success": True, "removed_rail": clean_rail, **_build_payout_rails_public_payload(updated_user)}
+
+
 @app.get("/api/stripe/connect/status")
 async def get_stripe_connect_status(user_id: str):
     ident = str(user_id or "priyamrana069@gmail.com").strip()
@@ -5641,52 +6335,17 @@ async def get_stripe_connect_status(user_id: str):
         conn.close()
 
     if not user_dict:
-        return {"connected": False, "payouts_enabled": False, "is_paid_plan": False}
+        return {"connected": False, "payouts_enabled": False, "is_paid_plan": False, "supports_inr": False, "supports_usd": False, "coverage_label": "Setup Needed", "rails": {}}
 
-    is_paid = _is_user_on_paid_plan(user_dict)
-    payout_method = user_dict.get("payout_method")
-    payout_details_raw = user_dict.get("payout_details")
-
-    if payout_method in ("qr", "upi", "wise", "bank", "paypal", "cashfree") and payout_details_raw:
+    payload = _build_payout_rails_public_payload(user_dict)
+    if payload["connected"]:
+        details_raw = user_dict.get("payout_details") or "{}"
         try:
-            details = json.loads(payout_details_raw)
+            details = json.loads(details_raw)
         except Exception:
             details = {}
-
-        if payout_method == "paypal":
-            paypal_email = details.get("paypal_email") or details.get("account_holder") or "Verified"
-            label = details.get("label") or f"PayPal ({paypal_email})"
-        elif payout_method == "cashfree":
-            dest = details.get("destination") or details.get("account_holder") or "Easy Split"
-            label = details.get("label") or f"Cashfree ({dest})"
-        elif payout_method == "qr":
-            upi_val = details.get("upi_id") or details.get("account_holder") or "Custom QR"
-            label = f"QR Code ({upi_val})"
-        elif payout_method == "upi":
-            upi_val = details.get("upi_id", "UPI ID")
-            label = f"UPI ({upi_val})"
-        elif payout_method in ("wise", "bank"):
-            country = details.get("country", "IN")
-            acct_num = str(details.get("account_number", ""))
-            last4 = acct_num[-4:] if len(acct_num) >= 4 else "Bank"
-            label = f"Bank Transfer ({country} ••••{last4})"
-        else:
-            label = details.get("label") or f"Payout Linked ({payout_method.upper()})"
-
-        return {
-            "connected": True,
-            "payouts_enabled": True,
-            "is_paid_plan": is_paid,
-            "method": payout_method,
-            "label": label,
-            "webhook_key": details.get("webhook_key", "")
-        }
-
-    return {
-        "connected": False,
-        "payouts_enabled": False,
-        "is_paid_plan": is_paid
-    }
+        payload["webhook_key"] = details.get("webhook_key", "")
+    return payload
 
 
 # ------------------------------------------------------------
@@ -5767,16 +6426,19 @@ async def save_payout_method(payload: dict):
         raise HTTPException(status_code=400, detail="Unsupported payout method.")
 
     try:
+        _backfill_legacy_payout_rail(cursor, user_dict, matched_col, user_ident)
+        wise_extra = ", wise_active = TRUE, wise_handle = %s" if method == "wise" else ""
+        extra_params = (f"Bank ({country} ••••{last4})",) if method == "wise" else ()
         cursor.execute(
             f"""
             UPDATE users 
             SET payout_method = %s,
                 payout_details = %s,
                 stripe_payouts_enabled = 1,
-                stripe_details_submitted = 1
+                stripe_details_submitted = 1{wise_extra}
             WHERE {matched_col} = %s
             """,
-            (method, json.dumps(details_dict), user_ident)
+            (method, json.dumps(details_dict), *extra_params, user_ident)
         )
         conn.commit()
     except Exception as e:
@@ -5784,6 +6446,7 @@ async def save_payout_method(payload: dict):
         raise HTTPException(status_code=500, detail=f"Failed to save payout account: {str(e)}")
     finally:
         conn.close()
+    _invalidate_store_cache_by_user(user_dict.get("user_id"))
 
     return {
         "success": True,
@@ -6057,7 +6720,7 @@ async def paypal_oauth_callback(
         "webhook_key": f"zk_{uuid.uuid4().hex[:16]}",
     }
 
-    conn, cursor, _, matched_col = _db_get_user_and_plan(user_ident)
+    conn, cursor, existing_user_dict, matched_col = _db_get_user_and_plan(user_ident)
     if not conn or not cursor:
         return RedirectResponse(
             url="/dashboard?paypal_error="
@@ -6065,16 +6728,20 @@ async def paypal_oauth_callback(
         )
 
     try:
+        _backfill_legacy_payout_rail(cursor, existing_user_dict, matched_col, user_ident)
         cursor.execute(
             f"""
             UPDATE users
             SET payout_method = %s,
                 payout_details = %s,
                 stripe_payouts_enabled = 1,
-                stripe_details_submitted = 1
+                stripe_details_submitted = 1,
+                paypal_active = TRUE,
+                paypal_email = %s,
+                paypal_payer_id = %s
             WHERE {matched_col} = %s
             """,
-            ("paypal", json.dumps(details_dict), user_ident),
+            ("paypal", json.dumps(details_dict), primary_email or None, payer_id or None, user_ident),
         )
         conn.commit()
     except Exception as e:
@@ -6085,6 +6752,7 @@ async def paypal_oauth_callback(
         )
     finally:
         conn.close()
+    _invalidate_store_cache_by_user((existing_user_dict or {}).get("user_id"))
 
     return RedirectResponse(
         url=f"/dashboard?paypal_connected=1&label={urllib.parse.quote(label)}"
@@ -6232,16 +6900,32 @@ async def connect_cashfree_vendor(payload: dict):
     }
 
     try:
+        _backfill_legacy_payout_rail(cursor, user_dict, matched_col, user_ident)
+        cf_upi_save = masked_dest if settlement_mode == "upi" else None
+        cf_last4_save = last4 if settlement_mode != "upi" else None
         cursor.execute(
             f"""
             UPDATE users
             SET payout_method = %s,
                 payout_details = %s,
                 stripe_payouts_enabled = 1,
-                stripe_details_submitted = 1
+                stripe_details_submitted = 1,
+                cashfree_active = TRUE,
+                cashfree_vendor_id = %s,
+                cashfree_label = %s,
+                cashfree_upi = %s,
+                cashfree_bank_last4 = %s
             WHERE {matched_col} = %s
             """,
-            ("cashfree", json.dumps(details_dict), user_ident),
+            (
+                "cashfree",
+                json.dumps(details_dict),
+                details_dict["cashfree_vendor_id"],
+                label,
+                cf_upi_save,
+                cf_last4_save,
+                user_ident,
+            ),
         )
         conn.commit()
     except Exception as e:
@@ -6251,6 +6935,7 @@ async def connect_cashfree_vendor(payload: dict):
         )
     finally:
         conn.close()
+    _invalidate_store_cache_by_user((user_dict or {}).get("user_id"))
 
     return {
         "success": True,
@@ -6262,28 +6947,43 @@ async def connect_cashfree_vendor(payload: dict):
 @app.post("/api/stripe/connect/disconnect")
 async def disconnect_stripe_account(payload: dict):
     user_ident = str(payload.get("user_id") or payload.get("email") or "priyamrana069@gmail.com").strip()
-    conn, cursor, _, matched_col = _db_get_user_and_plan(user_ident)
+    rail = str(payload.get("rail") or "").strip().lower()
+    conn, cursor, user_dict, matched_col = _db_get_user_and_plan(user_ident)
 
     if conn and cursor:
         try:
-            cursor.execute(
-                f"""
-                UPDATE users 
-                SET stripe_account_id = NULL, 
-                    stripe_payouts_enabled = 0, 
-                    stripe_details_submitted = 0,
-                    payout_method = NULL,
-                    payout_details = NULL
-                WHERE {matched_col} = %s
-                """,
-                (user_ident,)
-            )
+            if rail in ("cashfree", "paypal", "wise"):
+                _backfill_legacy_payout_rail(cursor, user_dict, matched_col, user_ident)
+                if rail == "cashfree":
+                    cursor.execute(f"UPDATE users SET cashfree_active = FALSE, cashfree_vendor_id = NULL, cashfree_label = NULL, cashfree_upi = NULL, cashfree_bank_last4 = NULL WHERE {matched_col}::text = %s::text", (user_ident,))
+                elif rail == "paypal":
+                    cursor.execute(f"UPDATE users SET paypal_active = FALSE, paypal_email = NULL, paypal_payer_id = NULL WHERE {matched_col}::text = %s::text", (user_ident,))
+                elif rail == "wise":
+                    cursor.execute(f"UPDATE users SET wise_active = FALSE, wise_handle = NULL WHERE {matched_col}::text = %s::text", (user_ident,))
+                _recalc_legacy_payout_pointer(cursor, matched_col, user_ident, removed_rail=rail)
+            else:
+                cursor.execute(
+                    f"""
+                    UPDATE users 
+                    SET stripe_account_id = NULL, 
+                        stripe_payouts_enabled = 0, 
+                        stripe_details_submitted = 0,
+                        payout_method = NULL,
+                        payout_details = NULL,
+                        cashfree_active = FALSE, cashfree_vendor_id = NULL, cashfree_label = NULL, cashfree_upi = NULL, cashfree_bank_last4 = NULL,
+                        paypal_active = FALSE, paypal_email = NULL, paypal_payer_id = NULL,
+                        wise_active = FALSE, wise_handle = NULL
+                    WHERE {matched_col}::text = %s::text
+                    """,
+                    (user_ident,)
+                )
             conn.commit()
         except Exception as e:
             conn.rollback()
             raise HTTPException(status_code=500, detail=f"Failed to disconnect: {str(e)}")
         finally:
             conn.close()
+    _invalidate_store_cache_by_user((user_dict or {}).get("user_id"))
 
     return {"success": True, "message": "Payout account unlinked successfully."}
 
@@ -6410,11 +7110,39 @@ async def create_escrow_checkout(payload: dict):
             detail="Creator must be on an active Zephyr Plus ($3) or Pro ($5) plan to use Pay-to-Unlock Escrow.",
         )
 
-    payouts_enabled = creator_dict.get("stripe_payouts_enabled")
-    payout_method = str(creator_dict.get("payout_method") or "").strip().lower()
+    rails = get_seller_active_payout_rails(creator_dict)
+    legacy_method = str(creator_dict.get("payout_method") or "").strip().lower()
     payout_details_raw = creator_dict.get("payout_details")
+    requested_gateway = str(payload.get("gateway") or payload.get("payout_method") or "").strip().lower()
 
-    if not payouts_enabled or not payout_details_raw:
+    if requested_gateway == "cashfree":
+        if not rails["cashfree_active"]:
+            if conn:
+                conn.close()
+            raise HTTPException(
+                status_code=400,
+                detail="This creator has not enabled Cashfree (INR / UPI) payouts.",
+            )
+        payout_method = "cashfree"
+    elif requested_gateway == "paypal":
+        if not rails["paypal_active"]:
+            if conn:
+                conn.close()
+            raise HTTPException(
+                status_code=400,
+                detail="This creator has not enabled PayPal (USD) payouts.",
+            )
+        payout_method = "paypal"
+    elif rails["cashfree_active"] or rails["paypal_active"]:
+        if legacy_method == "cashfree" and rails["cashfree_active"]:
+            payout_method = "cashfree"
+        elif legacy_method == "paypal" and rails["paypal_active"]:
+            payout_method = "paypal"
+        else:
+            payout_method = "cashfree" if rails["cashfree_active"] else "paypal"
+    elif creator_dict.get("stripe_payouts_enabled") and payout_details_raw and legacy_method in ("qr", "upi"):
+        payout_method = legacy_method
+    else:
         if conn:
             conn.close()
         raise HTTPException(
@@ -6423,9 +7151,18 @@ async def create_escrow_checkout(payload: dict):
         )
 
     try:
-        details = json.loads(payout_details_raw)
+        details = json.loads(payout_details_raw) if payout_details_raw else {}
     except Exception:
         details = {}
+
+    if payout_method == "paypal":
+        if rails.get("paypal_email") and not details.get("paypal_email"):
+            details["paypal_email"] = rails["paypal_email"]
+        if rails.get("paypal_payer_id") and not details.get("paypal_payer_id"):
+            details["paypal_payer_id"] = rails["paypal_payer_id"]
+    elif payout_method == "cashfree":
+        if rails.get("cashfree_vendor_id") and not details.get("cashfree_vendor_id"):
+            details["cashfree_vendor_id"] = rails["cashfree_vendor_id"]
 
     tx_ref = f"ZP{uuid.uuid4().hex[:8].upper()}"
     currency = "INR" if payout_method in ("cashfree", "qr", "upi") else "USD"
@@ -7427,22 +8164,24 @@ def _resolve_authenticated_store_user(request: Request, explicit_user_id: Option
 
 def _extract_creator_payout_summary(user_dict: dict) -> dict:
     is_paid_tier = _is_user_on_paid_plan(user_dict)
-    method = str(user_dict.get("payout_method") or "").strip().lower()
-    enabled = bool(user_dict.get("stripe_payouts_enabled")) and bool(user_dict.get("payout_details"))
-    label = ""
-    if enabled and method in ("paypal", "cashfree", "qr", "upi", "wise", "bank"):
-        try:
-            details = json.loads(user_dict.get("payout_details") or "{}")
-        except Exception:
-            details = {}
-        label = details.get("label") or method.upper()
+    r = get_seller_active_payout_rails(user_dict)
+    instant_connected = bool(r["cashfree_active"] or r["paypal_active"])
     return {
         "is_paid_tier": is_paid_tier,
-        "payout_connected": enabled and method in ("paypal", "cashfree"),
-        "payout_method": method if (enabled and method in ("paypal", "cashfree")) else "",
-        "payout_label": label,
-        "has_paypal": enabled and method == "paypal",
-        "has_cashfree": enabled and method == "cashfree",
+        "payout_connected": instant_connected,
+        "payout_method": r["primary_method"] if r["primary_method"] in ("paypal", "cashfree") else "",
+        "payout_label": r["primary_label"],
+        "has_paypal": r["paypal_active"],
+        "has_cashfree": r["cashfree_active"],
+        "has_wise": r["wise_active"],
+        "paypal_active": r["paypal_active"],
+        "cashfree_active": r["cashfree_active"],
+        "wise_active": r["wise_active"],
+        "supports_inr": r["supports_inr"],
+        "supports_usd": r["supports_usd"],
+        "labels": r["labels"],
+        "active_names": r["active_names"],
+        "wise_label": r["wise_label"],
     }
 
 
@@ -8622,7 +9361,11 @@ async def public_creator_storefront(request: Request, handle: str):
             cursor.execute("""
                 SELECT cs.*, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
                        u.brand_title, u.brand_logo_url, u.brand_bg_url, u.brand_accent_color,
-                       u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.email AS creator_email
+                       u.payout_method, u.payout_details, u.stripe_payouts_enabled,
+                       u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
+                       u.paypal_active, u.paypal_email, u.paypal_payer_id,
+                       u.wise_active, u.wise_handle,
+                       u.email AS creator_email
                 FROM creator_stores cs
                 JOIN users u ON u.user_id::text = cs.user_id::text
                 WHERE LOWER(cs.handle) = %s
@@ -8752,7 +9495,10 @@ async def embed_store_product(request: Request, file_id: str):
                 SELECT df.*, cs.handle AS store_handle, cs.display_name AS store_name,
                        u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
                        u.brand_title, u.brand_logo_url, u.brand_accent_color,
-                       u.payout_method, u.payout_details, u.stripe_payouts_enabled
+                       u.payout_method, u.payout_details, u.stripe_payouts_enabled,
+                       u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
+                       u.paypal_active, u.paypal_email, u.paypal_payer_id,
+                       u.wise_active, u.wise_handle
                 FROM drive_files df
                 JOIN users u ON u.user_id::text = df.user_id::text
                 LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
@@ -8993,7 +9739,11 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
         cursor.execute("""
             SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
                    u.email AS creator_email, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
-                   u.payout_method, u.payout_details, u.stripe_payouts_enabled, u.brand_title,
+                   u.payout_method, u.payout_details, u.stripe_payouts_enabled,
+                   u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
+                   u.paypal_active, u.paypal_email, u.paypal_payer_id,
+                   u.wise_active, u.wise_handle,
+                   u.brand_title,
                    cs.handle AS store_handle, cs.display_name AS store_name
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
@@ -9032,15 +9782,27 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             detail="Creator has not connected a verified PayPal or Cashfree payout account yet."
         )
 
-    active_gateway = payout["payout_method"]
-    if preferred_gateway and preferred_gateway in ("paypal", "cashfree") and preferred_gateway != active_gateway:
-        pretty_active = "Cashfree (INR / UPI)" if active_gateway == "cashfree" else "PayPal (USD)"
-        raise HTTPException(
-            status_code=400,
-            detail=f"This creator currently accepts payouts via {pretty_active}. Please switch to {pretty_active} to continue."
-        )
+    rails = get_seller_active_payout_rails(row_dict)
+    if preferred_gateway == "cashfree":
+        if not rails["cashfree_active"]:
+            active_desc = " + ".join(rails["active_names"]) or "another rail"
+            raise HTTPException(
+                status_code=400,
+                detail=f"This creator currently accepts payouts via {active_desc}. Please switch to an active rail to continue."
+            )
+        active_gateway = "cashfree"
+    elif preferred_gateway == "paypal":
+        if not rails["paypal_active"]:
+            active_desc = " + ".join(rails["active_names"]) or "another rail"
+            raise HTTPException(
+                status_code=400,
+                detail=f"This creator currently accepts payouts via {active_desc}. Please switch to an active rail to continue."
+            )
+        active_gateway = "paypal"
+    else:
+        active_gateway = payout["payout_method"]
 
-    # Convert USD -> INR before invoking untouched create_escrow_checkout for Cashfree
+    # Convert USD -> INR before invoking create_escrow_checkout for Cashfree
     if active_gateway == "cashfree":
         charge_amount = _convert_usd_to_inr(final_usd)
         charge_currency = "INR"
@@ -9055,6 +9817,8 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
         "file_id": file_id,
         "file_name": prod_title,
         "price_usd": charge_amount,
+        "currency": charge_currency,
+        "gateway": active_gateway,
         "buyer_email": buyer_email,
         "buyer_name": buyer_email.split("@")[0][:60] or "Zephyr Buyer",
     })
