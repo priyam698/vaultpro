@@ -32,9 +32,29 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel
 from fastapi import FastAPI, Request, HTTPException, status, Form, File, UploadFile, Query
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from decimal import Decimal
 try:
-    from fastapi.responses import ORJSONResponse
-    _DEFAULT_JSON_RESPONSE = ORJSONResponse
+    import orjson as _orjson
+    from fastapi.responses import ORJSONResponse as _FastAPIORJSONResponse
+
+    def _safe_orjson_default(obj):
+        if isinstance(obj, Decimal):
+            return float(obj)
+        if isinstance(obj, uuid.UUID):
+            return str(obj)
+        if isinstance(obj, (datetime,)):
+            return obj.isoformat()
+        raise TypeError(f"Type is not JSON serializable: {type(obj).__name__}")
+
+    class SafeORJSONResponse(_FastAPIORJSONResponse):
+        def render(self, content: Any) -> bytes:
+            return _orjson.dumps(
+                content,
+                default=_safe_orjson_default,
+                option=_orjson.OPT_NON_STR_KEYS | _orjson.OPT_SERIALIZE_UUID | _orjson.OPT_SERIALIZE_NUMPY,
+            )
+
+    _DEFAULT_JSON_RESPONSE = SafeORJSONResponse
 except Exception:
     _DEFAULT_JSON_RESPONSE = JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -2178,7 +2198,17 @@ def _convert_usd_to_inr(price_usd: float) -> float:
 
 
 def _get_public_base_url(request: Request) -> str:
-    base_url = (os.getenv("BASE_URL") or str(request.base_url)).rstrip("/")
+    env_base = os.getenv("BASE_URL", "").strip()
+    if env_base:
+        base_url = env_base.rstrip("/")
+    else:
+        xf_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        xf_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+        if xf_host:
+            scheme = "https" if (xf_proto == "https" or "onrender.com" in xf_host) else (xf_proto or request.url.scheme or "https")
+            base_url = f"{scheme}://{xf_host}".rstrip("/")
+        else:
+            base_url = str(request.base_url).rstrip("/")
     if "onrender.com" in base_url and base_url.startswith("http://"):
         base_url = "https://" + base_url[len("http://"):]
     return base_url
@@ -8473,96 +8503,131 @@ async def validate_store_coupon(payload: dict):
     }
 
 
-@app.post("/api/store/free-unlock")
-async def store_free_unlock(request: Request, payload: dict):
-    file_id = str(payload.get("file_id") or "").strip()
-    buyer_email = str(payload.get("buyer_email") or "").strip().lower()
-    raw_coupon = str(payload.get("coupon_code") or "").strip().upper()
+from fastapi import BackgroundTasks
 
-    if not file_id:
-        raise HTTPException(status_code=400, detail="Missing product file_id.")
-    if not buyer_email or "@" not in buyer_email or "." not in buyer_email.split("@")[-1]:
-        raise HTTPException(status_code=400, detail="Please enter a valid email address to unlock your download.")
-
-    conn = get_db()
-    cursor = conn.cursor()
+def _bg_safe_send_invoice(tx_ref: str, base_url: str):
+    """Non-blocking, exception-safe invoice email dispatcher for BackgroundTasks."""
     try:
-        cursor.execute("""
-            SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
-                   cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title, u.email AS seller_email
-            FROM drive_files df
-            JOIN users u ON u.user_id::text = df.user_id::text
-            LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
-            WHERE df.id::text = %s::text AND df.is_listed = TRUE
-            LIMIT 1
-        """, (file_id,))
-        file_row = cursor.fetchone()
-        if not file_row:
-            raise HTTPException(status_code=404, detail="Product is not available.")
+        _send_invoice_for_tx_sync(tx_ref, False, base_url)
+    except Exception as ex:
+        print(f"[INVOICE BG NOTICE]: {ex}", flush=True)
 
-        base_usd = 0.0 if file_row.get("is_free_lead_magnet") else float(file_row.get("price_usd") or 0.0)
-        coupon = None
-        coupon_code_used = ""
-        if base_usd > 0:
-            if not raw_coupon:
-                raise HTTPException(status_code=400, detail="This product requires payment or a 100% off promo code.")
-            coupon = _lookup_valid_coupon(cursor, file_row["user_id"], raw_coupon)
-            discounted = _compute_discounted_usd(base_usd, coupon)
-            if discounted > 0:
-                raise HTTPException(status_code=400, detail="This promo code does not reduce the price to $0.")
-            if not _increment_coupon_atomic(cursor, coupon["id"], file_row["user_id"]):
-                raise HTTPException(status_code=400, detail="This promo code has just reached its usage limit.")
-            coupon_code_used = coupon["code"]
-        elif raw_coupon:
-            coupon_code_used = raw_coupon
+@app.post("/api/store/free-unlock")
+async def store_free_unlock(request: Request, payload: dict, background_tasks: BackgroundTasks):
+    try:
+        file_id = str(payload.get("file_id") or "").strip()
+        buyer_email = str(payload.get("buyer_email") or "").strip().lower()
+        raw_coupon = str(payload.get("coupon_code") or "").strip().upper()
 
-        tx_ref = f"FREE{uuid.uuid4().hex[:8].upper()}"
-        unlock_token = secrets.token_urlsafe(32)
-        store_name_val = file_row.get("store_name") or file_row.get("brand_title") or "Zephyr Creator Store"
-        prod_title_val = file_row.get("product_title") or file_row.get("filename") or "Digital Download"
-        cursor.execute("""
-            INSERT INTO store_leads_orders (
-                creator_user_id, seller_id, seller_email, store_handle, store_name,
-                file_id, item_title, buyer_email, gateway, payment_provider,
-                amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE)
-        """, (
-            file_row["user_id"], file_row["user_id"], (file_row.get("seller_email") or "").strip().lower() or None,
-            (file_row.get("store_handle") or "").strip().lower() or None, store_name_val,
-            file_id, prod_title_val, buyer_email, coupon_code_used or None,
-            tx_ref, unlock_token, bool(coupon)
-        ))
-        conn.commit()
-    except HTTPException:
-        conn.rollback()
-        raise
+        if not file_id:
+            return JSONResponse(status_code=400, content={"detail": "Missing product file_id."})
+        if not buyer_email or "@" not in buyer_email or "." not in buyer_email.split("@")[-1]:
+            return JSONResponse(status_code=400, content={"detail": "Please enter a valid email address to unlock your download."})
+
+        def _unlock_sync():
+            conn = get_db()
+            cursor = conn.cursor()
+            try:
+                cursor.execute("""
+                    SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
+                           cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title, u.email AS seller_email
+                    FROM drive_files df
+                    JOIN users u ON u.user_id::text = df.user_id::text
+                    LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
+                    WHERE df.id::text = %s::text AND df.is_listed = TRUE
+                    LIMIT 1
+                """, (file_id,))
+                file_row = cursor.fetchone()
+                if not file_row:
+                    raise HTTPException(status_code=404, detail="Product is not available.")
+
+                creator_uid = str(file_row["user_id"])
+                base_usd = 0.0 if file_row.get("is_free_lead_magnet") else float(file_row.get("price_usd") or 0.0)
+                coupon = None
+                coupon_code_used = ""
+                if base_usd > 0:
+                    if not raw_coupon:
+                        raise HTTPException(status_code=400, detail="This product requires payment or a 100% off promo code.")
+                    coupon = _lookup_valid_coupon(cursor, creator_uid, raw_coupon)
+                    discounted = _compute_discounted_usd(base_usd, coupon)
+                    if discounted > 0:
+                        raise HTTPException(status_code=400, detail="This promo code does not reduce the price to $0.")
+                    if not _increment_coupon_atomic(cursor, coupon["id"], creator_uid):
+                        raise HTTPException(status_code=400, detail="This promo code has just reached its usage limit.")
+                    coupon_code_used = str(coupon["code"])
+                elif raw_coupon:
+                    coupon_code_used = raw_coupon
+
+                tx_ref = f"FREE{uuid.uuid4().hex[:8].upper()}"
+                unlock_token = secrets.token_urlsafe(32)
+                store_handle_val = str(file_row.get("store_handle") or "").strip().lower()
+                store_name_val = str(file_row.get("store_name") or file_row.get("brand_title") or "Zephyr Creator Store")
+                prod_title_val = str(file_row.get("product_title") or file_row.get("filename") or "Digital Download")
+                seller_email_val = str(file_row.get("seller_email") or "").strip().lower() or None
+
+                cursor.execute("""
+                    INSERT INTO store_leads_orders (
+                        creator_user_id, seller_id, seller_email, store_handle, store_name,
+                        file_id, item_title, buyer_email, gateway, payment_provider,
+                        amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE)
+                """, (
+                    creator_uid, creator_uid, seller_email_val,
+                    store_handle_val or None, store_name_val,
+                    str(file_id), prod_title_val, buyer_email, coupon_code_used or None,
+                    tx_ref, unlock_token, bool(coupon)
+                ))
+                conn.commit()
+                return {
+                    "tx_ref": tx_ref,
+                    "unlock_token": unlock_token,
+                    "prod_title": prod_title_val,
+                    "store_handle": store_handle_val,
+                }
+            except HTTPException:
+                conn.rollback()
+                raise
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+
+        unlock_data = await asyncio.to_thread(_unlock_sync)
+        tx_ref = str(unlock_data["tx_ref"])
+        unlock_token = str(unlock_data["unlock_token"])
+        prod_title = str(unlock_data["prod_title"])
+        store_handle = str(unlock_data["store_handle"])
+
+        base_url = _get_public_base_url(request)
+        download_path = f"/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(unlock_token)}"
+        unlocked_url = (
+            f"/store/@{urllib.parse.quote(store_handle)}?unlocked=true&tx_ref={urllib.parse.quote(tx_ref)}&file_id={urllib.parse.quote(file_id)}"
+            if store_handle else download_path
+        )
+
+        # Non-blocking exception-safe invoice email via BackgroundTasks
+        background_tasks.add_task(_bg_safe_send_invoice, tx_ref, base_url)
+
+        return {
+            "status": "ok",
+            "success": True,
+            "tx_ref": tx_ref,
+            "unlock_token": unlock_token,
+            "download_url": download_path,
+            "unlocked_url": unlocked_url,
+            "product_title": prod_title,
+        }
+    except HTTPException as he:
+        return JSONResponse(status_code=he.status_code, content={"detail": str(he.detail)})
     except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=f"Could not unlock download: {str(e)}")
-    finally:
-        conn.close()
-
-    base_url = _get_public_base_url(request)
-    download_path = f"/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(unlock_token)}"
-    prod_title = file_row.get("product_title") or file_row.get("filename") or "Digital Download"
-
-    # Non-blocking idempotent invoice email dispatch (never blocks instant download)
-    asyncio.create_task(
-        asyncio.to_thread(_send_invoice_for_tx_sync, tx_ref, False, base_url)
-    )
-
-    return {
-        "success": True,
-        "tx_ref": tx_ref,
-        "unlock_token": unlock_token,
-        "download_url": download_path,
-        "product_title": prod_title,
-    }
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"detail": f"Could not unlock download: {str(e)}"})
 
 
 @app.post("/api/store/checkout")
-async def store_paid_checkout(request: Request, payload: dict):
+async def store_paid_checkout(request: Request, payload: dict, background_tasks: BackgroundTasks):
     file_id = str(payload.get("file_id") or "").strip()
     buyer_email = str(payload.get("buyer_email") or "").strip().lower()
     raw_coupon = str(payload.get("coupon_code") or "").strip().upper()
@@ -8604,7 +8669,7 @@ async def store_paid_checkout(request: Request, payload: dict):
             "file_id": file_id,
             "buyer_email": buyer_email,
             "coupon_code": raw_coupon,
-        })
+        }, background_tasks)
 
     payout = _extract_creator_payout_summary(row_dict)
     if not payout["is_paid_tier"]:

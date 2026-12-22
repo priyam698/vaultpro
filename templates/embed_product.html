@@ -318,23 +318,46 @@
       renderEmbedActions();
     }
 
+    async function _embSafeFetchJson(path, options) {
+      let lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(path, options);
+          const rawText = await res.text();
+          let data = {};
+          try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { data = {}; }
+          if (!res.ok) {
+            const msg = data.detail || data.message || (rawText && rawText.slice(0, 180)) || `Request failed (HTTP ${res.status})`;
+            throw new Error(msg);
+          }
+          return data;
+        } catch (err) {
+          lastErr = err;
+          if (attempt === 0 && err instanceof TypeError) {
+            await new Promise(r => setTimeout(r, 800));
+            continue;
+          }
+          throw err;
+        }
+      }
+      throw lastErr || new Error('Network error. Please try again.');
+    }
+
     async function embedFreeUnlock() {
       showEmbErr('');
       const email = (document.getElementById('embEmail').value || '').trim().toLowerCase();
       if (!email || !email.includes('@')) { showEmbErr('Enter a valid email address.'); return; }
       try {
-        const res = await fetch('/api/store/free-unlock', {
+        const data = await _embSafeFetchJson('/api/store/free-unlock', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ file_id: EMB_PROD.id, buyer_email: email, coupon_code: embCoupon ? embCoupon.code : '' })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Unlock failed');
         document.getElementById('embActions').classList.add('hidden');
         document.getElementById('embDownloadLink').href = data.download_url;
         document.getElementById('embUnlocked').classList.remove('hidden');
       } catch (err) {
-        showEmbErr(err.message);
+        showEmbErr(err.message || 'Could not reach server. Please try again.');
       }
     }
 
@@ -343,13 +366,11 @@
       const email = (document.getElementById('embEmail').value || '').trim().toLowerCase();
       if (!email || !email.includes('@')) { showEmbErr('Enter a valid email address.'); return; }
       try {
-        const res = await fetch('/api/store/checkout', {
+        const data = await _embSafeFetchJson('/api/store/checkout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ file_id: EMB_PROD.id, buyer_email: email, gateway, coupon_code: embCoupon ? embCoupon.code : '' })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Checkout failed');
         if (data.download_url) {
           document.getElementById('embActions').classList.add('hidden');
           document.getElementById('embDownloadLink').href = data.download_url;
