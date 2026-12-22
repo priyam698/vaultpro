@@ -1790,6 +1790,29 @@ if (document.readyState === 'loading') {
     let currentAccountUserTier = "free";
     let currentAccountQuotaBytes = 5 * 1024**3;
 
+    function _getDashAccessToken() {
+      const direct = sessionStorage.getItem('vp_token') || localStorage.getItem('vp_token');
+      if (direct && direct !== 'null' && direct !== 'undefined') return direct;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith('sb-') || k.includes('supabase')) && k.endsWith('-auth-token')) {
+            const parsed = JSON.parse(localStorage.getItem(k));
+            if (parsed?.access_token) return parsed.access_token;
+          }
+        }
+      } catch (_) {}
+      const cm = document.cookie.match(/(?:^|;\s*)auth_token=([^;]+)/);
+      return cm ? decodeURIComponent(cm[1]) : '';
+    }
+
+    function _getDashAuthHeaders(extra = {}) {
+      const h = { ...extra };
+      const tok = _getDashAccessToken();
+      if (tok) h['Authorization'] = `Bearer ${tok}`;
+      return h;
+    }
+
     async function _dashSafeJson(res, fallbackMsg = 'Request failed') {
       const raw = await res.text();
       let data = null;
@@ -6594,7 +6617,10 @@ async function loadStorefrontManager() {
   // Isolated Storefront Profile load — disables Save on failure so blank fields can NEVER overwrite saved store data
   let profileOk = false;
   try {
-    const profRes = await fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}`);
+    const profRes = await fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}`, {
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
     const prof = await _dashSafeJson(profRes, 'Could not load storefront settings');
     sfState = { ...prof, ledger: sfState.ledger || [], profileLoaded: true };
     profileOk = true;
@@ -6630,7 +6656,10 @@ async function loadStorefrontManager() {
 
   // Isolated Sales Ledger load — failure never blocks profile/products rendering
   try {
-    const ledRes = await fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}`);
+    const ledRes = await fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}`, {
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
     const led = await _dashSafeJson(ledRes, 'Could not load sales ledger');
     sfState.ledger = led.orders || [];
   } catch (ledErr) {
@@ -6777,7 +6806,8 @@ async function saveStorefrontProfile() {
   try {
     const res = await fetch('/api/store/profile', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         user_id: currentUserId || localStorage.getItem('user_email'),
         handle: document.getElementById('sfHandle').value,
@@ -7020,7 +7050,8 @@ async function unpublishStoreProduct(fileId, fromModal = false, btnEl = null) {
   try {
     const res = await fetch(`/api/storefront/unpublish/${encodeURIComponent(fileId)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') || '' })
     });
     const data = await res.json();
@@ -7231,7 +7262,8 @@ async function saveStoreProduct() {
   try {
     const res = await fetch(`/api/store/product/${encodeURIComponent(fileId)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         user_id: currentUserId || localStorage.getItem('user_email'),
         is_listed: document.getElementById('spIsListed').checked,
@@ -7642,7 +7674,8 @@ async function submitStoreCouponForm() {
 
     const res = await fetch(endpoint, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
     const data = await res.json().catch(() => ({}));
@@ -7682,7 +7715,8 @@ async function createStoreCoupon() {
 async function toggleStoreCoupon(id, isActive) {
   await fetch(`/api/store/coupons/${id}/toggle`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email'), is_active: isActive })
   });
   await loadStorefrontManager();
@@ -7690,7 +7724,11 @@ async function toggleStoreCoupon(id, isActive) {
 
 async function deleteStoreCoupon(id) {
   if (!confirm('Delete this promo code?')) return;
-  const res = await fetch(`/api/store/coupons/${id}?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email'))}`, { method: 'DELETE' });
+  const res = await fetch(`/api/store/coupons/${id}?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email'))}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: _getDashAuthHeaders()
+  });
   if (res.ok && sfEditingPromoId !== null && String(sfEditingPromoId) === String(id)) {
     cancelEditStoreCoupon();
   }
@@ -7748,7 +7786,10 @@ async function loadTransactionsTab() {
   if (!uid || !tbody) return;
   tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center tx-muted">Loading transactions...</td></tr>`;
   try {
-    const res = await fetch(`/api/transactions?user_id=${encodeURIComponent(uid)}`);
+    const res = await fetch(`/api/transactions?user_id=${encodeURIComponent(uid)}`, {
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
     const data = await _dashSafeJson(res, 'Could not load transactions');
     txState.purchases = data.purchases || [];
     txState.sales = data.sales || [];
@@ -7901,7 +7942,8 @@ async function resendTxBill(txRef, btnEl) {
   try {
     const res = await fetch(`/api/transactions/${encodeURIComponent(txRef)}/resend-bill`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ user_id: uid })
     });
     const data = await res.json();

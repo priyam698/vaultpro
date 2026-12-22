@@ -8723,6 +8723,12 @@ def _user_ident_keys(user_dict: Optional[dict], fallback_ident: str = "") -> Lis
     """Returns deduplicated lowercase [user_id, email] identifiers to match legacy rows saved under either key."""
     keys: List[str] = []
     if isinstance(user_dict, dict):
+        extra = user_dict.get("_auth_ident_keys")
+        if isinstance(extra, (list, tuple, set)):
+            for k in extra:
+                v = str(k or "").strip().lower()
+                if v and v not in keys:
+                    keys.append(v)
         for k in (user_dict.get("user_id"), user_dict.get("email"), user_dict.get("creator_email")):
             v = str(k or "").strip().lower()
             if v and v not in keys:
@@ -8751,39 +8757,179 @@ def _resolve_user_ident_keys(cursor, raw_ident: str) -> List[str]:
     return [clean.lower()]
 
 
+def _extract_bearer_token(request: Request) -> str:
+    auth_header = str(request.headers.get("authorization") or "").strip()
+    if auth_header.lower().startswith("bearer "):
+        tok = auth_header[7:].strip()
+        if tok and tok.lower() not in ("null", "undefined"):
+            return tok
+    cookie_tok = str(request.cookies.get("auth_token") or "").strip()
+    if cookie_tok and cookie_tok.lower() not in ("null", "undefined"):
+        return urllib.parse.unquote(cookie_tok).strip()
+    return ""
+
+
+def _verify_supabase_access_token(token: str) -> Optional[dict]:
+    """
+    Verifies a Supabase access token against /auth/v1/user (cached 120s in-memory by token hash).
+    Returns {"id": "<uuid>", "email": "<lowercase_email>"} on success, else None.
+    """
+    clean_tok = (token or "").strip()
+    if not clean_tok or len(clean_tok) < 20:
+        return None
+    sb_url = (SUPABASE_URL or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
+    sb_key = (SUPABASE_ANON_KEY or os.getenv("SUPABASE_ANON_KEY", "")).strip()
+    if not sb_url or not sb_key:
+        return None
+
+    cache_key = f"sb_user_tok:{hashlib.sha256(clean_tok.encode('utf-8')).hexdigest()[:24]}"
+    cached = _ttl_cache_get(cache_key)
+    if cached is not None:
+        return cached if cached.get("ok") else None
+
+    try:
+        req = urllib.request.Request(
+            f"{sb_url}/auth/v1/user",
+            headers={
+                "Authorization": f"Bearer {clean_tok}",
+                "apikey": sb_key,
+                "Accept": "application/json",
+            },
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore") or "{}")
+            sb_uid = str(data.get("id") or "").strip().lower()
+            sb_email = str(data.get("email") or "").strip().lower()
+            if sb_uid or sb_email:
+                info = {"ok": True, "id": sb_uid, "email": sb_email}
+                _ttl_cache_set(cache_key, info, ttl_seconds=120.0)
+                return info
+    except Exception:
+        _ttl_cache_set(cache_key, {"ok": False}, ttl_seconds=20.0)
+    return None
+
+
 def _resolve_authenticated_store_user(request: Request, explicit_user_id: Optional[str] = None) -> dict:
     """
-    Matches the exact auth/user identification pattern used by /api/drive/* and /api/branding/*,
-    and blocks cross-account IDOR whenever a session/cookie identity is present.
+    Resolves the authenticated user from BOTH:
+      1. Authorization: Bearer <supabase_access_token> (or auth_token cookie) verified via Supabase Auth
+      2. Existing backend session cookies (user_email, email, zephyr_email, auth_email, session)
+    Builds a normalized lowercase identifier set containing BOTH the user's Supabase UUID and email,
+    grants access whenever the requested user_id matches EITHER identifier for that same account,
+    and returns 403 for any other user's account.
     """
-    session_email = _get_session_email(request)
-    req_ident = str(explicit_user_id or "").strip() or session_email
+    bearer_tok = _extract_bearer_token(request)
+    sb_user = _verify_supabase_access_token(bearer_tok) if bearer_tok else None
+    cookie_email = _get_session_email(request).lower()
 
-    if not req_ident:
+    auth_idents: List[str] = []
+    def _add_ident(val: Any):
+        v = str(val or "").strip().lower()
+        if v and v not in auth_idents:
+            auth_idents.append(v)
+
+    if sb_user:
+        _add_ident(sb_user.get("id"))
+        _add_ident(sb_user.get("email"))
+    # Include cookie email only when no conflicting verified Bearer token is present
+    if cookie_email and not sb_user:
+        _add_ident(cookie_email)
+
+    req_ident = str(explicit_user_id or "").strip()
+    if not req_ident and not auth_idents:
         raise HTTPException(status_code=401, detail="Authentication required.")
 
+    lookup_ident = req_ident or (auth_idents[0] if auth_idents else "")
     conn = get_db()
     cursor = conn.cursor()
+    session_user_row = None
+    target_row = None
     try:
-        cursor.execute(
-            "SELECT * FROM users WHERE user_id = %s OR LOWER(email) = LOWER(%s) LIMIT 1",
-            (req_ident, req_ident)
-        )
-        user = cursor.fetchone()
+        # 1. Resolve authoritative account row for the authenticated session (if we have verified auth_idents)
+        if auth_idents:
+            cursor.execute(
+                """
+                SELECT * FROM users
+                WHERE LOWER(user_id::text) = ANY(%s)
+                   OR LOWER(COALESCE(email, '')) = ANY(%s)
+                LIMIT 1
+                """,
+                (auth_idents, auth_idents),
+            )
+            r_sess = cursor.fetchone()
+            if r_sess:
+                session_user_row = dict(r_sess)
+                _add_ident(session_user_row.get("user_id"))
+                _add_ident(session_user_row.get("email"))
+
+        # 2. Resolve requested account row (UUID or email)
+        if lookup_ident:
+            cursor.execute(
+                """
+                SELECT * FROM users
+                WHERE LOWER(user_id::text) = LOWER(%s)
+                   OR LOWER(COALESCE(email, '')) = LOWER(%s)
+                LIMIT 1
+                """,
+                (lookup_ident, lookup_ident),
+            )
+            r_target = cursor.fetchone()
+            if r_target:
+                target_row = dict(r_target)
+
+        # 3. Ownership verification across BOTH UUID and lowercase email
+        if auth_idents:
+            req_lower = req_ident.lower()
+            if req_lower and req_lower not in auth_idents:
+                # Check if target_row itself belongs to one of the authenticated user's verified identifiers
+                target_idents = {
+                    str(target_row.get("user_id") or "").strip().lower(),
+                    str(target_row.get("email") or "").strip().lower(),
+                } - {""} if target_row else set()
+                if not (target_idents & set(auth_idents)):
+                    # Allow verified cookie email fallback ONLY when Bearer token wasn't present
+                    if not (cookie_email and not sb_user and target_row and cookie_email in target_idents):
+                        raise HTTPException(status_code=403, detail="Forbidden: session does not own this storefront.")
+
+        chosen = target_row or session_user_row
+
+        # 4. Auto-provision Free-tier row for brand-new verified Supabase/Google users hitting dashboard first
+        if not chosen and sb_user:
+            new_uid = sb_user.get("id") or lookup_ident
+            new_email = sb_user.get("email") or (cookie_email if "@" in cookie_email else "")
+            if new_uid:
+                try:
+                    cursor.execute(
+                        """
+                        INSERT INTO users (user_id, email, tier, storage_used_bytes, storage_quota_bytes)
+                        VALUES (%s, %s, 'free', 0, 5368709120)
+                        ON CONFLICT (user_id) DO NOTHING
+                        """,
+                        (new_uid, new_email or None),
+                    )
+                    conn.commit()
+                    cursor.execute(
+                        "SELECT * FROM users WHERE LOWER(user_id::text) = LOWER(%s) LIMIT 1",
+                        (new_uid,),
+                    )
+                    created = cursor.fetchone()
+                    if created:
+                        chosen = dict(created)
+                except Exception:
+                    conn.rollback()
     finally:
         conn.close()
 
-    if not user:
-        if session_email and explicit_user_id and session_email.lower() != explicit_user_id.lower():
-            raise HTTPException(status_code=403, detail="Unauthorized access to this creator account.")
+    if not chosen:
+        if req_ident and auth_idents and req_ident.lower() not in auth_idents:
+            raise HTTPException(status_code=403, detail="Forbidden: session does not own this storefront.")
         raise HTTPException(status_code=404, detail="Creator account not found.")
 
-    user_dict = dict(user)
-    db_email = str(user_dict.get("email") or "").strip().lower()
-    if session_email and db_email and session_email.lower() != db_email:
-        raise HTTPException(status_code=403, detail="Forbidden: session does not own this storefront.")
-
-    return user_dict
+    _add_ident(chosen.get("user_id"))
+    _add_ident(chosen.get("email"))
+    chosen["_auth_ident_keys"] = list(auth_idents)
+    return chosen
 
 
 def _extract_creator_payout_summary(user_dict: dict) -> dict:
