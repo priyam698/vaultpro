@@ -180,7 +180,7 @@
         <div class="flex items-start justify-between gap-2">
           <h1 class="text-sm font-black text-white leading-snug">{{ product.title }}</h1>
           <span id="embPriceBadge" class="shrink-0 text-xs font-black font-mono {% if product.is_free %}text-emerald-400{% else %}text-white{% endif %}">
-            {% if product.is_free %}FREE{% else %}${{ '%.2f'|format(product.price_usd) }}{% endif %}
+            {% if product.is_free %}FREE{% else %}{{ product.native_label or ('$' ~ '%.2f'|format(product.price_usd)) }}{% endif %}
           </span>
         </div>
         {% if product.description %}
@@ -277,32 +277,49 @@
       }
       const finalUsd = embCoupon ? Number(embCoupon.final_usd) : Number(EMB_PROD.price_usd || 0);
       const finalInr = embCoupon ? Number(embCoupon.final_inr) : Number(EMB_PROD.price_inr || 0);
+      const finalPpCurr = String((embCoupon ? embCoupon.paypal_currency : EMB_PROD.paypal_currency) || 'USD').toUpperCase();
+      const finalPpLabel = embCoupon ? (embCoupon.paypal_label || `$${finalUsd.toFixed(2)} USD`) : (EMB_PROD.paypal_label || `$${finalUsd.toFixed(2)} USD`);
+      const paypalEligible = embCoupon
+        ? Boolean(embCoupon.paypal_eligible)
+        : (EMB_PROD.paypal_eligible !== undefined ? Boolean(EMB_PROD.paypal_eligible) : (finalUsd >= 1.0));
+      const isFreeNow = embCoupon ? Boolean(embCoupon.is_free_now) : (finalUsd <= 0 && finalInr <= 0);
+      const fmtInr = n => {
+        const num = Number(n || 0);
+        return Math.abs(num - Math.round(num)) < 1e-6 ? `₹${Math.round(num)}` : `₹${num.toFixed(2)}`;
+      };
+
       const badge = document.getElementById('embPriceBadge');
       const box = document.getElementById('embActions');
 
-      if (finalUsd <= 0) {
+      if (isFreeNow) {
         badge.textContent = 'FREE';
         badge.className = 'shrink-0 text-xs font-black font-mono text-emerald-400';
         box.innerHTML = `<button type="button" onclick="embedFreeUnlock()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">Get Free Access</button>`;
         return;
       }
 
-      badge.textContent = embRegion === 'IN' ? `₹${Math.round(finalInr)}` : `$${finalUsd.toFixed(2)}`;
+      badge.textContent = embRegion === 'IN' ? fmtInr(finalInr) : finalPpLabel;
       const pInfo = EMB_META.payout || {};
       const hasCf = Boolean(pInfo.cashfree_active ?? pInfo.has_cashfree);
       const hasPp = Boolean(pInfo.paypal_active ?? pInfo.has_paypal);
-      const cfRec = hasCf && (embRegion === 'IN' || !hasPp);
-      const ppRec = hasPp && (embRegion !== 'IN' || !hasCf);
+      const ppAvail = hasPp && paypalEligible;
+      const cfRec = hasCf && (embRegion === 'IN' || !ppAvail);
+      const ppRec = ppAvail && (embRegion !== 'IN' || !hasCf);
 
       const cf = hasCf
-        ? `<button type="button" onclick="embedPaidCheckout('cashfree')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${cfRec ? 'gw-rec' : ''}"><span>Unlock &amp; Download • UPI/Cards${cfRec ? ' • Rec' : ''}</span><span class="font-mono text-emerald-300">₹${Math.round(finalInr)}</span></button>`
+        ? `<button type="button" onclick="embedPaidCheckout('cashfree')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${cfRec ? 'gw-rec' : ''}"><span>Unlock &amp; Download • UPI/Cards${cfRec ? ' • Rec' : ''}</span><span class="font-mono text-emerald-300">${fmtInr(finalInr)}</span></button>`
         : `<button type="button" disabled class="w-full py-2 px-3 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-[10px] font-bold flex justify-between opacity-65 cursor-not-allowed"><span>Cashfree (UPI/Cards)</span><span>Not enabled</span></button>`;
 
-      const pp = hasPp
-        ? `<button type="button" onclick="embedPaidCheckout('paypal')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${ppRec ? 'gw-rec' : ''}"><span>Unlock &amp; Download • PayPal${ppRec ? ' • Rec' : ''}</span><span class="font-mono text-sky-300">$${finalUsd.toFixed(2)}</span></button>`
-        : `<button type="button" disabled class="w-full py-2 px-3 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-[10px] font-bold flex justify-between opacity-65 cursor-not-allowed"><span>PayPal (Global)</span><span>Not enabled</span></button>`;
+      let pp;
+      if (!hasPp) {
+        pp = `<button type="button" disabled class="w-full py-2 px-3 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-[10px] font-bold flex justify-between opacity-65 cursor-not-allowed"><span>PayPal (Global)</span><span>Not enabled</span></button>`;
+      } else if (!paypalEligible) {
+        pp = `<button type="button" disabled class="w-full py-2 px-3 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-[10px] font-bold flex justify-between opacity-70 cursor-not-allowed"><span>PayPal (Global)</span><span>PayPal requires min $1.00 USD</span></button>`;
+      } else {
+        pp = `<button type="button" onclick="embedPaidCheckout('paypal')" class="w-full py-2 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-[11px] font-extrabold flex justify-between cursor-pointer ${ppRec ? 'gw-rec' : ''}"><span>Unlock &amp; Download • PayPal (${finalPpCurr})${ppRec ? ' • Rec' : ''}</span><span class="font-mono text-sky-300">${finalPpLabel}</span></button>`;
+      }
 
-      box.innerHTML = embRegion === 'IN' ? (cf + pp) : (pp + cf);
+      box.innerHTML = (embRegion === 'IN' || !paypalEligible) ? (cf + pp) : (pp + cf);
     }
 
     async function applyEmbedCoupon() {

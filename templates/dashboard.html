@@ -1826,9 +1826,12 @@ if (document.readyState === 'loading') {
 
       tbody.innerHTML = files.map(f => {
         const listed = Boolean(f.is_listed);
-        const isFree = Boolean(f.is_free_lead_magnet) || Number(f.price_usd || 0) <= 0;
+        const isFree = Boolean(f.is_free_lead_magnet) || Number(f.base_price ?? f.price_usd ?? 0) <= 0;
+        const fCurr = String(f.price_currency || 'USD').toUpperCase();
+        const fAmt = Number(f.base_price ?? f.price_usd ?? 0);
+        const fBadgePrice = isFree ? 'STORE · FREE' : `STORE · ${_formatStorePriceJs(fAmt, fCurr, false)}`;
         const badgeHtml = listed
-          ? `<span class="ml-2 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">${isFree ? 'STORE · FREE' : 'STORE · $' + Number(f.price_usd).toFixed(2)}</span>`
+          ? `<span class="ml-2 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">${fBadgePrice}</span>`
           : '';
         return `
         <tr class="hover:bg-white/[0.02] transition">
@@ -6218,9 +6221,40 @@ document.addEventListener("DOMContentLoaded", () => {
           <span class="font-bold text-white">$0 Free Lead Magnet (Email Capture)</span>
           <input id="spIsFree" type="checkbox" onchange="toggleSpPriceInput()" class="accent-emerald-500 w-4 h-4">
         </label>
-        <div id="spPriceWrap">
-          <label class="block font-bold text-slate-300 mb-1">Price (USD) — Auto-converted to INR for Indian buyers</label>
-          <input id="spPriceUsd" type="number" step="0.01" min="0" placeholder="9.00" class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 font-mono text-white focus:outline-none">
+        <div id="spPriceWrap" class="space-y-2">
+          <label class="block font-bold text-slate-300">Currency &amp; Base Price</label>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <select id="spCurrency" onchange="onSpCurrencyChange()" class="sm:col-span-6 rounded-xl px-3 py-2 font-semibold text-xs cursor-pointer focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;">
+              <optgroup label="India (Cashfree)">
+                <option value="INR">INR (₹ — Indian Rupee, min ₹1)</option>
+              </optgroup>
+              <optgroup label="Global (PayPal — min $1 USD eq.)">
+                <option value="USD" selected>USD ($ — US Dollar)</option>
+                <option value="EUR">EUR (€ — Euro)</option>
+                <option value="GBP">GBP (£ — British Pound)</option>
+                <option value="CAD">CAD (C$ — Canadian Dollar)</option>
+                <option value="AUD">AUD (A$ — Australian Dollar)</option>
+                <option value="SGD">SGD (S$ — Singapore Dollar)</option>
+                <option value="JPY">JPY (¥ — Japanese Yen)</option>
+                <option value="CHF">CHF — Swiss Franc</option>
+                <option value="HKD">HKD (HK$ — Hong Kong Dollar)</option>
+                <option value="NZD">NZD (NZ$ — New Zealand Dollar)</option>
+                <option value="SEK">SEK — Swedish Krona</option>
+                <option value="NOK">NOK — Norwegian Krone</option>
+                <option value="DKK">DKK — Danish Krone</option>
+                <option value="PLN">PLN — Polish Zloty</option>
+                <option value="CZK">CZK — Czech Koruna</option>
+                <option value="HUF">HUF — Hungarian Forint</option>
+                <option value="ILS">ILS (₪ — Israeli New Shekel)</option>
+                <option value="MXN">MXN (MX$ — Mexican Peso)</option>
+                <option value="PHP">PHP (₱ — Philippine Peso)</option>
+                <option value="THB">THB (฿ — Thai Baht)</option>
+                <option value="TWD">TWD (NT$ — New Taiwan Dollar)</option>
+              </optgroup>
+            </select>
+            <input id="spPriceUsd" type="number" step="0.01" min="0" oninput="updateSpCurrencyHint()" placeholder="9.00" class="sm:col-span-6 rounded-xl px-3.5 py-2 font-mono text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.25); color: #0E0B2B;">
+          </div>
+          <p id="spCurrencyHint" class="text-[11px] font-medium leading-snug" style="color: #5B567A;"></p>
         </div>
       </div>
 
@@ -6470,7 +6504,10 @@ function renderStorefrontManager() {
     prodTbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">Upload a file to your Vault to publish it as a product.</td></tr>`;
   } else {
     prodTbody.innerHTML = prods.map(p => {
-      const priceLabel = p.is_free_lead_magnet || p.price_usd <= 0 ? 'FREE ($0)' : `$${Number(p.price_usd).toFixed(2)}`;
+      const isProdFree = p.is_free_lead_magnet || Number(p.base_price ?? p.price_usd ?? 0) <= 0;
+      const priceLabel = isProdFree
+        ? 'FREE ($0)'
+        : (p.native_label || _formatStorePriceJs(Number(p.base_price ?? p.price_usd ?? 0), p.price_currency || 'USD', true));
       const statusPill = p.is_listed
         ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">Live</span>`
         : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 text-slate-400 border border-white/10">Hidden</span>`;
@@ -6805,6 +6842,98 @@ async function unpublishStoreProduct(fileId, fromModal = false, btnEl = null) {
   }
 }
 
+const SP_ZERO_DECIMAL = new Set(['JPY', 'HUF', 'TWD']);
+const SP_SYMBOLS = {
+  INR: '₹', USD: '$', EUR: '€', GBP: '£', CAD: 'C$', AUD: 'A$', SGD: 'S$', JPY: '¥',
+  CHF: 'CHF ', HKD: 'HK$', NZD: 'NZ$', SEK: 'SEK ', NOK: 'NOK ', DKK: 'DKK ',
+  PLN: 'PLN ', CZK: 'CZK ', HUF: 'HUF ', ILS: '₪', MXN: 'MX$', PHP: '₱', THB: '฿', TWD: 'NT$'
+};
+const SP_FALLBACK_RATES = {
+  INR: 84.50, USD: 1.00, EUR: 0.92, GBP: 0.79, CAD: 1.38, AUD: 1.52, SGD: 1.34, JPY: 154.0,
+  CHF: 0.88, HKD: 7.78, NZD: 1.66, SEK: 10.60, NOK: 10.90, DKK: 6.86, PLN: 4.00,
+  CZK: 23.30, HUF: 370.0, ILS: 3.70, MXN: 19.90, PHP: 57.50, THB: 34.50, TWD: 32.20
+};
+
+function _getSpRate(curr) {
+  const code = String(curr || 'USD').toUpperCase();
+  const live = sfState?.currency_rates?.[code];
+  if (live && Number(live) > 0) return Number(live);
+  if (code === 'INR' && sfState?.inr_rate && Number(sfState.inr_rate) > 10) return Number(sfState.inr_rate);
+  return SP_FALLBACK_RATES[code] || 1.0;
+}
+
+function _formatStorePriceJs(amount, curr, includeCode = true) {
+  const code = String(curr || 'USD').toUpperCase();
+  const sym = SP_SYMBOLS[code] || (code + ' ');
+  const num = Number(amount || 0);
+  let formatted = '';
+  if (SP_ZERO_DECIMAL.has(code)) {
+    formatted = Math.round(num).toLocaleString();
+  } else if (code === 'INR' && Math.abs(num - Math.round(num)) < 1e-6) {
+    formatted = Math.round(num).toLocaleString();
+  } else {
+    formatted = num.toFixed(2);
+  }
+  return includeCode ? `${sym}${formatted} ${code}` : `${sym}${formatted}`;
+}
+
+function onSpCurrencyChange() {
+  const curr = (document.getElementById('spCurrency')?.value || 'USD').toUpperCase();
+  const priceInput = document.getElementById('spPriceUsd');
+  if (priceInput) {
+    priceInput.step = SP_ZERO_DECIMAL.has(curr) ? '1' : '0.01';
+    priceInput.min = '0';
+    if (priceInput.value !== '' && SP_ZERO_DECIMAL.has(curr)) {
+      const n = Number(priceInput.value);
+      if (Number.isFinite(n) && n > 0) priceInput.value = String(Math.round(n));
+    }
+    priceInput.placeholder = curr === 'INR' ? '30' : (SP_ZERO_DECIMAL.has(curr) ? '500' : '9.00');
+  }
+  updateSpCurrencyHint();
+}
+
+function updateSpCurrencyHint() {
+  const hint = document.getElementById('spCurrencyHint');
+  const isFree = Boolean(document.getElementById('spIsFree')?.checked);
+  if (!hint) return;
+  if (isFree) { hint.textContent = ''; return; }
+  const curr = (document.getElementById('spCurrency')?.value || 'USD').toUpperCase();
+  const amt = Number(document.getElementById('spPriceUsd')?.value || 0);
+  const rate = _getSpRate(curr);
+  const usdEq = curr === 'USD' ? amt : (amt / rate);
+  if (curr === 'INR') {
+    if (amt > 0 && amt < 1) {
+      hint.style.color = '#BE123C';
+      hint.textContent = 'Paid INR minimum price is ₹1.00 (or select $0 Free Lead Magnet).';
+    } else if (amt >= 1 && usdEq < 1.0) {
+      hint.style.color = '#5B567A';
+      hint.textContent = `≈ $${usdEq.toFixed(2)} USD • Available via Cashfree UPI/Cards (PayPal requires ≥ $1.00 USD).`;
+    } else if (amt >= 1) {
+      hint.style.color = '#047857';
+      hint.textContent = `≈ $${usdEq.toFixed(2)} USD • Exact ₹${Number.isInteger(amt) ? amt : amt.toFixed(2)} charged on Cashfree; PayPal charges USD.`;
+    } else {
+      hint.style.color = '#5B567A';
+      hint.textContent = 'Cashfree India rail — minimum ₹1.00 INR (no $1 USD minimum).';
+    }
+  } else if (curr === 'USD') {
+    hint.style.color = (amt > 0 && amt < 1) ? '#BE123C' : '#5B567A';
+    hint.textContent = (amt > 0 && amt < 1)
+      ? 'Paid USD minimum price is $1.00 USD (or select $0 Free Lead Magnet).'
+      : 'PayPal charges exact USD; Cashfree auto-converts to INR for Indian buyers.';
+  } else {
+    if (amt > 0 && usdEq < 1.0) {
+      hint.style.color = '#BE123C';
+      hint.textContent = `≈ $${usdEq.toFixed(2)} USD • Paid PayPal listings require at least $1.00 USD equivalent.`;
+    } else if (amt > 0) {
+      hint.style.color = '#047857';
+      hint.textContent = `≈ $${usdEq.toFixed(2)} USD • PayPal settles directly in exact ${curr}; Cashfree auto-converts to INR.`;
+    } else {
+      hint.style.color = '#5B567A';
+      hint.textContent = `PayPal settles directly in ${curr} (minimum $1.00 USD equivalent).`;
+    }
+  }
+}
+
 function openStoreProductModal(fileId) {
   const file = (sfState.products || []).find(p => p.id === fileId) || (allFiles || []).find(f => f.id === fileId);
   if (!file) return;
@@ -6818,10 +6947,15 @@ function openStoreProductModal(fileId) {
   document.getElementById('spCoverUrl').value = file.cover_image_url || '';
   updateCoverLivePreview('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn');
   document.getElementById('spDescription').value = file.product_description || '';
-  const isFree = Boolean(file.is_free_lead_magnet ?? true) || Number(file.price_usd || 0) <= 0;
+  const pCurr = String(file.price_currency || 'USD').toUpperCase();
+  const baseAmt = Number(file.base_price ?? file.price_usd ?? 0);
+  const isFree = Boolean(file.is_free_lead_magnet ?? true) || baseAmt <= 0;
   document.getElementById('spIsFree').checked = isFree;
-  document.getElementById('spPriceUsd').value = isFree ? '0' : Number(file.price_usd || 0).toFixed(2);
+  const currEl = document.getElementById('spCurrency');
+  if (currEl) currEl.value = SP_SYMBOLS[pCurr] ? pCurr : 'USD';
+  document.getElementById('spPriceUsd').value = isFree ? '0' : (SP_ZERO_DECIMAL.has(pCurr) ? String(Math.round(baseAmt)) : baseAmt.toFixed(2));
   document.getElementById('spErrorBox').classList.add('hidden');
+  onSpCurrencyChange();
   toggleSpPriceInput();
   const modal = document.getElementById('storeProductModal');
   modal.classList.remove('hidden');
@@ -6839,10 +6973,38 @@ async function saveStoreProduct() {
   const errBox = document.getElementById('spErrorBox');
   const btn = document.getElementById('spSaveBtn');
   errBox.classList.add('hidden');
+
+  const isFree = document.getElementById('spIsFree').checked;
+  const price_currency = (document.getElementById('spCurrency')?.value || 'USD').toUpperCase();
+  const rawAmt = Number(document.getElementById('spPriceUsd').value || 0);
+  const base_price = isFree ? 0 : (SP_ZERO_DECIMAL.has(price_currency) ? Math.round(rawAmt) : Math.round(rawAmt * 100) / 100);
+
+  if (!isFree) {
+    if (price_currency === 'INR') {
+      if (base_price < 1) {
+        errBox.textContent = 'Paid INR minimum price is ₹1.00 (or select $0 Free Lead Magnet).';
+        errBox.classList.remove('hidden');
+        return;
+      }
+    } else if (price_currency === 'USD') {
+      if (base_price < 1) {
+        errBox.textContent = 'Paid USD minimum price is $1.00 USD (or select $0 Free Lead Magnet).';
+        errBox.classList.remove('hidden');
+        return;
+      }
+    } else {
+      const usdEq = base_price / _getSpRate(price_currency);
+      if (usdEq < 1.0) {
+        errBox.textContent = 'Paid PayPal listings require at least $1.00 USD equivalent (or select $0 Free Lead Magnet).';
+        errBox.classList.remove('hidden');
+        return;
+      }
+    }
+  }
+
   btn.disabled = true;
   btn.textContent = 'Saving...';
   try {
-    const isFree = document.getElementById('spIsFree').checked;
     const res = await fetch(`/api/store/product/${encodeURIComponent(fileId)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -6855,7 +7017,9 @@ async function saveStoreProduct() {
         cover_image_url: document.getElementById('spCoverUrl').value,
         product_description: document.getElementById('spDescription').value,
         is_free_lead_magnet: isFree,
-        price_usd: isFree ? 0 : Number(document.getElementById('spPriceUsd').value || 0)
+        price_currency,
+        base_price,
+        price_usd: price_currency === 'USD' ? base_price : (isFree ? 0 : Math.round((base_price / _getSpRate(price_currency)) * 100) / 100)
       })
     });
     const data = await res.json();
@@ -7068,8 +7232,8 @@ function renderCouponChecklist() {
   listEl.innerHTML = prods.map(p => {
     const pid = String(p.id);
     const checked = sfCouponSelectedProducts.has(pid);
-    const isFree = p.is_free_lead_magnet || Number(p.price_usd || 0) <= 0;
-    const priceStr = isFree ? 'FREE' : `$${Number(p.price_usd).toFixed(2)}`;
+    const isFree = p.is_free_lead_magnet || Number(p.base_price ?? p.price_usd ?? 0) <= 0;
+    const priceStr = isFree ? 'FREE' : (p.native_label || _formatStorePriceJs(Number(p.base_price ?? p.price_usd ?? 0), p.price_currency || 'USD', false));
     const titleStr = p.product_title || p.filename || 'Untitled';
     const rowBg = checked ? 'rgba(99, 102, 241, 0.10)' : 'transparent';
     const rowBorder = checked ? 'rgba(139, 92, 246, 0.30)' : 'transparent';

@@ -489,8 +489,11 @@
               {% else %}
                 <span class="sf-thumb-badge px-2.5 py-0.5 rounded-full bg-black/80 border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold price-display"
                       data-usd="{{ '%.2f'|format(p.price_usd) }}"
-                      data-inr="{{ '%.0f'|format(p.price_inr) }}">
-                  ${{ '%.2f'|format(p.price_usd) }}
+                      data-inr="{{ '%.2f'|format(p.price_inr) if p.price_inr != (p.price_inr | int) else '%.0f'|format(p.price_inr) }}"
+                      data-native="{{ p.native_label }}"
+                      data-paypal-label="{{ p.paypal_label }}"
+                      data-curr="{{ p.price_currency }}">
+                  {{ p.native_label }}
                 </span>
               {% endif %}
             </div>
@@ -517,8 +520,11 @@
             {% else %}
               <div class="text-lg font-black text-white font-mono price-display"
                    data-usd="{{ '%.2f'|format(p.price_usd) }}"
-                   data-inr="{{ '%.0f'|format(p.price_inr) }}">
-                ${{ '%.2f'|format(p.price_usd) }}
+                   data-inr="{{ '%.2f'|format(p.price_inr) if p.price_inr != (p.price_inr | int) else '%.0f'|format(p.price_inr) }}"
+                   data-native="{{ p.native_label }}"
+                   data-paypal-label="{{ p.paypal_label }}"
+                   data-curr="{{ p.price_currency }}">
+                {{ p.native_label }}
               </div>
             {% endif %}
           </div>
@@ -708,7 +714,14 @@
       document.querySelectorAll('.price-display').forEach(el => {
         const usd = el.dataset.usd || '0.00';
         const inr = el.dataset.inr || '0';
-        el.textContent = buyerRegion === 'IN' ? `₹${inr}` : `$${usd}`;
+        const nativeLbl = el.dataset.native || '';
+        const ppLbl = el.dataset.paypalLabel || `$${usd}`;
+        const curr = String(el.dataset.curr || 'USD').toUpperCase();
+        if (buyerRegion === 'IN') {
+          el.textContent = curr === 'INR' ? (nativeLbl || `₹${inr}`) : `₹${inr}`;
+        } else {
+          el.textContent = (curr !== 'INR' && ppLbl) ? ppLbl : `$${usd}`;
+        }
       });
     }
 
@@ -792,14 +805,29 @@
       const freeActions = document.getElementById('cmFreeActions');
       const paidActions = document.getElementById('cmPaidActions');
 
+      const nativeCurr = String(activeProduct.price_currency || 'USD').toUpperCase();
       const baseUsd = Number(activeProduct.price_usd || 0);
       const baseInr = Number(activeProduct.price_inr || 0);
+      const baseNativeLabel = activeProduct.native_label || (nativeCurr === 'INR' ? `₹${baseInr}` : `$${baseUsd.toFixed(2)}`);
+      const basePpLabel = activeProduct.paypal_label || `$${baseUsd.toFixed(2)} USD`;
+
       const finalUsd = appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd;
       const finalInr = appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr;
-      const isFreeNow = activeProduct.is_free || finalUsd <= 0;
+      const finalPpCurr = String((appliedCoupon ? appliedCoupon.paypal_currency : activeProduct.paypal_currency) || 'USD').toUpperCase();
+      const finalPpLabel = appliedCoupon ? (appliedCoupon.paypal_label || `$${finalUsd.toFixed(2)} USD`) : basePpLabel;
+      const finalNativeLabel = appliedCoupon ? (appliedCoupon.final_native_label || finalPpLabel) : baseNativeLabel;
+      const paypalEligible = appliedCoupon
+        ? Boolean(appliedCoupon.paypal_eligible)
+        : (activeProduct.paypal_eligible !== undefined ? Boolean(activeProduct.paypal_eligible) : (finalUsd >= 1.0));
+      const isFreeNow = activeProduct.is_free || (appliedCoupon ? Boolean(appliedCoupon.is_free_now) : (finalUsd <= 0 && finalInr <= 0));
 
-      if (appliedCoupon && baseUsd > 0) {
-        origEl.textContent = buyerRegion === 'IN' ? `₹${Math.round(baseInr)}` : `$${baseUsd.toFixed(2)}`;
+      const fmtInr = n => {
+        const num = Number(n || 0);
+        return Math.abs(num - Math.round(num)) < 1e-6 ? `₹${Math.round(num)}` : `₹${num.toFixed(2)}`;
+      };
+
+      if (appliedCoupon && (baseInr > 0 || baseUsd > 0)) {
+        origEl.textContent = buyerRegion === 'IN' ? (nativeCurr === 'INR' ? baseNativeLabel : fmtInr(baseInr)) : basePpLabel;
         origEl.classList.remove('hidden');
       } else {
         origEl.classList.add('hidden');
@@ -816,18 +844,21 @@
       couponWrap.classList.remove('hidden');
       freeActions.classList.add('hidden');
       paidActions.classList.remove('hidden');
-      finalEl.textContent = buyerRegion === 'IN' ? `₹${Math.round(finalInr)} INR` : `$${finalUsd.toFixed(2)} USD`;
+      finalEl.textContent = buyerRegion === 'IN'
+        ? (nativeCurr === 'INR' ? finalNativeLabel : `${fmtInr(finalInr)} INR`)
+        : (nativeCurr !== 'INR' ? finalPpLabel : `${finalPpLabel} (≈ ${fmtInr(finalInr)})`);
 
       const gwBox = document.getElementById('cmGatewayButtons');
       const gwNote = document.getElementById('cmGatewayNote');
-      const inrLabel = `₹${Math.round(finalInr)}`;
-      const usdLabel = `$${finalUsd.toFixed(2)}`;
+      const inrLabel = fmtInr(finalInr);
+      const ppBtnAmount = finalPpLabel;
 
       const hasCf = Boolean(STORE_PAYOUT.cashfree_active ?? STORE_PAYOUT.has_cashfree);
       const hasPp = Boolean(STORE_PAYOUT.paypal_active ?? STORE_PAYOUT.has_paypal);
       const hasWise = Boolean(STORE_PAYOUT.wise_active ?? STORE_PAYOUT.has_wise);
-      const cfRecommended = hasCf && (buyerRegion === 'IN' || !hasPp);
-      const ppRecommended = hasPp && (buyerRegion !== 'IN' || !hasCf);
+      const ppAvailableNow = hasPp && paypalEligible;
+      const cfRecommended = hasCf && (buyerRegion === 'IN' || !ppAvailableNow);
+      const ppRecommended = ppAvailableNow && (buyerRegion !== 'IN' || !hasCf);
 
       const cashfreeBtn = hasCf
         ? `<button type="button" onclick="startPaidCheckout('cashfree')"
@@ -841,26 +872,35 @@
             <span class="text-[10px] font-semibold">Not enabled by creator</span>
           </button>`;
 
-      const paypalBtn = hasPp
-        ? `<button type="button" onclick="startPaidCheckout('paypal')"
-                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${ppRecommended ? 'gateway-recommended' : ''}">
-            <span>Pay with PayPal (Global) ${ppRecommended ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
-            <span class="font-mono text-sky-300">${usdLabel}</span>
-          </button>`
-        : `<button type="button" disabled
+      let paypalBtn;
+      if (!hasPp) {
+        paypalBtn = `<button type="button" disabled
                 class="w-full py-3 px-4 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-xs font-bold flex items-center justify-between opacity-65 cursor-not-allowed">
             <span>Pay with PayPal (Global)</span>
             <span class="text-[10px] font-semibold">Not enabled by creator</span>
           </button>`;
+      } else if (!paypalEligible) {
+        paypalBtn = `<button type="button" disabled
+                class="w-full py-3 px-4 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-xs font-bold flex items-center justify-between opacity-70 cursor-not-allowed">
+            <span>Pay with PayPal (Global)</span>
+            <span class="text-[10px] font-semibold">PayPal requires min $1.00 USD</span>
+          </button>`;
+      } else {
+        paypalBtn = `<button type="button" onclick="startPaidCheckout('paypal')"
+                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${ppRecommended ? 'gateway-recommended' : ''}">
+            <span>Pay with PayPal (${finalPpCurr}) ${ppRecommended ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
+            <span class="font-mono text-sky-300">${ppBtnAmount}</span>
+          </button>`;
+      }
 
-      gwBox.innerHTML = buyerRegion === 'IN' ? (cashfreeBtn + paypalBtn) : (paypalBtn + cashfreeBtn);
+      gwBox.innerHTML = (buyerRegion === 'IN' || !paypalEligible) ? (cashfreeBtn + paypalBtn) : (paypalBtn + cashfreeBtn);
       const activeList = [];
       if (hasCf) activeList.push('Cashfree (INR/UPI)');
-      if (hasPp) activeList.push('PayPal (USD)');
+      if (hasPp && paypalEligible) activeList.push(`PayPal (${finalPpCurr})`);
       if (hasWise) activeList.push('Wise (USD)');
       gwNote.textContent = activeList.length
         ? `100% Direct Payouts Active: ${activeList.join(' + ')} • 0% Zephyr fee.`
-        : 'Creator payout account setup pending.';
+        : (!paypalEligible && hasCf ? 'PayPal requires min $1.00 USD — use Cashfree (UPI/Cards).' : 'Creator payout account setup pending.');
     }
 
     async function applyStoreCoupon() {

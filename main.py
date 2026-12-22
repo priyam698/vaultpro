@@ -4269,9 +4269,11 @@ async def get_drive_files(user_id: str):
                            product_description,
                            COALESCE(category, 'General') AS category,
                            cover_image_url,
-                           COALESCE(price_usd, 0.00) AS price_usd,
-                           COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
-                           COALESCE(sort_order, 0) AS sort_order
+                    COALESCE(price_usd, 0.00) AS price_usd,
+                    COALESCE(price_currency, 'USD') AS price_currency,
+                    base_price,
+                    COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                    COALESCE(sort_order, 0) AS sort_order
                     FROM drive_files
                     WHERE user_id::text = %s::text
                     ORDER BY created_at DESC
@@ -4295,6 +4297,8 @@ async def get_drive_files(user_id: str):
                     "category": f.get("category") or "General",
                     "cover_image_url": f.get("cover_image_url") or "",
                     "price_usd": float(f.get("price_usd") or 0.0),
+                    "price_currency": str(f.get("price_currency") or "USD").upper(),
+                    "base_price": float(f["base_price"]) if f.get("base_price") is not None else float(f.get("price_usd") or 0.0),
                     "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)),
                     "sort_order": int(f.get("sort_order") or 0),
                 }
@@ -7165,7 +7169,19 @@ async def create_escrow_checkout(payload: dict):
             details["cashfree_vendor_id"] = rails["cashfree_vendor_id"]
 
     tx_ref = f"ZP{uuid.uuid4().hex[:8].upper()}"
-    currency = "INR" if payout_method in ("cashfree", "qr", "upi") else "USD"
+    requested_currency = str(payload.get("currency") or "").strip().upper()
+    if payout_method == "paypal":
+        currency = requested_currency if requested_currency in PAYPAL_GLOBAL_CURRENCIES else "USD"
+    elif payout_method in ("cashfree", "qr", "upi"):
+        currency = "INR"
+    else:
+        currency = "USD"
+    if payout_method == "paypal":
+        price_amount = _round_currency_amount(price_amount, currency)
+        pp_value_str = _format_paypal_value(price_amount, currency)
+    else:
+        price_amount = round(float(price_amount), 2)
+        pp_value_str = f"{price_amount:.2f}"
 
     try:
         cursor.execute(
@@ -7202,8 +7218,8 @@ async def create_escrow_checkout(payload: dict):
             "reference_id": tx_ref,
             "description": f"Unlock: {file_name}"[:120],
             "amount": {
-                "currency_code": "USD",
-                "value": f"{price_amount:.2f}",
+                "currency_code": currency,
+                "value": pp_value_str,
             },
         }
         if payee_obj:
@@ -7257,7 +7273,7 @@ async def create_escrow_checkout(payload: dict):
             "checkout_url": approve_url,
             "order_id": order_data.get("id", ""),
             "tx_ref": tx_ref,
-            "currency": "USD",
+            "currency": currency,
             "amount": price_amount,
         }
 
@@ -7942,6 +7958,8 @@ def _init_storefront_db():
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS category VARCHAR(60) DEFAULT 'General';",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS cover_image_url TEXT;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_usd NUMERIC(10, 2) DEFAULT 0.00;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_currency VARCHAR(10) DEFAULT 'USD';",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS base_price NUMERIC(12, 2);",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_free_lead_magnet BOOLEAN DEFAULT TRUE;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;",
             """
@@ -8083,12 +8101,157 @@ def _extract_file_ext(filename: str) -> str:
     return ext[:8] if ext else "FILE"
 
 
-def _get_live_inr_rate() -> float:
+# ----------------- Strict 22-Currency Storefront Registry & Zero-Drift FX -----------------
+PAYPAL_GLOBAL_CURRENCIES = (
+    "USD", "EUR", "GBP", "CAD", "AUD", "SGD", "JPY", "CHF", "HKD", "NZD",
+    "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "ILS", "MXN", "PHP", "THB", "TWD",
+)
+ALLOWED_STORE_CURRENCIES = ("INR",) + PAYPAL_GLOBAL_CURRENCIES
+ZERO_DECIMAL_CURRENCIES = {"JPY", "HUF", "TWD"}
+
+CURRENCY_META = {
+    "INR": {"symbol": "₹", "label": "Indian Rupee", "decimals": 2, "fallback_per_usd": 84.50, "rail": "cashfree"},
+    "USD": {"symbol": "$", "label": "US Dollar", "decimals": 2, "fallback_per_usd": 1.00, "rail": "paypal"},
+    "EUR": {"symbol": "€", "label": "Euro", "decimals": 2, "fallback_per_usd": 0.92, "rail": "paypal"},
+    "GBP": {"symbol": "£", "label": "British Pound", "decimals": 2, "fallback_per_usd": 0.79, "rail": "paypal"},
+    "CAD": {"symbol": "C$", "label": "Canadian Dollar", "decimals": 2, "fallback_per_usd": 1.38, "rail": "paypal"},
+    "AUD": {"symbol": "A$", "label": "Australian Dollar", "decimals": 2, "fallback_per_usd": 1.52, "rail": "paypal"},
+    "SGD": {"symbol": "S$", "label": "Singapore Dollar", "decimals": 2, "fallback_per_usd": 1.34, "rail": "paypal"},
+    "JPY": {"symbol": "¥", "label": "Japanese Yen", "decimals": 0, "fallback_per_usd": 154.00, "rail": "paypal"},
+    "CHF": {"symbol": "CHF ", "label": "Swiss Franc", "decimals": 2, "fallback_per_usd": 0.88, "rail": "paypal"},
+    "HKD": {"symbol": "HK$", "label": "Hong Kong Dollar", "decimals": 2, "fallback_per_usd": 7.78, "rail": "paypal"},
+    "NZD": {"symbol": "NZ$", "label": "New Zealand Dollar", "decimals": 2, "fallback_per_usd": 1.66, "rail": "paypal"},
+    "SEK": {"symbol": "SEK ", "label": "Swedish Krona", "decimals": 2, "fallback_per_usd": 10.60, "rail": "paypal"},
+    "NOK": {"symbol": "NOK ", "label": "Norwegian Krone", "decimals": 2, "fallback_per_usd": 10.90, "rail": "paypal"},
+    "DKK": {"symbol": "DKK ", "label": "Danish Krone", "decimals": 2, "fallback_per_usd": 6.86, "rail": "paypal"},
+    "PLN": {"symbol": "PLN ", "label": "Polish Zloty", "decimals": 2, "fallback_per_usd": 4.00, "rail": "paypal"},
+    "CZK": {"symbol": "CZK ", "label": "Czech Koruna", "decimals": 2, "fallback_per_usd": 23.30, "rail": "paypal"},
+    "HUF": {"symbol": "HUF ", "label": "Hungarian Forint", "decimals": 0, "fallback_per_usd": 370.00, "rail": "paypal"},
+    "ILS": {"symbol": "₪", "label": "Israeli New Shekel", "decimals": 2, "fallback_per_usd": 3.70, "rail": "paypal"},
+    "MXN": {"symbol": "MX$", "label": "Mexican Peso", "decimals": 2, "fallback_per_usd": 19.90, "rail": "paypal"},
+    "PHP": {"symbol": "₱", "label": "Philippine Peso", "decimals": 2, "fallback_per_usd": 57.50, "rail": "paypal"},
+    "THB": {"symbol": "฿", "label": "Thai Baht", "decimals": 2, "fallback_per_usd": 34.50, "rail": "paypal"},
+    "TWD": {"symbol": "NT$", "label": "New Taiwan Dollar", "decimals": 0, "fallback_per_usd": 32.20, "rail": "paypal"},
+}
+
+
+def _round_currency_amount(amount: float, currency: str) -> float:
+    code = str(currency or "USD").strip().upper()
+    val = max(0.0, float(amount or 0.0))
+    if code in ZERO_DECIMAL_CURRENCIES:
+        return float(int(round(val)))
+    return round(val, 2)
+
+
+def _format_paypal_value(amount: float, currency: str) -> str:
+    code = str(currency or "USD").strip().upper()
+    val = _round_currency_amount(amount, code)
+    if code in ZERO_DECIMAL_CURRENCIES:
+        return str(int(round(val)))
+    return f"{val:.2f}"
+
+
+def _format_money_label(amount: float, currency: str, include_code: bool = True) -> str:
+    code = str(currency or "USD").strip().upper()
+    meta = CURRENCY_META.get(code) or {"symbol": f"{code} ", "decimals": 2}
+    sym = meta["symbol"]
+    val = _round_currency_amount(amount, code)
+    if code in ZERO_DECIMAL_CURRENCIES:
+        num = f"{int(round(val)):,}"
+    elif code == "INR" and abs(val - round(val)) < 1e-6:
+        num = f"{int(round(val)):,}"
+    else:
+        num = f"{val:.2f}"
+    return f"{sym}{num} {code}" if include_code else f"{sym}{num}"
+
+
+def get_currency_rates_per_usd() -> dict:
+    """Thread-safe cached FX map (units per 1 USD) covering all 22 allowed currencies."""
+    cached = _ttl_cache_get("store_fx_22_rates")
+    if cached is not None:
+        return cached
+
+    rates = {code: float(meta["fallback_per_usd"]) for code, meta in CURRENCY_META.items()}
+    # Seed from existing global FX cache first
     try:
         fx = fetch_live_global_fx() or {}
-        inr = ((fx.get("rates") or {}).get("INR") or {}).get("market_rate")
-        if inr and float(inr) > 10:
-            return float(inr)
+        fx_rates = fx.get("rates") or {}
+        for code in ALLOWED_STORE_CURRENCIES:
+            entry = fx_rates.get(code)
+            if isinstance(entry, dict) and entry.get("market_rate") and float(entry["market_rate"]) > 0:
+                rates[code] = float(entry["market_rate"])
+    except Exception:
+        pass
+
+    # Refresh full 22-currency live map when stale (short timeout, safe fallback)
+    try:
+        req = urllib.request.Request(
+            "https://open.er-api.com/v6/latest/USD",
+            headers={"User-Agent": "Zephyr-Store-FX/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            ext = json.loads(resp.read().decode("utf-8"))
+            ext_rates = ext.get("rates") or {}
+            for code in ALLOWED_STORE_CURRENCIES:
+                if code == "USD":
+                    rates["USD"] = 1.0
+                elif ext_rates.get(code) and float(ext_rates[code]) > 0:
+                    rates[code] = float(ext_rates[code])
+    except Exception:
+        pass
+
+    rates["USD"] = 1.0
+    _ttl_cache_set("store_fx_22_rates", rates, ttl_seconds=1800.0)
+    return rates
+
+
+def _convert_between_currencies(amount: float, from_curr: str, to_curr: str, rates: Optional[dict] = None) -> float:
+    """Zero-drift conversion: identical currencies return exact rounded native amount untouched."""
+    fc = str(from_curr or "USD").strip().upper()
+    tc = str(to_curr or "USD").strip().upper()
+    val = max(0.0, float(amount or 0.0))
+    if val <= 0.0:
+        return 0.0
+    if fc == tc:
+        return _round_currency_amount(val, tc)
+    r = rates if isinstance(rates, dict) else get_currency_rates_per_usd()
+    from_rate = float(r.get(fc) or (CURRENCY_META.get(fc) or {}).get("fallback_per_usd") or 1.0)
+    to_rate = float(r.get(tc) or (CURRENCY_META.get(tc) or {}).get("fallback_per_usd") or 1.0)
+    usd_val = val / from_rate
+    return _round_currency_amount(usd_val * to_rate, tc)
+
+
+def _extract_product_pricing(row: dict) -> tuple:
+    """Returns (price_currency, base_price, stored_price_usd, is_free) with legacy fallback."""
+    raw_curr = str(row.get("price_currency") or "USD").strip().upper()
+    curr = raw_curr if raw_curr in ALLOWED_STORE_CURRENCIES else "USD"
+    stored_usd = float(row.get("price_usd") or 0.0)
+    raw_base = row.get("base_price")
+    if raw_base is not None:
+        base_price = _round_currency_amount(float(raw_base), curr)
+    else:
+        curr = "USD"
+        base_price = round(max(0.0, stored_usd), 2)
+    is_free = bool(row.get("is_free_lead_magnet")) or base_price <= 0.0
+    if is_free:
+        return curr, 0.0, 0.0, True
+    return curr, base_price, round(max(0.0, stored_usd), 2), False
+
+
+def _compute_discounted_amount(base_amount: float, coupon: Optional[dict], currency: str) -> float:
+    code = str(currency or "USD").strip().upper()
+    base = _round_currency_amount(base_amount, code)
+    if not coupon or base <= 0.0:
+        return base
+    pct = min(100.0, max(0.0, float(coupon.get("discount_percent") or 0.0)))
+    return _round_currency_amount(max(0.0, base * (1.0 - pct / 100.0)), code)
+
+
+def _get_live_inr_rate() -> float:
+    try:
+        rates = get_currency_rates_per_usd()
+        if rates.get("INR") and float(rates["INR"]) > 10:
+            return float(rates["INR"])
     except Exception:
         pass
     return 84.50
@@ -8230,8 +8393,7 @@ def send_buyer_invoice_email(invoice: dict) -> bool:
         status_label = _esc_html(str(invoice.get("status") or "PAID").upper())
         currency = str(invoice.get("currency") or "USD").upper()
         amount = float(invoice.get("amount") or 0.0)
-        sym = "₹" if currency == "INR" else "$"
-        total_label = f"{sym}0.00 {currency} (FREE)" if provider_raw == "free" or amount <= 0 else f"{sym}{amount:.2f} {currency}"
+        total_label = f"{_format_money_label(0.0, currency)} (FREE)" if provider_raw == "free" or amount <= 0 else _format_money_label(amount, currency)
         download_url = str(invoice.get("download_url") or "").strip()
         coupon_code = _esc_html(invoice.get("coupon_code") or "")
         safe_buyer = _esc_html(buyer_email)
@@ -8786,6 +8948,8 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    COALESCE(category, 'General') AS category,
                    cover_image_url,
                    COALESCE(price_usd, 0.00) AS price_usd,
+                   COALESCE(price_currency, 'USD') AS price_currency,
+                   base_price,
                    COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
                    COALESCE(sort_order, 0) AS sort_order
             FROM drive_files
@@ -8852,6 +9016,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
         "payout": payout,
         "store": store_data,
         "inr_rate": _get_live_inr_rate(),
+        "currency_rates": get_currency_rates_per_usd(),
         "products": [
             {
                 "id": str(f["id"]),
@@ -8865,8 +9030,11 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                 "product_description": f.get("product_description") or "",
                 "category": f.get("category") or "General",
                 "cover_image_url": f.get("cover_image_url") or "",
-                "price_usd": float(f.get("price_usd") or 0.0),
-                "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)),
+                "price_currency": _extract_product_pricing(f)[0],
+                "base_price": _extract_product_pricing(f)[1],
+                "price_usd": _extract_product_pricing(f)[2],
+                "native_label": "FREE ($0)" if _extract_product_pricing(f)[3] else _format_money_label(_extract_product_pricing(f)[1], _extract_product_pricing(f)[0]),
+                "is_free_lead_magnet": _extract_product_pricing(f)[3],
                 "sort_order": int(f.get("sort_order") or 0),
             }
             for f in files
@@ -8983,8 +9151,18 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
         except Exception as _imp_err:
             print(f"[COVER AUTO-IMPORT NOTICE]: {_imp_err}", flush=True)
     is_free = bool(payload.get("is_free_lead_magnet", False))
+    raw_currency = str(payload.get("price_currency") or "USD").strip().upper()
+    if raw_currency not in ALLOWED_STORE_CURRENCIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported currency '{raw_currency}'. Supported: INR (Cashfree) + 21 global PayPal currencies.",
+        )
+
+    raw_price_input = payload.get("base_price")
+    if raw_price_input is None or raw_price_input == "":
+        raw_price_input = payload.get("price_usd")
     try:
-        price_usd = round(max(0.0, float(payload.get("price_usd") or 0.0)), 2)
+        base_price = _round_currency_amount(max(0.0, float(raw_price_input or 0.0)), raw_currency)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid price value.")
     try:
@@ -8992,12 +9170,35 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     except Exception:
         sort_order = 0
 
-    if is_free or price_usd <= 0.0:
+    rates = await asyncio.to_thread(get_currency_rates_per_usd)
+    if is_free or base_price <= 0.0:
         is_free = True
+        base_price = 0.0
         price_usd = 0.0
     else:
-        if price_usd < 1.0:
-            raise HTTPException(status_code=400, detail="Paid product minimum price is $1.00 USD (or select $0 Free Lead Magnet).")
+        if raw_currency == "INR":
+            # Split minimum: INR allows ANY paid price >= ₹1.00 (no $1.00 USD restriction)
+            if base_price < 1.0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Paid INR minimum price is ₹1.00 (or select $0 Free Lead Magnet).",
+                )
+            price_usd = round(_convert_between_currencies(base_price, "INR", "USD", rates), 2)
+        elif raw_currency == "USD":
+            if base_price < 1.0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Paid USD minimum price is $1.00 USD (or select $0 Free Lead Magnet).",
+                )
+            price_usd = round(base_price, 2)
+        else:
+            price_usd = round(_convert_between_currencies(base_price, raw_currency, "USD", rates), 2)
+            if price_usd < 1.0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Paid PayPal listings require at least $1.00 USD equivalent (or select $0 Free Lead Magnet).",
+                )
+
         payout = _extract_creator_payout_summary(user_dict)
         if is_listed and not payout["is_paid_tier"]:
             raise HTTPException(
@@ -9030,12 +9231,14 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 category = %s,
                 cover_image_url = %s,
                 price_usd = %s,
+                price_currency = %s,
+                base_price = %s,
                 is_free_lead_magnet = %s,
                 sort_order = %s
             WHERE id::text = %s::text AND user_id::text = %s::text
         """, (
             is_listed, final_title, product_description, category,
-            cover_image_url, price_usd, is_free, sort_order,
+            cover_image_url, price_usd, raw_currency, base_price, is_free, sort_order,
             file_id, uid
         ))
         conn.commit()
@@ -9059,7 +9262,10 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             "product_description": product_description,
             "category": category,
             "cover_image_url": cover_image_url,
-            "price_usd": price_usd,
+            "price_currency": raw_currency,
+            "base_price": float(base_price),
+            "price_usd": float(price_usd),
+            "native_label": "FREE ($0)" if is_free else _format_money_label(base_price, raw_currency),
             "is_free_lead_magnet": is_free,
             "sort_order": sort_order,
         }
@@ -9322,8 +9528,55 @@ async def get_store_ledger(request: Request, user_id: Optional[str] = None):
 
 # ----------------- Public Storefront, Embed & Checkout Routes -----------------
 def _serialize_public_product(row: dict, inr_rate: float) -> dict:
-    price_usd = 0.0 if row.get("is_free_lead_magnet") else round(float(row.get("price_usd") or 0.0), 2)
-    is_free = bool(row.get("is_free_lead_magnet")) or price_usd <= 0.0
+    rates = get_currency_rates_per_usd()
+    if inr_rate and float(inr_rate) > 10:
+        rates = {**rates, "INR": float(inr_rate)}
+    price_currency, base_price, stored_usd, is_free = _extract_product_pricing(row)
+    if is_free:
+        return {
+            "id": str(row["id"]),
+            "filename": row["filename"],
+            "ext": _extract_file_ext(row["filename"]),
+            "file_type": row.get("file_type") or "",
+            "size_bytes": int(row.get("size_bytes") or 0),
+            "size_label": _format_file_size(row.get("size_bytes") or 0),
+            "title": row.get("product_title") or row["filename"],
+            "description": row.get("product_description") or "",
+            "category": row.get("category") or "General",
+            "cover_image_url": row.get("cover_image_url") or "",
+            "price_currency": price_currency,
+            "base_price": 0.0,
+            "currency_symbol": (CURRENCY_META.get(price_currency) or {}).get("symbol", "$"),
+            "currency_decimals": (CURRENCY_META.get(price_currency) or {}).get("decimals", 2),
+            "native_label": "FREE",
+            "price_usd": 0.0,
+            "price_inr": 0.0,
+            "paypal_currency": "USD",
+            "paypal_amount": 0.0,
+            "paypal_label": "$0.00 USD",
+            "paypal_eligible": False,
+            "is_free": True,
+        }
+
+    # Zero-drift native currency math
+    if price_currency == "INR":
+        price_inr = round(base_price, 2)
+        price_usd = round(_convert_between_currencies(base_price, "INR", "USD", rates), 2)
+        paypal_currency = "USD"
+        paypal_amount = price_usd
+    elif price_currency == "USD":
+        price_usd = round(base_price, 2)
+        price_inr = round(max(1.0, _convert_between_currencies(base_price, "USD", "INR", rates)), 2)
+        paypal_currency = "USD"
+        paypal_amount = price_usd
+    else:
+        price_usd = round(_convert_between_currencies(base_price, price_currency, "USD", rates), 2)
+        price_inr = round(max(1.0, _convert_between_currencies(base_price, price_currency, "INR", rates)), 2)
+        paypal_currency = price_currency
+        paypal_amount = _round_currency_amount(base_price, price_currency)
+
+    paypal_eligible = price_usd >= 1.00
+    meta = CURRENCY_META.get(price_currency) or {"symbol": "$", "decimals": 2}
     return {
         "id": str(row["id"]),
         "filename": row["filename"],
@@ -9335,9 +9588,18 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
         "description": row.get("product_description") or "",
         "category": row.get("category") or "General",
         "cover_image_url": row.get("cover_image_url") or "",
-        "price_usd": price_usd,
-        "price_inr": 0.0 if is_free else round(max(1.0, price_usd * inr_rate), 2),
-        "is_free": is_free,
+        "price_currency": price_currency,
+        "base_price": float(base_price),
+        "currency_symbol": meta["symbol"],
+        "currency_decimals": meta["decimals"],
+        "native_label": _format_money_label(base_price, price_currency),
+        "price_usd": float(price_usd),
+        "price_inr": float(price_inr),
+        "paypal_currency": paypal_currency,
+        "paypal_amount": float(paypal_amount),
+        "paypal_label": _format_money_label(paypal_amount, paypal_currency),
+        "paypal_eligible": paypal_eligible,
+        "is_free": False,
     }
 
 
@@ -9381,6 +9643,8 @@ async def public_creator_storefront(request: Request, handle: str):
                 SELECT id, filename, file_type, size_bytes, product_title, product_description,
                        COALESCE(category, 'General') AS category, cover_image_url,
                        COALESCE(price_usd, 0.00) AS price_usd,
+                       COALESCE(price_currency, 'USD') AS price_currency,
+                       base_price,
                        COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
                        COALESCE(sort_order, 0) AS sort_order
                 FROM drive_files
@@ -9569,7 +9833,7 @@ async def validate_store_coupon(payload: dict):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT user_id, price_usd, is_free_lead_magnet FROM drive_files WHERE id::text = %s::text AND is_listed = TRUE LIMIT 1",
+            "SELECT user_id, price_usd, price_currency, base_price, is_free_lead_magnet FROM drive_files WHERE id::text = %s::text AND is_listed = TRUE LIMIT 1",
             (file_id,)
         )
         file_row = cursor.fetchone()
@@ -9579,9 +9843,33 @@ async def validate_store_coupon(payload: dict):
     finally:
         conn.close()
 
-    base_usd = 0.0 if file_row.get("is_free_lead_magnet") else float(file_row.get("price_usd") or 0.0)
-    final_usd = _compute_discounted_usd(base_usd, coupon)
-    inr_rate = _get_live_inr_rate()
+    rates = await asyncio.to_thread(get_currency_rates_per_usd)
+    price_currency, base_price, _, is_free = _extract_product_pricing(dict(file_row))
+    final_native = 0.0 if is_free else _compute_discounted_amount(base_price, coupon, price_currency)
+    is_free_now = final_native <= 0.0
+
+    if is_free_now:
+        final_usd = 0.0
+        final_inr = 0.0
+        paypal_currency = "USD" if price_currency == "INR" else price_currency
+        paypal_amount = 0.0
+    elif price_currency == "INR":
+        final_inr = round(final_native, 2)
+        final_usd = round(_convert_between_currencies(final_native, "INR", "USD", rates), 2)
+        paypal_currency = "USD"
+        paypal_amount = final_usd
+    elif price_currency == "USD":
+        final_usd = round(final_native, 2)
+        final_inr = round(max(1.0, _convert_between_currencies(final_native, "USD", "INR", rates)), 2)
+        paypal_currency = "USD"
+        paypal_amount = final_usd
+    else:
+        final_usd = round(_convert_between_currencies(final_native, price_currency, "USD", rates), 2)
+        final_inr = round(max(1.0, _convert_between_currencies(final_native, price_currency, "INR", rates)), 2)
+        paypal_currency = price_currency
+        paypal_amount = _round_currency_amount(final_native, price_currency)
+
+    paypal_eligible = (not is_free_now) and (final_usd >= 1.00)
     return {
         "valid": True,
         "code": coupon["code"],
@@ -9591,10 +9879,19 @@ async def validate_store_coupon(payload: dict):
         "target_categories": coupon.get("parsed_target_categories") or [],
         "target_file_id": (coupon.get("parsed_target_file_ids") or [""])[0] if coupon.get("parsed_target_file_ids") else "",
         "target_file_ids": coupon.get("parsed_target_file_ids") or [],
-        "original_usd": round(base_usd, 2),
-        "final_usd": final_usd,
-        "final_inr": 0.0 if final_usd <= 0 else round(max(1.0, final_usd * inr_rate), 2),
-        "is_free_now": final_usd <= 0.0,
+        "price_currency": price_currency,
+        "original_native": float(base_price),
+        "final_native": float(final_native),
+        "original_label": _format_money_label(base_price, price_currency),
+        "final_native_label": _format_money_label(final_native, price_currency),
+        "original_usd": round(_convert_between_currencies(base_price, price_currency, "USD", rates), 2) if base_price > 0 else 0.0,
+        "final_usd": float(final_usd),
+        "final_inr": float(final_inr),
+        "paypal_currency": paypal_currency,
+        "paypal_amount": float(paypal_amount),
+        "paypal_label": _format_money_label(paypal_amount, paypal_currency),
+        "paypal_eligible": paypal_eligible,
+        "is_free_now": is_free_now,
     }
 
 
@@ -9624,7 +9921,7 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
             cursor = conn.cursor()
             try:
                 cursor.execute("""
-                    SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
+                    SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.price_currency, df.base_price, df.is_free_lead_magnet,
                            cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title, u.email AS seller_email
                     FROM drive_files df
                     JOIN users u ON u.user_id::text = df.user_id::text
@@ -9637,16 +9934,16 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                     raise HTTPException(status_code=404, detail="Product is not available.")
 
                 creator_uid = str(file_row["user_id"])
-                base_usd = 0.0 if file_row.get("is_free_lead_magnet") else float(file_row.get("price_usd") or 0.0)
+                p_curr, base_native, _, is_free_item = _extract_product_pricing(dict(file_row))
                 coupon = None
                 coupon_code_used = ""
-                if base_usd > 0:
+                if not is_free_item and base_native > 0:
                     if not raw_coupon:
                         raise HTTPException(status_code=400, detail="This product requires payment or a 100% off promo code.")
                     coupon = validate_promo_for_file(cursor, creator_uid, raw_coupon, file_id)
-                    discounted = _compute_discounted_usd(base_usd, coupon)
+                    discounted = _compute_discounted_amount(base_native, coupon, p_curr)
                     if discounted > 0:
-                        raise HTTPException(status_code=400, detail="This promo code does not reduce the price to $0.")
+                        raise HTTPException(status_code=400, detail="This promo code does not reduce the price to free.")
                     if not _increment_coupon_atomic(cursor, coupon["id"], creator_uid):
                         raise HTTPException(status_code=400, detail="This promo code has just reached its usage limit.")
                     coupon_code_used = str(coupon["code"])
@@ -9737,7 +10034,7 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     cursor = conn.cursor()
     try:
         cursor.execute("""
-            SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.is_free_lead_magnet,
+            SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.price_currency, df.base_price, df.is_free_lead_magnet,
                    u.email AS creator_email, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
                    u.payout_method, u.payout_details, u.stripe_payouts_enabled,
                    u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
@@ -9756,20 +10053,21 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             raise HTTPException(status_code=404, detail="Product not found.")
 
         row_dict = dict(row)
-        base_usd = 0.0 if row_dict.get("is_free_lead_magnet") else float(row_dict.get("price_usd") or 0.0)
+        price_currency, base_price, _, is_free_item = _extract_product_pricing(row_dict)
         coupon = validate_promo_for_file(cursor, row_dict["user_id"], raw_coupon, file_id) if raw_coupon else None
-        final_usd = _compute_discounted_usd(base_usd, coupon)
+        final_native = 0.0 if is_free_item else _compute_discounted_amount(base_price, coupon, price_currency)
     finally:
         conn.close()
 
     # If free or 100% discounted by coupon, route directly to free unlock
-    if final_usd <= 0.0:
+    if final_native <= 0.0:
         return await store_free_unlock(request, {
             "file_id": file_id,
             "buyer_email": buyer_email,
             "coupon_code": raw_coupon,
         }, background_tasks)
 
+    rates = await asyncio.to_thread(get_currency_rates_per_usd)
     payout = _extract_creator_payout_summary(row_dict)
     if not payout["is_paid_tier"]:
         raise HTTPException(
@@ -9802,13 +10100,29 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     else:
         active_gateway = payout["payout_method"]
 
-    # Convert USD -> INR before invoking create_escrow_checkout for Cashfree
+    # Zero-drift settlement: exact INR on Cashfree, exact native PayPal currency on PayPal
     if active_gateway == "cashfree":
-        charge_amount = _convert_usd_to_inr(final_usd)
+        if price_currency == "INR":
+            charge_amount = round(final_native, 2)
+        else:
+            charge_amount = round(max(1.0, _convert_between_currencies(final_native, price_currency, "INR", rates)), 2)
         charge_currency = "INR"
+        if charge_amount < 1.0:
+            raise HTTPException(status_code=400, detail="Minimum Cashfree charge is ₹1.00 INR.")
     else:
-        charge_amount = max(1.0, final_usd)
-        charge_currency = "USD"
+        if price_currency in PAYPAL_GLOBAL_CURRENCIES:
+            charge_currency = price_currency
+            charge_amount = _round_currency_amount(final_native, price_currency)
+            paypal_usd_amount = _convert_between_currencies(charge_amount, price_currency, "USD", rates)
+        else:
+            charge_currency = "USD"
+            charge_amount = round(_convert_between_currencies(final_native, "INR", "USD", rates), 2)
+            paypal_usd_amount = charge_amount
+        if paypal_usd_amount < 1.00:
+            raise HTTPException(
+                status_code=400,
+                detail="PayPal requires a minimum of $1.00 USD. Please use Cashfree (INR / UPI) for this item.",
+            )
 
     prod_title = row_dict.get("product_title") or row_dict.get("filename") or "Digital Download"
     escrow_result = await create_escrow_checkout({
