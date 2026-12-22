@@ -652,7 +652,7 @@ body {
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf5">
+  <link rel="stylesheet" href="/static/style.css?v=perf7">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
   {% include '_aurora_bg.html' %}
@@ -5379,26 +5379,26 @@ async function checkAccountStorageStatus() {
     <!-- ============================================================ -->
     <!-- ZEPHYR ESCROW BANK DETAILS MODAL & CONTROLLER                -->
     <!-- ============================================================ -->
-<!-- 2-OPTION VERIFIED API PAYOUT MODAL: PAYPAL (GLOBAL) | CASHFREE EASY SPLIT (INDIA) -->
-<div id="stripeCountryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-  <div class="relative w-full max-w-md p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl max-h-[92vh] overflow-y-auto">
+<!-- MULTI-RAIL PAYOUT MODAL (AURORA INDIGO LIGHT THEME) -->
+<div id="stripeCountryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0E0B2B]/55 backdrop-blur-sm">
+  <div class="payout-modal-card relative w-full max-w-md p-6 rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto" style="background: #FFFFFF; border: 1px solid rgba(139, 92, 246, 0.18); color: #0F172A;">
     <div class="flex items-center justify-between mb-4">
       <div>
-        <h3 class="text-base font-bold text-white">Connect Verified Payout Account</h3>
-        <p class="text-xs text-slate-400 mt-0.5">0% Zephyr Platform Fee on Plus &amp; Pro plans.</p>
+        <h3 class="text-base font-extrabold" style="color: #0F172A;">Connect Verified Payout Account</h3>
+        <p class="text-xs mt-0.5" style="color: #475569;">0% Zephyr Platform Fee on Plus &amp; Pro plans.</p>
       </div>
-      <button type="button" onclick="closeCountryModal()" class="text-slate-400 hover:text-white text-lg cursor-pointer">✕</button>
+      <button type="button" onclick="closeCountryModal()" class="payout-close-x w-8 h-8 rounded-xl flex items-center justify-center text-base font-bold transition cursor-pointer" style="color: #0F172A;">✕</button>
     </div>
 
     <!-- 3 Independent Rail Tabs: Cashfree | PayPal | Wise -->
-    <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-800/90 border border-slate-700/60 mb-4">
-      <button type="button" id="tabBtnCashfree" onclick="switchPayoutTab('cashfree')" class="py-2 px-2 rounded-xl font-bold text-[11px] text-slate-300 hover:text-white transition cursor-pointer">
+    <div class="payout-tab-track grid grid-cols-3 gap-1.5 p-1 rounded-2xl mb-4" style="background: #F1EFFD; border: 1px solid rgba(139, 92, 246, 0.20);">
+      <button type="button" id="tabBtnCashfree" onclick="switchPayoutTab('cashfree')" class="py-2 px-2 rounded-xl font-bold text-[11px] transition cursor-pointer" style="color: #334155;">
         🇮🇳 Cashfree
       </button>
-      <button type="button" id="tabBtnPaypal" onclick="switchPayoutTab('paypal')" class="py-2 px-2 rounded-xl font-bold text-[11px] bg-blue-600 text-white shadow transition cursor-pointer">
+      <button type="button" id="tabBtnPaypal" onclick="switchPayoutTab('paypal')" class="py-2 px-2 rounded-xl font-bold text-[11px] keep-white text-white shadow transition cursor-pointer" style="background: #4F46E5; color: #FFFFFF;">
         🌐 PayPal
       </button>
-      <button type="button" id="tabBtnWise" onclick="switchPayoutTab('wise')" class="py-2 px-2 rounded-xl font-bold text-[11px] text-slate-300 hover:text-white transition cursor-pointer">
+      <button type="button" id="tabBtnWise" onclick="switchPayoutTab('wise')" class="py-2 px-2 rounded-xl font-bold text-[11px] transition cursor-pointer" style="color: #334155;">
         🏦 Wise
       </button>
     </div>
@@ -5408,30 +5408,30 @@ async function checkAccountStorageStatus() {
 
     <!-- OPTION 1: PAYPAL (GLOBAL / USD) -->
     <div id="paypalPayoutPanel" class="space-y-3.5">
-      <div class="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/25 space-y-1.5">
-        <div class="flex items-center gap-2 text-blue-300 font-bold text-xs">
+      <div class="payout-info-box p-3.5 rounded-2xl space-y-1.5" style="background: #F6F5FF; border: 1px solid rgba(99, 102, 241, 0.22);">
+        <div class="payout-info-title flex items-center gap-2 font-bold text-xs" style="color: #0F172A;">
           <span>⚡</span>
           <span>1-Click Verified PayPal Connect (USD Rail)</span>
         </div>
-        <p class="text-[11px] text-slate-300 leading-relaxed">
+        <p class="text-[11px] leading-relaxed" style="color: #475569;">
           Adding or editing PayPal keeps your connected Cashfree (INR) and Wise rails active simultaneously.
         </p>
       </div>
 
-      <button type="button" id="btnConnectPaypal" onclick="connectPayPalAccount()" class="w-full py-3 px-4 rounded-xl bg-[#0070ba] hover:bg-[#005ea6] keep-white text-white font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+      <button type="button" id="btnConnectPaypal" onclick="connectPayPalAccount()" class="w-full py-3 px-4 rounded-xl bg-[#0070ba] hover:bg-[#005ea6] keep-white text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer" style="color: #FFFFFF;">
         <span>Verify via PayPal OAuth</span>
         <span>→</span>
       </button>
 
-      <div class="relative py-1 flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-        <span class="flex-1 border-t border-slate-700/70"></span>
+      <div class="relative py-1 flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider" style="color: #64748B;">
+        <span class="flex-1 border-t" style="border-color: rgba(139, 92, 246, 0.20);"></span>
         <span>Or set PayPal email directly</span>
-        <span class="flex-1 border-t border-slate-700/70"></span>
+        <span class="flex-1 border-t" style="border-color: rgba(139, 92, 246, 0.20);"></span>
       </div>
 
       <div class="space-y-2">
-        <input type="email" id="ppDirectEmail" placeholder="your-paypal@example.com" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
-        <button type="button" id="btnSavePaypalEmail" onclick="saveDirectPayoutRail('paypal')" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white font-bold text-xs transition cursor-pointer">
+        <input type="email" id="ppDirectEmail" placeholder="your-paypal@example.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
+        <button type="button" id="btnSavePaypalEmail" onclick="saveDirectPayoutRail('paypal')" class="w-full py-2.5 px-4 rounded-xl keep-white text-white font-bold text-xs shadow-md transition cursor-pointer" style="background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%); color: #FFFFFF;">
           Save PayPal (USD Rail)
         </button>
       </div>
@@ -5440,24 +5440,24 @@ async function checkAccountStorageStatus() {
     <!-- OPTION 2: CASHFREE EASY SPLIT (INDIA / INR BANK & UPI) -->
     <div id="cashfreePayoutPanel" class="hidden space-y-3.5">
       <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">Account Holder Full Name</label>
-        <input type="text" id="cfAccountHolder" placeholder="e.g. Priyam Rana" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+        <label class="block text-xs font-semibold mb-1" style="color: #334155;">Account Holder Full Name</label>
+        <input type="text" id="cfAccountHolder" placeholder="e.g. Priyam Rana" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
       </div>
 
       <div class="grid grid-cols-2 gap-2.5">
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">10-Digit Mobile (India)</label>
-          <input type="tel" id="cfVendorPhone" maxlength="10" placeholder="9876543210" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <label class="block text-xs font-semibold mb-1" style="color: #334155;">10-Digit Mobile (India)</label>
+          <input type="tel" id="cfVendorPhone" maxlength="10" placeholder="9876543210" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">PAN Number (KYC)</label>
-          <input type="text" id="cfVendorPan" maxlength="10" placeholder="ABCDE1234F" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white uppercase placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <label class="block text-xs font-semibold mb-1" style="color: #334155;">PAN Number (KYC)</label>
+          <input type="text" id="cfVendorPan" maxlength="10" placeholder="ABCDE1234F" class="w-full px-3.5 py-2.5 rounded-xl text-xs uppercase focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
         </div>
       </div>
 
       <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1">INR Settlement Mode</label>
-        <select id="cfSettlementMode" onchange="toggleCashfreeMode()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500">
+        <label class="block text-xs font-semibold mb-1" style="color: #334155;">INR Settlement Mode</label>
+        <select id="cfSettlementMode" onchange="toggleCashfreeMode()" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none cursor-pointer" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
           <option value="bank" selected>Indian Bank Account (IMPS / NEFT)</option>
           <option value="upi">Verified UPI ID (VPA)</option>
         </select>
@@ -5466,26 +5466,26 @@ async function checkAccountStorageStatus() {
       <!-- Cashfree Bank Fields -->
       <div id="cfBankFields" class="space-y-3">
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">Bank Account Number</label>
-          <input type="text" id="cfAccountNumber" placeholder="Enter your bank account number" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <label class="block text-xs font-semibold mb-1" style="color: #334155;">Bank Account Number</label>
+          <input type="text" id="cfAccountNumber" placeholder="Enter your bank account number" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">IFSC Code (11 Characters)</label>
-          <input type="text" id="cfIfscCode" maxlength="11" placeholder="e.g. KKBK0000841 or HDFC0001234" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white uppercase placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <label class="block text-xs font-semibold mb-1" style="color: #334155;">IFSC Code (11 Characters)</label>
+          <input type="text" id="cfIfscCode" maxlength="11" placeholder="e.g. KKBK0000841 or HDFC0001234" class="w-full px-3.5 py-2.5 rounded-xl text-xs uppercase focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
         </div>
       </div>
 
       <!-- Cashfree UPI Field -->
       <div id="cfUpiFields" class="hidden">
-        <label class="block text-xs font-semibold text-slate-300 mb-1">UPI ID (VPA)</label>
-        <input type="text" id="cfUpiVpa" placeholder="e.g. yourname@okicici or 9876543210@ybl" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+        <label class="block text-xs font-semibold mb-1" style="color: #334155;">UPI ID (VPA)</label>
+        <input type="text" id="cfUpiVpa" placeholder="e.g. yourname@okicici or 9876543210@ybl" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
       </div>
 
-      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-slate-300 leading-relaxed">
-        <strong>Automated Easy Split (India Only):</strong> Cashfree splits 100% of your INR revenue directly to your bank or UPI without affecting your PayPal or Wise rails.
+      <div class="payout-info-box p-3 rounded-xl text-[11px] leading-relaxed" style="background: #F6F5FF; border: 1px solid rgba(99, 102, 241, 0.22); color: #475569;">
+        <strong style="color: #0F172A;">Automated Easy Split (India Only):</strong> Cashfree splits 100% of your INR revenue directly to your bank or UPI without affecting your PayPal or Wise rails.
       </div>
 
-      <button type="button" id="btnConnectCashfree" onclick="connectCashfreeVendor()" class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+      <button type="button" id="btnConnectCashfree" onclick="connectCashfreeVendor()" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 keep-white text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer" style="color: #FFFFFF;">
         <span>Verify &amp; Link via Cashfree</span>
         <span>✓</span>
       </button>
@@ -5493,30 +5493,30 @@ async function checkAccountStorageStatus() {
 
     <!-- OPTION 3: WISE (GLOBAL / USD BANK RAIL) -->
     <div id="wisePayoutPanel" class="hidden space-y-3.5">
-      <div class="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 space-y-1.5">
-        <div class="flex items-center gap-2 text-cyan-300 font-bold text-xs">
+      <div class="payout-info-box p-3.5 rounded-2xl space-y-1.5" style="background: #F6F5FF; border: 1px solid rgba(99, 102, 241, 0.22);">
+        <div class="payout-info-title flex items-center gap-2 font-bold text-xs" style="color: #0F172A;">
           <span>🏦</span>
           <span>Wise Direct USD Rail</span>
         </div>
-        <p class="text-[11px] text-slate-300 leading-relaxed">
-          Link your Wise email or <strong>@wisetag</strong> to surface Wise as an active USD direct payout rail alongside Cashfree and PayPal.
+        <p class="text-[11px] leading-relaxed" style="color: #475569;">
+          Link your Wise email or <strong style="color: #0F172A;">@wisetag</strong> to surface Wise as an active USD direct payout rail alongside Cashfree and PayPal.
         </p>
       </div>
 
       <div>
-        <label for="wiseHandleInput" class="block text-xs font-semibold text-slate-300 mb-1">Wise Email or @wisetag</label>
-        <input type="text" id="wiseHandleInput" placeholder="e.g. @yourname or you@domain.com" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400">
+        <label for="wiseHandleInput" class="block text-xs font-semibold mb-1" style="color: #334155;">Wise Email or @wisetag</label>
+        <input type="text" id="wiseHandleInput" placeholder="e.g. @yourname or you@domain.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
       </div>
 
-      <button type="button" id="btnSaveWiseRail" onclick="saveDirectPayoutRail('wise')" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:opacity-95 keep-white text-white font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+      <button type="button" id="btnSaveWiseRail" onclick="saveDirectPayoutRail('wise')" class="w-full py-3 px-4 rounded-xl keep-white text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer" style="background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%); color: #FFFFFF;">
         <span>Save Wise (USD Rail)</span>
         <span>✓</span>
       </button>
     </div>
 
     <!-- Modal Footer -->
-    <div class="flex items-center justify-end pt-4 mt-4 border-t border-slate-800">
-      <button type="button" onclick="closeCountryModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer">
+    <div class="flex items-center justify-end pt-4 mt-4 border-t" style="border-color: rgba(139, 92, 246, 0.16);">
+      <button type="button" onclick="closeCountryModal()" class="payout-footer-close px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer" style="color: #475569;">
         Close
       </button>
     </div>
@@ -5600,8 +5600,8 @@ function showUpgradeRequiredFlash() {
     return;
   }
   box.className = type === 'success'
-    ? 'mb-4 p-3 rounded-xl text-xs font-semibold leading-relaxed bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
-    : 'mb-4 p-3 rounded-xl text-xs font-semibold leading-relaxed bg-rose-500/15 border border-rose-500/30 text-rose-300';
+    ? 'mb-4 p-3 rounded-xl text-xs font-semibold leading-relaxed bg-emerald-50 border border-emerald-300 text-emerald-800'
+    : 'mb-4 p-3 rounded-xl text-xs font-semibold leading-relaxed bg-rose-50 border border-rose-300 text-rose-800';
   box.textContent = message;
   box.classList.remove('hidden');
 }
@@ -5643,15 +5643,25 @@ function switchPayoutTab(tab) {
   const btnCashfree = document.getElementById('tabBtnCashfree');
   const btnWise = document.getElementById('tabBtnWise');
 
-  const inactiveClass = 'py-2 px-2 rounded-xl font-bold text-[11px] text-slate-300 hover:text-white transition cursor-pointer';
+  const inactiveClass = 'py-2 px-2 rounded-xl font-bold text-[11px] hover:bg-white/60 transition cursor-pointer';
+  const activeClass = 'py-2 px-2 rounded-xl font-bold text-[11px] keep-white text-white shadow transition cursor-pointer';
 
   paypalPanel?.classList.toggle('hidden', activePayoutTab !== 'paypal');
   cashfreePanel?.classList.toggle('hidden', activePayoutTab !== 'cashfree');
   wisePanel?.classList.toggle('hidden', activePayoutTab !== 'wise');
 
-  if (btnPaypal) btnPaypal.className = activePayoutTab === 'paypal' ? 'py-2 px-2 rounded-xl font-bold text-[11px] bg-blue-600 keep-white text-white shadow transition cursor-pointer' : inactiveClass;
-  if (btnCashfree) btnCashfree.className = activePayoutTab === 'cashfree' ? 'py-2 px-2 rounded-xl font-bold text-[11px] bg-emerald-500 text-slate-950 shadow transition cursor-pointer' : inactiveClass;
-  if (btnWise) btnWise.className = activePayoutTab === 'wise' ? 'py-2 px-2 rounded-xl font-bold text-[11px] bg-cyan-500 text-slate-950 shadow transition cursor-pointer' : inactiveClass;
+  if (btnPaypal) {
+    btnPaypal.className = activePayoutTab === 'paypal' ? activeClass : inactiveClass;
+    btnPaypal.style.cssText = activePayoutTab === 'paypal' ? 'background: #4F46E5; color: #FFFFFF;' : 'background: transparent; color: #334155;';
+  }
+  if (btnCashfree) {
+    btnCashfree.className = activePayoutTab === 'cashfree' ? activeClass : inactiveClass;
+    btnCashfree.style.cssText = activePayoutTab === 'cashfree' ? 'background: #4F46E5; color: #FFFFFF;' : 'background: transparent; color: #334155;';
+  }
+  if (btnWise) {
+    btnWise.className = activePayoutTab === 'wise' ? activeClass : inactiveClass;
+    btnWise.style.cssText = activePayoutTab === 'wise' ? 'background: #4F46E5; color: #FFFFFF;' : 'background: transparent; color: #334155;';
+  }
 }
 
 async function saveDirectPayoutRail(rail) {

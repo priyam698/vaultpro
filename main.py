@@ -3871,42 +3871,160 @@ async def upload_branding_asset(
     return {"status": "success", "url": public_url}
 
 # ----------------- E-Sign Document & Envelope API -----------------
+def _init_sign_db():
+    if not DATABASE_URL:
+        return
+    conn = None
+    try:
+        conn = get_db()
+        conn.rollback()
+        cursor = conn.cursor()
+        for stmt in [
+            """
+            CREATE TABLE IF NOT EXISTS signature_requests (
+                doc_id VARCHAR(32) PRIMARY KEY,
+                title VARCHAR(255) NOT NULL,
+                recipient_name VARCHAR(255) NOT NULL,
+                recipient_email VARCHAR(255) NOT NULL,
+                status VARCHAR(32) DEFAULT 'pending',
+                signature_x INT DEFAULT 150,
+                signature_y INT DEFAULT 250,
+                creator_email VARCHAR(255),
+                user_id VARCHAR(64),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP
+            );
+            """,
+            "ALTER TABLE signature_requests ADD COLUMN IF NOT EXISTS filename TEXT;",
+            "ALTER TABLE signature_requests ADD COLUMN IF NOT EXISTS signed_r2_key TEXT;",
+            "ALTER TABLE signature_requests ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP;",
+            "ALTER TABLE signature_requests ADD COLUMN IF NOT EXISTS creator_email VARCHAR(255);",
+            "ALTER TABLE signature_requests ADD COLUMN IF NOT EXISTS user_id VARCHAR(120);",
+            "CREATE INDEX IF NOT EXISTS idx_sig_req_user_created ON signature_requests (user_id, created_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_sig_req_creator_created ON signature_requests (LOWER(creator_email), created_at DESC);",
+        ]:
+            try:
+                cursor.execute(stmt)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+    except Exception as e:
+        print(f"[SIGN DB INIT NOTICE]: {e}", flush=True)
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+_init_sign_db()
+
+
+def _serialize_sign_envelope(row: dict, base_url: str = "") -> dict:
+    r = dict(row or {})
+    doc_id = str(r.get("doc_id") or "").strip()
+    recipient_name = str(r.get("recipient_name") or "Signer").strip() or "Signer"
+    sx = int(r.get("signature_x") if r.get("signature_x") is not None else 150)
+    sy = int(r.get("signature_y") if r.get("signature_y") is not None else 250)
+    status_val = str(r.get("status") or "pending").strip().lower()
+    created_raw = r.get("created_at")
+    completed_raw = r.get("completed_at")
+    created_str = str(created_raw)[:19] if created_raw else ""
+    completed_str = str(completed_raw)[:19] if completed_raw else ""
+    invite_path = f"/sign?doc_id={urllib.parse.quote(doc_id)}&invite={urllib.parse.quote(recipient_name)}&x={sx}&y={sy}"
+    signing_url = f"{base_url.rstrip('/')}{invite_path}" if base_url else invite_path
+    signed_dl = f"/api/sign/document/{urllib.parse.quote(doc_id)}?download=signed" if status_val == "completed" else ""
+    return {
+        "doc_id": doc_id,
+        "title": str(r.get("title") or r.get("filename") or "Untitled Document"),
+        "filename": str(r.get("filename") or ""),
+        "recipient_name": recipient_name,
+        "recipient_email": str(r.get("recipient_email") or ""),
+        "creator_email": str(r.get("creator_email") or ""),
+        "user_id": str(r.get("user_id") or ""),
+        "status": "completed" if status_val == "completed" else "pending",
+        "x": sx,
+        "y": sy,
+        "signature_x": sx,
+        "signature_y": sy,
+        "created_at": created_str,
+        "completed_at": completed_str,
+        "signed_at": completed_str,
+        "signed_r2_key": str(r.get("signed_r2_key") or ""),
+        "signing_url": signing_url,
+        "signed_download_url": signed_dl,
+    }
+
+
+def _resolve_sign_actor(request: Request, user_id: Optional[str] = None, email: Optional[str] = None) -> tuple:
+    uid = str(user_id or "").strip()
+    em = str(email or "").strip().lower()
+    try:
+        sess_email = (request.session.get("user_email") or request.cookies.get("user_email") or "").strip().lower() if hasattr(request, "session") else (request.cookies.get("user_email") or "").strip().lower()
+    except Exception:
+        sess_email = (request.cookies.get("user_email") or "").strip().lower()
+    if not em and sess_email:
+        em = sess_email
+    if not uid and em:
+        try:
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute("SELECT user_id FROM users WHERE LOWER(email) = %s LIMIT 1", (em,))
+            urow = cursor.fetchone()
+            conn.close()
+            if urow and urow.get("user_id") is not None:
+                uid = str(urow["user_id"])
+        except Exception:
+            pass
+    return uid, em
+
+
 @app.get("/api/sign/quota")
-async def get_sign_quota(user_id: Optional[str] = None, email: Optional[str] = None):
+async def get_sign_quota(request: Request, user_id: Optional[str] = None, email: Optional[str] = None):
+    uid, em = _resolve_sign_actor(request, user_id, email)
     conn = get_db()
     cursor = conn.cursor()
     user_tier = "free"
-    
-    if user_id:
-        cursor.execute("SELECT tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE user_id = %s", (user_id,))
-        u = cursor.fetchone()
+    try:
+        u = None
+        if uid:
+            cursor.execute("SELECT tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE user_id::text = %s::text LIMIT 1", (uid,))
+            u = cursor.fetchone()
+        if not u and em:
+            cursor.execute("SELECT tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE LOWER(email) = %s LIMIT 1", (em,))
+            u = cursor.fetchone()
         if u:
             user_tier, _, _ = resolve_user_tier(u)
-    elif email:
-        cursor.execute("SELECT tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE LOWER(email) = LOWER(%s)", (email.strip(),))
-        u = cursor.fetchone()
-        if u:
-            user_tier, _, _ = resolve_user_tier(u)
 
-    tier_cfg = PLAN_CONFIG.get(user_tier, PLAN_CONFIG["free"])
-    daily_limit = tier_cfg.get("esign_daily", 7)
+        tier_cfg = PLAN_CONFIG.get(user_tier, PLAN_CONFIG["free"])
+        daily_limit = tier_cfg.get("esign_daily", 7)
 
-    today_count = 0
-    if daily_limit != -1:
-        if user_id:
-            cursor.execute("""
-                SELECT COUNT(*) as cnt FROM signature_requests 
-                WHERE user_id = %s AND created_at >= CURRENT_DATE
-            """, (user_id,))
-        elif email:
-            cursor.execute("""
-                SELECT COUNT(*) as cnt FROM signature_requests 
-                WHERE LOWER(creator_email) = LOWER(%s) AND created_at >= CURRENT_DATE
-            """, (email.strip(),))
-        row = cursor.fetchone()
-        today_count = row["cnt"] if row else 0
+        today_count = 0
+        if daily_limit != -1:
+            if uid and em:
+                cursor.execute("""
+                    SELECT COUNT(*) as cnt FROM signature_requests
+                    WHERE (user_id::text = %s::text OR LOWER(creator_email) = %s)
+                      AND created_at >= CURRENT_DATE
+                """, (uid, em))
+            elif uid:
+                cursor.execute("""
+                    SELECT COUNT(*) as cnt FROM signature_requests
+                    WHERE user_id::text = %s::text AND created_at >= CURRENT_DATE
+                """, (uid,))
+            elif em:
+                cursor.execute("""
+                    SELECT COUNT(*) as cnt FROM signature_requests
+                    WHERE LOWER(creator_email) = %s AND created_at >= CURRENT_DATE
+                """, (em,))
+            else:
+                today_count = 0
+            if uid or em:
+                row = cursor.fetchone()
+                today_count = int(row["cnt"]) if row else 0
+    finally:
+        conn.close()
 
-    conn.close()
     return {
         "tier": user_tier,
         "plan_name": tier_cfg["name"],
@@ -3914,6 +4032,7 @@ async def get_sign_quota(user_id: Optional[str] = None, email: Optional[str] = N
         "used_today": today_count,
         "remaining": "Unlimited" if daily_limit == -1 else max(0, daily_limit - today_count)
     }
+
 
 @app.post("/api/sign/upload")
 async def upload_sign_doc(
@@ -3927,103 +4046,181 @@ async def upload_sign_doc(
     creator_email: Optional[str] = "",
     user_id: Optional[str] = ""
 ):
+    uid, resolved_creator = _resolve_sign_actor(request, user_id, creator_email)
     conn = get_db()
     cursor = conn.cursor()
-
-    resolved_creator = (creator_email or "").strip()
     user_tier = "free"
 
-    if user_id:
-        cursor.execute("SELECT email, tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE user_id = %s", (user_id,))
-        u = cursor.fetchone()
-        if u:
-            if u.get("email") and not resolved_creator:
-                resolved_creator = u["email"]
-            user_tier, _, _ = resolve_user_tier(u)
-    elif resolved_creator:
-        cursor.execute("SELECT tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE LOWER(email) = LOWER(%s)", (resolved_creator,))
-        u = cursor.fetchone()
-        if u:
-            user_tier, _, _ = resolve_user_tier(u)
-
-    tier_cfg = PLAN_CONFIG.get(user_tier, PLAN_CONFIG["free"])
-    daily_limit = tier_cfg.get("esign_daily", 7)
-
-    if daily_limit != -1:
-        if user_id:
-            cursor.execute("""
-                SELECT COUNT(*) as cnt FROM signature_requests 
-                WHERE user_id = %s AND created_at >= CURRENT_DATE
-            """, (user_id,))
-        else:
-            cursor.execute("""
-                SELECT COUNT(*) as cnt FROM signature_requests 
-                WHERE LOWER(creator_email) = LOWER(%s) AND created_at >= CURRENT_DATE
-            """, (resolved_creator.lower(),))
-        
-        row = cursor.fetchone()
-        today_count = row["cnt"] if row else 0
-
-        if today_count >= daily_limit:
-            conn.close()
-            raise HTTPException(
-                status_code=403,
-                detail=f"Daily E-Sign limit reached ({today_count}/{daily_limit} created today). Upgrade your plan to sign more documents."
-            )
-
-    doc_id = uuid.uuid4().hex[:10]
-    body = await request.body()
-    content_type = request.headers.get("content-type", "application/pdf")
-    s3_key = f"sign_docs/{doc_id}/{filename}"
-    
     try:
-        s3_client.put_object(
-            Bucket=R2_BUCKET_NAME,
-            Key=s3_key,
-            Body=body,
-            ContentType=content_type
-        )
-    except Exception as err:
+        u = None
+        if uid:
+            cursor.execute("SELECT user_id, email, tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE user_id::text = %s::text LIMIT 1", (uid,))
+            u = cursor.fetchone()
+        if not u and resolved_creator:
+            cursor.execute("SELECT user_id, email, tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE LOWER(email) = %s LIMIT 1", (resolved_creator,))
+            u = cursor.fetchone()
+        if u:
+            if u.get("user_id") is not None:
+                uid = str(u["user_id"])
+            if u.get("email") and not resolved_creator:
+                resolved_creator = str(u["email"]).strip().lower()
+            user_tier, _, _ = resolve_user_tier(u)
+
+        tier_cfg = PLAN_CONFIG.get(user_tier, PLAN_CONFIG["free"])
+        daily_limit = tier_cfg.get("esign_daily", 7)
+
+        if daily_limit != -1 and (uid or resolved_creator):
+            if uid and resolved_creator:
+                cursor.execute("""
+                    SELECT COUNT(*) as cnt FROM signature_requests
+                    WHERE (user_id::text = %s::text OR LOWER(creator_email) = %s) AND created_at >= CURRENT_DATE
+                """, (uid, resolved_creator))
+            elif uid:
+                cursor.execute("""
+                    SELECT COUNT(*) as cnt FROM signature_requests
+                    WHERE user_id::text = %s::text AND created_at >= CURRENT_DATE
+                """, (uid,))
+            else:
+                cursor.execute("""
+                    SELECT COUNT(*) as cnt FROM signature_requests
+                    WHERE LOWER(creator_email) = %s AND created_at >= CURRENT_DATE
+                """, (resolved_creator,))
+            row = cursor.fetchone()
+            today_count = int(row["cnt"]) if row else 0
+            if today_count >= daily_limit:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Daily E-Sign limit reached ({today_count}/{daily_limit} created today). Upgrade your plan to sign more documents."
+                )
+
+        doc_id = uuid.uuid4().hex[:10]
+        body = await request.body()
+        content_type = request.headers.get("content-type", "application/pdf")
+        s3_key = f"sign_docs/{doc_id}/{filename}"
+
+        try:
+            s3_client.put_object(
+                Bucket=R2_BUCKET_NAME,
+                Key=s3_key,
+                Body=body,
+                ContentType=content_type
+            )
+        except Exception as err:
+            raise HTTPException(status_code=500, detail=f"Storage error: {str(err)}")
+
+        cursor.execute("""
+            INSERT INTO signature_requests (doc_id, title, filename, recipient_name, recipient_email, status, signature_x, signature_y, creator_email, user_id)
+            VALUES (%s, %s, %s, %s, %s, 'pending', %s, %s, %s, %s)
+        """, (doc_id, title or filename, filename, recipient_name or "Recipient", recipient_email or "", int(x), int(y), resolved_creator or None, uid or None))
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to create envelope: {str(e)}")
+    finally:
         conn.close()
-        raise HTTPException(status_code=500, detail=f"Storage error: {str(err)}")
 
-    cursor.execute("""
-        INSERT INTO signature_requests (doc_id, title, recipient_name, recipient_email, status, signature_x, signature_y, creator_email, user_id)
-        VALUES (%s, %s, %s, %s, 'pending', %s, %s, %s, %s)
-    """, (doc_id, title, recipient_name, recipient_email, x, y, resolved_creator, user_id))
-    conn.commit()
-    conn.close()
+    return {"doc_id": doc_id, "filename": filename, "title": title or filename, "status": "pending"}
 
-    return {"doc_id": doc_id, "filename": filename}
 
-@app.get("/api/sign/requests")
-async def get_signature_requests():
+@app.patch("/api/sign/request/{doc_id}")
+async def update_signature_request(doc_id: str, request: Request, payload: dict):
+    """Syncs edited recipient name/email, title, and coordinates when generating the signing link."""
+    uid, em = _resolve_sign_actor(request, payload.get("user_id"), payload.get("creator_email"))
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM signature_requests ORDER BY created_at DESC")
-    rows = cursor.fetchall()
-    conn.close()
-    
-    return [
-        {
-            "doc_id": r["doc_id"],
-            "title": r["title"],
-            "recipient_name": r["recipient_name"],
-            "recipient_email": r["recipient_email"],
-            "creator_email": r.get("creator_email") or "",
-            "status": r["status"],
-            "x": r["signature_x"],
-            "y": r["signature_y"],
-            "created_at": str(r["created_at"])[:19]
-        }
-        for r in rows
-    ]
+    try:
+        cursor.execute("SELECT * FROM signature_requests WHERE doc_id::text = %s::text LIMIT 1", (doc_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Envelope not found.")
+        ex = dict(existing)
+        new_title = str(payload.get("title") if payload.get("title") is not None else ex.get("title") or "Agreement").strip()[:255] or "Agreement"
+        new_name = str(payload.get("recipient_name") if payload.get("recipient_name") is not None else ex.get("recipient_name") or "Recipient").strip()[:255] or "Recipient"
+        new_email = str(payload.get("recipient_email") if payload.get("recipient_email") is not None else ex.get("recipient_email") or "").strip()[:255]
+        try:
+            new_x = int(round(float(payload.get("x") if payload.get("x") is not None else ex.get("signature_x") or 150)))
+        except Exception:
+            new_x = int(ex.get("signature_x") or 150)
+        try:
+            new_y = int(round(float(payload.get("y") if payload.get("y") is not None else ex.get("signature_y") or 250)))
+        except Exception:
+            new_y = int(ex.get("signature_y") or 250)
+        owner_uid = ex.get("user_id") or uid or None
+        owner_email = ex.get("creator_email") or em or None
+
+        cursor.execute("""
+            UPDATE signature_requests
+            SET title = %s,
+                recipient_name = %s,
+                recipient_email = %s,
+                signature_x = %s,
+                signature_y = %s,
+                user_id = %s,
+                creator_email = %s
+            WHERE doc_id::text = %s::text
+            RETURNING *
+        """, (new_title, new_name, new_email, new_x, new_y, owner_uid, owner_email, doc_id))
+        updated = cursor.fetchone()
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Could not update envelope: {str(e)}")
+    finally:
+        conn.close()
+
+    base_url = _get_public_base_url(request)
+    return {"status": "updated", "envelope": _serialize_sign_envelope(dict(updated), base_url)}
+
+
+@app.get("/api/sign/requests")
+@app.get("/api/sign/envelopes")
+async def get_signature_requests(request: Request, user_id: Optional[str] = None, email: Optional[str] = None):
+    uid, em = _resolve_sign_actor(request, user_id, email)
+    base_url = _get_public_base_url(request)
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        if uid and em:
+            cursor.execute("""
+                SELECT * FROM signature_requests
+                WHERE user_id::text = %s::text OR LOWER(COALESCE(creator_email, '')) = %s
+                ORDER BY created_at DESC
+            """, (uid, em))
+        elif uid:
+            cursor.execute("""
+                SELECT * FROM signature_requests
+                WHERE user_id::text = %s::text
+                ORDER BY created_at DESC
+            """, (uid,))
+        elif em:
+            cursor.execute("""
+                SELECT * FROM signature_requests
+                WHERE LOWER(COALESCE(creator_email, '')) = %s
+                ORDER BY created_at DESC
+            """, (em,))
+        else:
+            cursor.execute("SELECT * FROM signature_requests ORDER BY created_at DESC")
+        rows = cursor.fetchall() or []
+        return [_serialize_sign_envelope(dict(r), base_url) for r in rows]
+    except Exception as e:
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"detail": f"Failed to load envelopes: {str(e)}"})
+    finally:
+        conn.close()
+
 
 @app.get("/api/sign/document/{doc_id}")
 async def get_sign_doc(doc_id: str, download: Optional[str] = None):
-    s3_key = f"sign_docs/{doc_id}/completed_signed.png" if download == "signed" else None
-    
     if download == "signed":
+        s3_key = f"sign_docs/{doc_id}/completed_signed.png"
         try:
             s3_client.head_object(Bucket=R2_BUCKET_NAME, Key=s3_key)
         except Exception:
@@ -4046,18 +4243,18 @@ async def get_sign_doc(doc_id: str, download: Optional[str] = None):
     if not contents:
         raise HTTPException(status_code=404, detail="Signing document not found or expired")
 
-    template_files = [c for c in contents if not c["Key"].endswith("completed_signed.png")]
-    s3_key = template_files[0]["Key"] if template_files else contents[0]["Key"]
-
     url = f"/api/sign/file/{doc_id}"
 
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM signature_requests WHERE doc_id = %s", (doc_id,))
-    meta = cursor.fetchone()
-    conn.close()
+    try:
+        cursor.execute("SELECT * FROM signature_requests WHERE doc_id::text = %s::text LIMIT 1", (doc_id,))
+        meta = cursor.fetchone()
+    finally:
+        conn.close()
 
-    return {"url": url, "metadata": meta}
+    return {"url": url, "metadata": _serialize_sign_envelope(dict(meta)) if meta else None}
+
 
 @app.get("/api/sign/file/{doc_id}")
 async def get_sign_file_stream(doc_id: str):
@@ -4066,25 +4263,27 @@ async def get_sign_file_stream(doc_id: str):
     contents = res.get("Contents", [])
     if not contents:
         raise HTTPException(status_code=404, detail="Document file not found")
-    
+
     template_files = [c for c in contents if not c["Key"].endswith("completed_signed.png")]
     s3_key = template_files[0]["Key"] if template_files else contents[0]["Key"]
 
     obj = s3_client.get_object(Bucket=R2_BUCKET_NAME, Key=s3_key)
     pdf_bytes = obj["Body"].read()
-    
+    media = "application/pdf" if s3_key.lower().endswith(".pdf") else (obj.get("ContentType") or "application/octet-stream")
+
     return Response(
         content=pdf_bytes,
-        media_type="application/pdf",
+        media_type=media,
         headers={"Content-Disposition": "inline; filename=document.pdf"}
     )
+
 
 @app.post("/api/sign/complete/{doc_id}")
 async def complete_signing(doc_id: str, request: Request):
     body = await request.body()
     content_type = request.headers.get("content-type", "image/png")
     s3_key = f"sign_docs/{doc_id}/completed_signed.png"
-    
+
     s3_client.put_object(
         Bucket=R2_BUCKET_NAME,
         Key=s3_key,
@@ -4094,13 +4293,24 @@ async def complete_signing(doc_id: str, request: Request):
 
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM signature_requests WHERE doc_id = %s", (doc_id,))
-    envelope = cursor.fetchone()
+    envelope = None
+    try:
+        cursor.execute("SELECT * FROM signature_requests WHERE doc_id::text = %s::text LIMIT 1", (doc_id,))
+        envelope = cursor.fetchone()
 
-    cursor.execute("UPDATE signature_requests SET status = 'completed', completed_at = CURRENT_TIMESTAMP WHERE doc_id = %s", (doc_id,))
-    conn.commit()
-    conn.close()
+        cursor.execute(
+            "UPDATE signature_requests SET status = 'completed', completed_at = CURRENT_TIMESTAMP, signed_r2_key = %s WHERE doc_id::text = %s::text",
+            (s3_key, doc_id),
+        )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to finalize envelope: {str(e)}")
+    finally:
+        conn.close()
 
+    base_url = _get_public_base_url(request)
     brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
     system_sender = os.getenv("SENDER_EMAIL", "priyamrana069@gmail.com").strip()
 
@@ -4108,7 +4318,7 @@ async def complete_signing(doc_id: str, request: Request):
         creator_target = (envelope.get("creator_email") or "").strip() or system_sender
         recipient_name = envelope.get("recipient_name") or "Signer"
         doc_title = envelope.get("title") or "Document"
-        download_url = f"https://zephyr-drive.onrender.com/api/sign/document/{doc_id}?download=signed"
+        download_url = f"{base_url}/api/sign/document/{doc_id}?download=signed"
 
         if brevo_api_key and creator_target:
             notification_html = f"""
@@ -4128,7 +4338,7 @@ async def complete_signing(doc_id: str, request: Request):
                     </a>
                 </div>
                 <p style="font-size: 11px; color: #64748b; margin-bottom: 0;">
-                    Manage your active documents at any time in your <a href="https://zephyr-drive.onrender.com/sign" style="color: #818cf8;">Zephyr Sign Studio</a>.
+                    Manage your active documents at any time in your <a href="{base_url}/sign" style="color: #818cf8;">Zephyr Sign Studio</a>.
                 </p>
             </div>
             """
@@ -4152,17 +4362,20 @@ async def complete_signing(doc_id: str, request: Request):
             except Exception as e:
                 print(f"[BREVO E-SIGN ERROR] Failed sending to {creator_target}: {e}", flush=True)
 
-    return {"status": "saved", "doc_id": doc_id}
+    return {"status": "saved", "doc_id": doc_id, "signed_download_url": f"/api/sign/document/{doc_id}?download=signed"}
+
 
 @app.get("/api/sign/check-status/{doc_id}")
 async def check_signing_status(doc_id: str):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT status FROM signature_requests WHERE doc_id = %s", (doc_id,))
-    row = cursor.fetchone()
-    conn.close()
+    try:
+        cursor.execute("SELECT status FROM signature_requests WHERE doc_id::text = %s::text LIMIT 1", (doc_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
 
-    if not row or row["status"] != "completed":
+    if not row or str(row.get("status") or "").lower() != "completed":
         return {"status": "pending"}
 
     s3_key = f"sign_docs/{doc_id}/completed_signed.png"
@@ -4174,7 +4387,8 @@ async def check_signing_status(doc_id: str):
         )
         return {"status": "completed", "download_url": url}
     except Exception:
-        return {"status": "pending"}
+        return {"status": "completed", "download_url": f"/api/sign/document/{doc_id}?download=signed"}
+
 
 @app.delete("/api/sign/request/{doc_id}")
 async def delete_signature_request(doc_id: str):
@@ -4192,9 +4406,11 @@ async def delete_signature_request(doc_id: str):
 
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM signature_requests WHERE doc_id = %s", (doc_id,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor.execute("DELETE FROM signature_requests WHERE doc_id::text = %s::text", (doc_id,))
+        conn.commit()
+    finally:
+        conn.close()
 
     return {"status": "deleted", "doc_id": doc_id}
 
