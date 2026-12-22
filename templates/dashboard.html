@@ -1790,35 +1790,57 @@ if (document.readyState === 'loading') {
     let currentAccountUserTier = "free";
     let currentAccountQuotaBytes = 5 * 1024**3;
 
+    async function _dashSafeJson(res, fallbackMsg = 'Request failed') {
+      const raw = await res.text();
+      let data = null;
+      try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = null; }
+      if (!res.ok) {
+        const msg = (data && (data.detail || data.message)) || (raw ? raw.slice(0, 180) : '') || `${fallbackMsg} (HTTP ${res.status})`;
+        throw new Error(msg);
+      }
+      if (data === null) throw new Error(`${fallbackMsg}: invalid server response`);
+      return data;
+    }
+
     async function loadDriveData() {
-      // Parallelize quota & files API calls (eliminates sequential waterfall)
+      const uid = currentUserId || localStorage.getItem('user_email') || '';
+      if (!uid) return;
+      // Isolated parallel quota & files calls — one failure never breaks the other
       const [quotaRes, filesRes] = await Promise.allSettled([
-        fetch(`/api/drive/quota?user_id=${encodeURIComponent(currentUserId)}`).then(r => r.json()),
-        fetch(`/api/drive/files?user_id=${encodeURIComponent(currentUserId)}`).then(r => r.json())
+        fetch(`/api/drive/quota?user_id=${encodeURIComponent(uid)}`).then(r => _dashSafeJson(r, 'Could not load quota')),
+        fetch(`/api/drive/files?user_id=${encodeURIComponent(uid)}`).then(r => _dashSafeJson(r, 'Could not load files'))
       ]);
 
       if (quotaRes.status === 'fulfilled' && quotaRes.value) {
         const data = quotaRes.value;
         currentAccountUserTier = (data.tier || "free").toLowerCase();
-        currentAccountQuotaBytes = data.quota_bytes || (5 * 1024**3);
+        currentAccountQuotaBytes = Number(data.quota_bytes || (5 * 1024**3));
         window.currentUsedBytes = Number(data.used_bytes || 0);
 
-        const usedDisplay = formatBytes(data.used_bytes);
-        const quotaDisplay = formatBytes(data.quota_bytes);
-        document.getElementById("quotaDisplay").innerText = `${usedDisplay} / ${quotaDisplay}`;
+        const usedDisplay = formatBytes(window.currentUsedBytes);
+        const quotaDisplay = formatBytes(currentAccountQuotaBytes);
+        const qEl = document.getElementById("quotaDisplay");
+        if (qEl) qEl.innerText = `${usedDisplay} / ${quotaDisplay}`;
 
-        const pct = Math.min(100, Math.round((data.used_bytes / data.quota_bytes) * 100));
-        document.getElementById("quotaBar").style.width = `${pct}%`;
+        const pct = currentAccountQuotaBytes > 0 ? Math.min(100, Math.round((window.currentUsedBytes / currentAccountQuotaBytes) * 100)) : 0;
+        const barEl = document.getElementById("quotaBar");
+        if (barEl) barEl.style.width = `${pct}%`;
 
-        document.getElementById("tierBadge").innerText = `★ ${currentAccountUserTier.toUpperCase()}`;
-        document.getElementById("tierPill").innerText = `${currentAccountUserTier.toUpperCase()} Plan`;
+        const tb = document.getElementById("tierBadge");
+        if (tb) tb.innerText = `★ ${currentAccountUserTier.toUpperCase()}`;
+        const tp = document.getElementById("tierPill");
+        if (tp) tp.innerText = `${currentAccountUserTier.toUpperCase()} Plan`;
+      } else if (quotaRes.status === 'rejected') {
+        console.warn("Quota load error:", quotaRes.reason);
       }
 
       if (filesRes.status === 'fulfilled' && Array.isArray(filesRes.value)) {
         allFiles = filesRes.value;
         renderFiles(allFiles);
       } else {
-        document.getElementById("filesTableBody").innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-400">Failed to load files.</td></tr>`;
+        const errMsg = filesRes.status === 'rejected' ? (filesRes.reason?.message || 'Failed to load files.') : 'Failed to load files.';
+        const tbody = document.getElementById("filesTableBody");
+        if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-500 font-semibold">${sfEscape(errMsg)}</td></tr>`;
       }
     }
 
@@ -5364,11 +5386,15 @@ document.addEventListener("DOMContentLoaded", checkAccountStorageStatus);
 
 async function checkAccountStorageStatus() {
     try {
-        const uid = typeof currentUserId !== "undefined" ? currentUserId : (window.currentUserId || "");
+        const uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : (window.currentUserId || localStorage.getItem("user_email") || "");
         if (!uid) return;
         
-        const res = await fetch(`/api/drive/storage-alert?user_id=${uid}`);
-        const data = await res.json();
+        const res = await fetch(`/api/drive/storage-alert?user_id=${encodeURIComponent(uid)}`);
+        if (!res.ok) {
+            console.warn("Storage status check HTTP", res.status);
+            return;
+        }
+        const data = await res.json().catch(() => null);
 
         const banner = document.getElementById("storageAlertBanner");
         const bannerText = document.getElementById("storageAlertText");
@@ -5380,7 +5406,7 @@ async function checkAccountStorageStatus() {
             banner.classList.add("hidden");
         }
     } catch (e) {
-        console.error("Storage status check failed:", e);
+        console.warn("Storage status check skipped:", e);
     }
 }
 </script>
@@ -5809,7 +5835,7 @@ async function connectPayPalAccount() {
   }
 
   const btn = document.getElementById('btnConnectPaypal');
-  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+  const userId = (typeof currentUserId !== 'undefined' && currentUserId) || localStorage.getItem('user_email') || '';
   showPayoutModalAlert('');
 
   if (btn) {
@@ -5843,7 +5869,7 @@ async function connectCashfreeVendor() {
     return;
   }
 
-  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+  const userId = (typeof currentUserId !== 'undefined' && currentUserId) || localStorage.getItem('user_email') || '';
   const holder = (document.getElementById('cfAccountHolder')?.value || '').trim();
   const phone = (document.getElementById('cfVendorPhone')?.value || '').replace(/\D/g, '');
   const pan = (document.getElementById('cfVendorPan')?.value || '').trim().toUpperCase();
@@ -6026,13 +6052,15 @@ async function updateDashboardBankUI() {
   const container = document.getElementById('stripeBankActionsContainer');
   if (!container) return;
 
-  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+  const userId = (typeof currentUserId !== 'undefined' && currentUserId) || localStorage.getItem('user_email') || '';
+  if (!userId) return;
   try {
     const res = await fetch(`/api/payouts/status?user_id=${encodeURIComponent(userId)}`);
-    const data = await res.json();
+    const data = await _dashSafeJson(res, 'Could not check payout status');
     renderMultiRailPayoutCard(data);
   } catch (err) {
-    console.warn("Payout status check skipped:", err);
+    console.warn("Payout status check error:", err);
+    container.innerHTML = `<div class="rounded-xl p-3 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200">Unable to load payout status right now: ${sfEscape(err.message || 'Network error')}</div>`;
   }
 }
 
@@ -6079,7 +6107,7 @@ async function disconnectStripeAccount() {
     return;
   }
 
-  const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
+  const userId = (typeof currentUserId !== 'undefined' && currentUserId) || localStorage.getItem('user_email') || '';
 
   try {
     const res = await fetch('/api/stripe/connect/disconnect', {
@@ -6550,19 +6578,71 @@ function switchDashboardTab(tab, shouldScroll = false) {
 
 async function loadStorefrontManager() {
   const uid = currentUserId || localStorage.getItem('user_email') || '';
-  if (!uid) return;
+  const saveBtn = document.getElementById('sfSaveProfileBtn');
+  const statusEl = document.getElementById('sfProfileStatus');
+  const prodTbody = document.getElementById('sfProductsTableBody');
+  const payoutHint = document.getElementById('sfPayoutHint');
+  const lBody = document.getElementById('sfLedgerTableBody');
+  if (!uid) {
+    sfState.profileLoaded = false;
+    if (saveBtn) saveBtn.disabled = true;
+    if (prodTbody) prodTbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-rose-500 font-semibold">Please sign in again to load your storefront.</td></tr>`;
+    if (payoutHint) payoutHint.textContent = 'Sign in required';
+    return;
+  }
+
+  // Isolated Storefront Profile load — disables Save on failure so blank fields can NEVER overwrite saved store data
+  let profileOk = false;
   try {
-    const [profRes, ledRes] = await Promise.all([
-      fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}`),
-      fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}`)
-    ]);
-    if (!profRes.ok) return;
-    const prof = await profRes.json();
-    const led = ledRes.ok ? await ledRes.json() : { orders: [] };
-    sfState = { ...prof, ledger: led.orders || [] };
-    renderStorefrontManager();
+    const profRes = await fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}`);
+    const prof = await _dashSafeJson(profRes, 'Could not load storefront settings');
+    sfState = { ...prof, ledger: sfState.ledger || [], profileLoaded: true };
+    profileOk = true;
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.title = '';
+    }
+    if (statusEl && statusEl.dataset.loadError === '1') {
+      statusEl.classList.add('hidden');
+      delete statusEl.dataset.loadError;
+    }
   } catch (err) {
-    console.warn('Storefront load skipped:', err);
+    sfState.profileLoaded = false;
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.title = 'Disabled until your saved storefront loads successfully to prevent overwriting existing data.';
+    }
+    if (statusEl) {
+      statusEl.className = 'text-xs font-semibold text-rose-500';
+      statusEl.textContent = `Could not load saved storefront: ${err.message} (Save disabled to protect your data)`;
+      statusEl.dataset.loadError = '1';
+      statusEl.classList.remove('hidden');
+    }
+    if (prodTbody) {
+      prodTbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-rose-500 font-semibold">Failed to load Vault products: ${sfEscape(err.message)}</td></tr>`;
+    }
+    if (payoutHint) {
+      payoutHint.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-600';
+      payoutHint.textContent = 'Payout status unavailable';
+    }
+    console.warn('Storefront profile load error:', err);
+  }
+
+  // Isolated Sales Ledger load — failure never blocks profile/products rendering
+  try {
+    const ledRes = await fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}`);
+    const led = await _dashSafeJson(ledRes, 'Could not load sales ledger');
+    sfState.ledger = led.orders || [];
+  } catch (ledErr) {
+    sfState.ledger = [];
+    if (lBody) {
+      lBody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-rose-500 font-semibold">Failed to load ledger: ${sfEscape(ledErr.message)}</td></tr>`;
+    }
+    console.warn('Storefront ledger load error:', ledErr);
+  }
+
+  if (profileOk) {
+    renderStorefrontManager();
   }
 }
 
@@ -6683,6 +6763,14 @@ function renderStorefrontManager() {
 async function saveStorefrontProfile() {
   const btn = document.getElementById('sfSaveProfileBtn');
   const statusEl = document.getElementById('sfProfileStatus');
+  if (!sfState.profileLoaded) {
+    if (statusEl) {
+      statusEl.className = 'text-xs font-semibold text-rose-500';
+      statusEl.textContent = 'Cannot save until your existing storefront settings finish loading.';
+      statusEl.classList.remove('hidden');
+    }
+    return;
+  }
   btn.disabled = true;
   btn.textContent = 'Saving...';
   statusEl.classList.add('hidden');
@@ -6701,8 +6789,7 @@ async function saveStorefrontProfile() {
         is_published: document.getElementById('sfIsPublished').checked
       })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || 'Could not save store settings');
+    const data = await _dashSafeJson(res, 'Could not save store settings');
     sfState.store = data.store;
     renderStorefrontManager();
     statusEl.className = 'text-xs font-semibold text-emerald-400';
@@ -6713,7 +6800,7 @@ async function saveStorefrontProfile() {
     statusEl.textContent = err.message;
     statusEl.classList.remove('hidden');
   } finally {
-    btn.disabled = false;
+    btn.disabled = !sfState.profileLoaded;
     btn.textContent = 'Save Storefront Settings';
   }
 }
@@ -7662,8 +7749,7 @@ async function loadTransactionsTab() {
   tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center tx-muted">Loading transactions...</td></tr>`;
   try {
     const res = await fetch(`/api/transactions?user_id=${encodeURIComponent(uid)}`);
-    if (!res.ok) throw new Error('Could not load transactions');
-    const data = await res.json();
+    const data = await _dashSafeJson(res, 'Could not load transactions');
     txState.purchases = data.purchases || [];
     txState.sales = data.sales || [];
     txState.summary = data.summary || {};

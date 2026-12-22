@@ -872,7 +872,7 @@ def init_db_schema():
         """)
 
         cursor.execute("""
-            CREATE TABLE IF NOT EXISTS idx_paywall_lookup 
+            CREATE INDEX IF NOT EXISTS idx_paywall_lookup 
             ON paywall_purchases (share_id, buyer_email, payment_status);
         """)
 
@@ -1363,31 +1363,37 @@ async def get_storage_alert(user_id: str):
     conn = get_db()
     cursor = conn.cursor()
     now = datetime.utcnow()
+    try:
+        ident_keys = _resolve_user_ident_keys(cursor, user_id)
 
-    # 1. Total storage used by user files
-    cursor.execute("SELECT COALESCE(SUM(file_size), 0) FROM files WHERE user_id = %s", (user_id,))
-    used_res = cursor.fetchone()
-    used_bytes = (used_res[0] if isinstance(used_res, tuple) else (used_res.get("coalesce", 0) if used_res else 0)) or 0
+        # 1. Total storage used by user files (actual table: drive_files, column: size_bytes)
+        cursor.execute(
+            "SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes FROM drive_files WHERE LOWER(user_id::text) = ANY(%s)",
+            (ident_keys,),
+        )
+        used_res = cursor.fetchone()
+        used_bytes = int((used_res.get("total_bytes") if isinstance(used_res, dict) else (used_res[0] if used_res else 0)) or 0)
 
-    # 2. Total active unexpired quota
-    cursor.execute("""
-        SELECT COALESCE(SUM(quota_bytes), 0) 
-        FROM user_subscriptions 
-        WHERE user_id = %s AND subscription_end_at > %s
-    """, (user_id, now))
-    q_res = cursor.fetchone()
-    active_quota = (q_res[0] if isinstance(q_res, tuple) else (q_res.get("coalesce", 0) if q_res else 0)) or 5368709120
+        # 2. Total active unexpired quota
+        cursor.execute("""
+            SELECT COALESCE(SUM(quota_bytes), 0) AS total_quota
+            FROM user_subscriptions 
+            WHERE LOWER(user_id::text) = ANY(%s) AND subscription_end_at > %s
+        """, (ident_keys, now))
+        q_res = cursor.fetchone()
+        active_quota = int((q_res.get("total_quota") if isinstance(q_res, dict) else (q_res[0] if q_res else 0)) or 5368709120)
 
-    # 3. Check for expired plans within 5-day grace window
-    cursor.execute("""
-        SELECT tier, quota_bytes, subscription_end_at 
-        FROM user_subscriptions 
-        WHERE user_id = %s AND subscription_end_at <= %s 
-        AND subscription_end_at + INTERVAL '5 days' > %s
-        ORDER BY subscription_end_at ASC
-    """, (user_id, now, now))
-    expired_subs = cursor.fetchall()
-    conn.close()
+        # 3. Check for expired plans within 5-day grace window
+        cursor.execute("""
+            SELECT tier, quota_bytes, subscription_end_at 
+            FROM user_subscriptions 
+            WHERE LOWER(user_id::text) = ANY(%s) AND subscription_end_at <= %s 
+            AND subscription_end_at + INTERVAL '5 days' > %s
+            ORDER BY subscription_end_at ASC
+        """, (ident_keys, now, now))
+        expired_subs = cursor.fetchall()
+    finally:
+        conn.close()
 
     excess_bytes = max(0, used_bytes - active_quota)
     excess_gb = round(excess_bytes / (1024 ** 3), 1)
@@ -4616,10 +4622,11 @@ async def get_drive_quota(user_id: str):
         try:
             cursor = conn.cursor()
             cursor.execute("""
-                SELECT tier, storage_used_bytes, storage_quota_bytes, plan_price, subscription_end_at, grace_period_end_at 
+                SELECT user_id, tier, storage_used_bytes, storage_quota_bytes, plan_price, subscription_end_at, grace_period_end_at 
                 FROM users 
-                WHERE user_id = %s
-            """, (uid,))
+                WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s)
+                LIMIT 1
+            """, (uid, uid))
             user = cursor.fetchone()
 
             if not user:
@@ -4671,6 +4678,7 @@ async def get_drive_files(user_id: str):
         conn = get_db()
         try:
             cursor = conn.cursor()
+            ident_keys = _resolve_user_ident_keys(cursor, uid)
             try:
                 cursor.execute("""
                     SELECT id, filename, file_type, size_bytes, created_at,
@@ -4691,13 +4699,13 @@ async def get_drive_files(user_id: str):
                            delivery_notes,
                            sha256_hash
                     FROM drive_files
-                    WHERE user_id::text = %s::text
+                    WHERE LOWER(user_id::text) = ANY(%s)
                     ORDER BY created_at DESC
-                """, (uid,))
+                """, (ident_keys,))
                 files = cursor.fetchall()
             except Exception:
                 conn.rollback()
-                cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE user_id::text = %s::text ORDER BY created_at DESC", (uid,))
+                cursor.execute("SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE LOWER(user_id::text) = ANY(%s) ORDER BY created_at DESC", (ident_keys,))
                 files = cursor.fetchall()
             return [
                 {
@@ -5566,7 +5574,7 @@ async def prune_expired_vaults(secret: str = ""):
 async def get_user_profile(user_id: str):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM users WHERE user_id = %s", (user_id,))
+    cursor.execute("SELECT * FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1", (user_id, user_id))
     row = cursor.fetchone()
     if not row:
         conn.close()
@@ -6173,7 +6181,10 @@ def _db_get_user_and_plan(user_ident: str):
         cursor = conn.cursor()
         for col in ["email", "user_id"]:
             try:
-                cursor.execute(f"SELECT * FROM users WHERE {col} = %s", (user_ident,))
+                if col == "email":
+                    cursor.execute("SELECT * FROM users WHERE LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1", (user_ident,))
+                else:
+                    cursor.execute("SELECT * FROM users WHERE user_id::text = %s::text LIMIT 1", (user_ident,))
                 row = cursor.fetchone()
                 if row:
                     if isinstance(row, dict):
@@ -8708,6 +8719,38 @@ def _get_session_email(request: Request) -> str:
     return email
 
 
+def _user_ident_keys(user_dict: Optional[dict], fallback_ident: str = "") -> List[str]:
+    """Returns deduplicated lowercase [user_id, email] identifiers to match legacy rows saved under either key."""
+    keys: List[str] = []
+    if isinstance(user_dict, dict):
+        for k in (user_dict.get("user_id"), user_dict.get("email"), user_dict.get("creator_email")):
+            v = str(k or "").strip().lower()
+            if v and v not in keys:
+                keys.append(v)
+    fb = str(fallback_ident or "").strip().lower()
+    if fb and fb not in keys:
+        keys.append(fb)
+    return keys or [""]
+
+
+def _resolve_user_ident_keys(cursor, raw_ident: str) -> List[str]:
+    """Expands either a Supabase UUID or email into both lowercase keys via the users table."""
+    clean = str(raw_ident or "").strip()
+    if not clean:
+        return [""]
+    try:
+        cursor.execute(
+            "SELECT user_id, email FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
+            (clean, clean),
+        )
+        row = cursor.fetchone()
+        if row:
+            return _user_ident_keys(dict(row), clean)
+    except Exception:
+        pass
+    return [clean.lower()]
+
+
 def _resolve_authenticated_store_user(request: Request, explicit_user_id: Optional[str] = None) -> dict:
     """
     Matches the exact auth/user identification pattern used by /api/drive/* and /api/branding/*,
@@ -9382,13 +9425,14 @@ def _compute_discounted_usd(base_price: float, coupon: Optional[dict]) -> float:
 async def get_store_profile(request: Request, user_id: Optional[str] = None):
     user_dict = _resolve_authenticated_store_user(request, user_id)
     uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
     tier, _, _ = resolve_user_tier(user_dict)
     payout = _extract_creator_payout_summary(user_dict)
 
     conn = get_db()
     cursor = conn.cursor()
     try:
-        cursor.execute("SELECT * FROM creator_stores WHERE user_id::text = %s::text LIMIT 1", (uid,))
+        cursor.execute("SELECT * FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1", (ident_keys,))
         store = cursor.fetchone()
 
         cursor.execute("""
@@ -9409,9 +9453,9 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    delivery_notes,
                    sha256_hash
             FROM drive_files
-            WHERE user_id::text = %s::text
+            WHERE LOWER(user_id::text) = ANY(%s)
             ORDER BY sort_order ASC, created_at DESC
-        """, (uid,))
+        """, (ident_keys,))
         files = cursor.fetchall()
 
         cursor.execute("""
@@ -9422,9 +9466,9 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    p.target_file_id,
                    p.target_file_ids
             FROM store_coupons p
-            WHERE p.user_id::text = %s::text
+            WHERE LOWER(p.user_id::text) = ANY(%s)
             ORDER BY p.created_at DESC
-        """, (uid,))
+        """, (ident_keys,))
         coupons = cursor.fetchall() or []
 
         # Batch-resolve all targeted product IDs across all promos in ONE query (no N+1)
@@ -9441,8 +9485,10 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    COALESCE(SUM(CASE WHEN currency = 'USD' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_usd,
                    COALESCE(SUM(CASE WHEN currency = 'INR' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_inr
             FROM store_leads_orders
-            WHERE creator_user_id::text = %s::text
-        """, (uid,))
+            WHERE LOWER(creator_user_id::text) = ANY(%s)
+               OR LOWER(COALESCE(seller_id, '')) = ANY(%s)
+               OR LOWER(COALESCE(seller_email, '')) = ANY(%s)
+        """, (ident_keys, ident_keys, ident_keys))
         stats = cursor.fetchone() or {}
     finally:
         conn.close()
@@ -9516,6 +9562,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
 async def save_store_profile(request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
     uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
 
     handle = _validate_store_handle(payload.get("handle") or "")
     display_name = str(payload.get("display_name") or "").strip()[:120]
@@ -9537,13 +9584,13 @@ async def save_store_profile(request: Request, payload: dict):
     old_handle = None
     try:
         cursor.execute(
-            "SELECT user_id FROM creator_stores WHERE LOWER(handle) = %s AND user_id::text != %s::text LIMIT 1",
-            (handle, uid)
+            "SELECT user_id FROM creator_stores WHERE LOWER(handle) = %s AND NOT (LOWER(user_id::text) = ANY(%s)) LIMIT 1",
+            (handle, ident_keys)
         )
         if cursor.fetchone():
             raise HTTPException(status_code=409, detail=f"@{handle} is already claimed by another creator.")
 
-        cursor.execute("SELECT handle FROM creator_stores WHERE user_id::text = %s::text LIMIT 1", (uid,))
+        cursor.execute("SELECT handle FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1", (ident_keys,))
         prev_row = cursor.fetchone()
         if prev_row and prev_row.get("handle"):
             old_handle = prev_row["handle"]
@@ -9599,6 +9646,7 @@ async def save_store_profile(request: Request, payload: dict):
 async def update_store_product(file_id: str, request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
     uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
 
     is_listed = bool(payload.get("is_listed", False))
     product_title = str(payload.get("product_title") or "").strip()[:180]
@@ -9690,8 +9738,8 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT id, filename FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text LIMIT 1",
-            (file_id, uid)
+            "SELECT id, filename FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
+            (file_id, ident_keys)
         )
         existing = cursor.fetchone()
         if not existing:
@@ -9716,12 +9764,12 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 delivery_access_url = %s,
                 delivery_notes = %s,
                 sha256_hash = %s
-            WHERE id::text = %s::text AND user_id::text = %s::text
+            WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
             cover_image_url, price_usd, raw_currency, base_price, is_free, sort_order,
             product_type, platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
-            file_id, uid
+            file_id, ident_keys
         ))
         conn.commit()
     except HTTPException:
@@ -9777,6 +9825,7 @@ async def unpublish_storefront_product(file_id: str, request: Request):
 
     user_dict = _resolve_authenticated_store_user(request, explicit_uid)
     uid = str(user_dict["user_id"])
+    ident_keys = _user_ident_keys(user_dict, explicit_uid or "")
 
     def _unpublish_sync():
         conn = get_db()
@@ -9786,10 +9835,10 @@ async def unpublish_storefront_product(file_id: str, request: Request):
                 """
                 UPDATE drive_files
                 SET is_listed = FALSE
-                WHERE id::text = %s::text AND user_id::text = %s::text
+                WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
                 RETURNING id
                 """,
-                (str(file_id), uid),
+                (str(file_id), ident_keys),
             )
             row = cursor.fetchone()
             if not row:
@@ -9814,6 +9863,7 @@ async def unpublish_storefront_product(file_id: str, request: Request):
 async def create_store_coupon(request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
     uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
 
     code = str(payload.get("code") or "").strip().upper()
     if not re.match(r"^[A-Z0-9_-]{3,24}$", code):
@@ -9866,6 +9916,8 @@ async def create_store_coupon(request: Request, payload: dict):
 async def update_store_promo(promo_id: int, request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
     uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
+    ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
 
     discount_percent, max_uses = _validate_coupon_discount_and_uses(payload)
     expires_at = _parse_coupon_expiry(payload.get("expires_at"))
@@ -9874,8 +9926,8 @@ async def update_store_promo(promo_id: int, request: Request, payload: dict):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT id, code FROM store_coupons WHERE id::text = %s::text AND user_id::text = %s::text LIMIT 1",
-            (promo_id, uid),
+            "SELECT id, code FROM store_coupons WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
+            (promo_id, ident_keys),
         )
         existing = cursor.fetchone()
         if not existing:
@@ -9901,13 +9953,13 @@ async def update_store_promo(promo_id: int, request: Request, payload: dict):
                 target_categories = %s,
                 target_file_id = %s,
                 target_file_ids = %s
-            WHERE id::text = %s::text AND user_id::text = %s::text
+            WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
             RETURNING id, code, discount_percent, max_uses, used_count, expires_at, is_active,
                       scope_type, target_category, target_categories, target_file_id, target_file_ids
         """, (
             discount_percent, max_uses, expires_at,
             scope_type, target_category, target_categories_json, target_file_id, target_file_ids_json,
-            promo_id, uid,
+            promo_id, ident_keys,
         ))
         row = dict(cursor.fetchone())
         conn.commit()
@@ -9926,15 +9978,15 @@ async def update_store_promo(promo_id: int, request: Request, payload: dict):
 @app.patch("/api/store/coupons/{coupon_id}/toggle")
 async def toggle_store_coupon(coupon_id: int, request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
-    uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
     is_active = bool(payload.get("is_active", True))
 
     conn = get_db()
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "UPDATE store_coupons SET is_active = %s WHERE id::text = %s::text AND user_id::text = %s::text RETURNING id, is_active",
-            (is_active, coupon_id, uid)
+            "UPDATE store_coupons SET is_active = %s WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) RETURNING id, is_active",
+            (is_active, coupon_id, ident_keys)
         )
         row = cursor.fetchone()
         if not row:
@@ -9951,14 +10003,14 @@ async def toggle_store_coupon(coupon_id: int, request: Request, payload: dict):
 @app.delete("/api/store/coupons/{coupon_id}")
 async def delete_store_coupon(coupon_id: int, request: Request, user_id: Optional[str] = None):
     user_dict = _resolve_authenticated_store_user(request, user_id)
-    uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
 
     conn = get_db()
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "DELETE FROM store_coupons WHERE id::text = %s::text AND user_id::text = %s::text RETURNING id",
-            (coupon_id, uid)
+            "DELETE FROM store_coupons WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) RETURNING id",
+            (coupon_id, ident_keys)
         )
         row = cursor.fetchone()
         if not row:
@@ -9975,7 +10027,7 @@ async def delete_store_coupon(coupon_id: int, request: Request, user_id: Optiona
 @app.get("/api/store/ledger")
 async def get_store_ledger(request: Request, user_id: Optional[str] = None):
     user_dict = _resolve_authenticated_store_user(request, user_id)
-    uid = user_dict["user_id"]
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
 
     conn = get_db()
     cursor = conn.cursor()
@@ -9985,11 +10037,13 @@ async def get_store_ledger(request: Request, user_id: Optional[str] = None):
                    o.coupon_code, o.tx_ref, o.status, o.created_at,
                    COALESCE(df.product_title, df.filename, 'Deleted File') AS product_title
             FROM store_leads_orders o
-            LEFT JOIN drive_files df ON df.id::text = o.file_id::text AND df.user_id::text = o.creator_user_id::text
-            WHERE o.creator_user_id::text = %s::text
+            LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+            WHERE LOWER(o.creator_user_id::text) = ANY(%s)
+               OR LOWER(COALESCE(o.seller_id, '')) = ANY(%s)
+               OR LOWER(COALESCE(o.seller_email, '')) = ANY(%s)
             ORDER BY o.created_at DESC
             LIMIT 250
-        """, (uid,))
+        """, (ident_keys, ident_keys, ident_keys))
         rows = cursor.fetchall()
     finally:
         conn.close()
@@ -10148,9 +10202,9 @@ async def public_creator_storefront(request: Request, handle: str):
                        version_label,
                        sha256_hash
                 FROM drive_files
-                WHERE user_id::text = %s::text AND is_listed = TRUE
+                WHERE LOWER(user_id::text) = ANY(%s) AND is_listed = TRUE
                 ORDER BY sort_order ASC, created_at DESC
-            """, (store_row["user_id"],))
+            """, (_user_ident_keys(dict(store_row)),))
             product_rows = cursor.fetchall()
             bundle = {
                 "not_found": False,
@@ -10895,8 +10949,9 @@ async def get_user_transactions(request: Request, user_id: Optional[str] = None)
     user_dict = _resolve_authenticated_store_user(request, user_id)
     uid = str(user_dict.get("user_id") or "").strip()
     email = str(user_dict.get("email") or "").strip().lower()
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
 
-    def _fetch_transactions_sync(creator_uid: str, user_email: str):
+    def _fetch_transactions_sync(creator_uid: str, user_email: str, keys: List[str]):
         base_select = """
             SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.gateway, o.payment_provider,
                    o.amount, o.currency, o.coupon_code, o.unlock_token, o.status,
@@ -10909,7 +10964,7 @@ async def get_user_transactions(request: Request, user_id: Optional[str] = None)
             FROM store_leads_orders o
             LEFT JOIN drive_files df ON df.id::text = o.file_id::text
             LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
-            LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            LEFT JOIN creator_stores cs ON LOWER(cs.user_id::text) = LOWER(COALESCE(o.seller_id, o.creator_user_id)::text)
         """
         def _q_purchases():
             if not user_email:
@@ -10931,19 +10986,20 @@ async def get_user_transactions(request: Request, user_id: Optional[str] = None)
                 cur = c.cursor()
                 cur.execute(
                     base_select + """
-                    WHERE COALESCE(o.seller_id, o.creator_user_id)::text = %s::text
-                       OR (%s != '' AND LOWER(COALESCE(o.seller_email, '')) = LOWER(%s))
+                    WHERE LOWER(COALESCE(o.seller_id, o.creator_user_id)::text) = ANY(%s)
+                       OR LOWER(COALESCE(o.creator_user_id, '')::text) = ANY(%s)
+                       OR LOWER(COALESCE(o.seller_email, '')) = ANY(%s)
                     ORDER BY o.created_at DESC
                     LIMIT 250
                     """,
-                    (creator_uid, user_email, user_email),
+                    (keys, keys, keys),
                 )
                 return [dict(r) for r in cur.fetchall()]
             finally:
                 c.close()
         return _q_purchases, _q_sales
 
-    _q_purchases, _q_sales = _fetch_transactions_sync(uid, email)
+    _q_purchases, _q_sales = _fetch_transactions_sync(uid, email, ident_keys)
     purchases_raw, sales_raw = await asyncio.gather(
         asyncio.to_thread(_q_purchases),
         asyncio.to_thread(_q_sales),
