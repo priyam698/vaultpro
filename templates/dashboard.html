@@ -1808,6 +1808,7 @@ if (document.readyState === 'loading') {
           <td class="py-3 px-4 text-right space-x-1.5 shrink-0 whitespace-nowrap">
             <button onclick="openDriveStudio('${f.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer">Open</button>
             <button onclick="openStoreProductModal('${f.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 font-bold text-xs transition cursor-pointer" title="Publish or edit storefront listing">${listed ? 'Store ✓' : 'Publish'}</button>
+            ${listed ? `<button type="button" onclick="unpublishStoreProduct('${f.id}', false, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-300/70 font-bold text-xs transition cursor-pointer" title="Remove from public store (keeps file in Vault)">Unpublish</button>` : ''}
             <button onclick="openRenameModal('${f.id}', '${f.filename.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Rename</button>
             <button onclick="downloadFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Download</button>
             <button onclick="deleteFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold transition cursor-pointer">Delete</button>
@@ -5927,16 +5928,18 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 
-<!-- EDIT STOREFRONT PRODUCT MODAL -->
+<!-- EDIT STOREFRONT PRODUCT MODAL (Sticky Header + Scrollable Body + Sticky Footer) -->
 <div id="storeProductModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 p-4">
-  <div class="obsidian-card max-w-lg w-full rounded-3xl p-6 sm:p-7 border border-emerald-500/30 space-y-4 max-h-[92vh] overflow-y-auto custom-scroll">
-    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+  <div class="obsidian-card max-w-lg w-full rounded-3xl border border-emerald-500/30 max-h-[85vh] flex flex-col overflow-hidden">
+    <!-- Sticky Header -->
+    <div class="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
       <h3 class="text-sm font-black text-white">🛍️ Publish / Edit Store Listing</h3>
       <button type="button" onclick="closeStoreProductModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
     </div>
 
     <input type="hidden" id="spFileId">
-    <div class="space-y-3 text-xs">
+    <!-- Scrollable Body -->
+    <div class="px-6 py-4 space-y-3 text-xs flex-1 overflow-y-auto custom-scroll">
       <label class="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-400/30 px-3.5 py-2.5 cursor-pointer">
         <span class="font-bold text-emerald-300">Publish to Public Storefront</span>
         <input id="spIsListed" type="checkbox" class="accent-emerald-500 w-4 h-4">
@@ -6002,14 +6005,19 @@ document.addEventListener("DOMContentLoaded", () => {
         <button type="button" onclick="copyDirectBuyLink(document.getElementById('spFileId').value)" class="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold cursor-pointer">Copy Buy Link</button>
         <button type="button" onclick="openStoreEmbedModal(document.getElementById('spFileId').value)" class="flex-1 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 font-bold cursor-pointer">Embed Code</button>
       </div>
+    </div>
 
-      <div class="flex gap-2 pt-2 border-t border-white/10">
-        <button type="button" onclick="closeStoreProductModal()" class="flex-1 py-2.5 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 font-bold cursor-pointer">Cancel</button>
-        <button type="button" id="spSaveBtn" onclick="saveStoreProduct()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg cursor-pointer">Save &amp; Sync</button>
-      </div>
+    <!-- Sticky Action Footer -->
+    <div class="px-6 py-3.5 border-t border-white/10 flex flex-wrap items-center gap-2 text-xs shrink-0">
+      <button type="button" onclick="closeStoreProductModal()" class="flex-1 min-w-[90px] py-2.5 px-3 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 font-bold cursor-pointer">Cancel</button>
+      <button type="button" id="spUnpublishBtn" onclick="unpublishStoreProduct(document.getElementById('spFileId').value, true, this)" class="hidden flex-1 min-w-[140px] py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-600 font-bold cursor-pointer">Unpublish from Store</button>
+      <button type="button" id="spSaveBtn" onclick="saveStoreProduct()" class="flex-1 min-w-[110px] py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg cursor-pointer">Save &amp; Sync</button>
     </div>
   </div>
 </div>
+
+<!-- Transient Toast Notice for Storefront Actions -->
+<div id="sfToastBanner" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] px-5 py-3 rounded-2xl bg-[#0E0B2B] border border-purple-400/40 text-white text-xs font-bold shadow-2xl keep-white"></div>
 
 <!-- EXTERNAL STORE EMBED CODE MODAL -->
 <div id="storeEmbedModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 p-4">
@@ -6249,6 +6257,7 @@ function renderStorefrontManager() {
         <td class="py-3 px-3">${statusPill}</td>
         <td class="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
           <button type="button" onclick="openStoreProductModal('${sfEscape(p.id)}')" class="px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white font-bold cursor-pointer">Edit</button>
+          ${p.is_listed ? `<button type="button" onclick="unpublishStoreProduct('${sfEscape(p.id)}', false, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-300/70 text-rose-600 font-bold cursor-pointer">Unpublish</button>` : ''}
           <button type="button" onclick="copyDirectBuyLink('${sfEscape(p.id)}')" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-semibold cursor-pointer">Buy Link</button>
           <button type="button" onclick="openStoreEmbedModal('${sfEscape(p.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 font-semibold cursor-pointer">Embed</button>
         </td>
@@ -6536,11 +6545,64 @@ async function uploadStorefrontMediaFile(fileInput, targetInputId, btnId, previe
   }
 }
 
+function showSfToast(msg, isErr = false) {
+  const el = document.getElementById('sfToastBanner');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = isErr
+    ? 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] px-5 py-3 rounded-2xl bg-rose-700 border border-rose-300/60 text-white text-xs font-bold shadow-2xl keep-white'
+    : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] px-5 py-3 rounded-2xl bg-[#0E0B2B] border border-purple-400/40 text-white text-xs font-bold shadow-2xl keep-white';
+  el.classList.remove('hidden');
+  clearTimeout(window._sfToastTimer);
+  window._sfToastTimer = setTimeout(() => el.classList.add('hidden'), 3800);
+}
+
+async function unpublishStoreProduct(fileId, fromModal = false, btnEl = null) {
+  if (!fileId) return;
+  const origLabel = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Removing...'; }
+  const errBox = document.getElementById('spErrorBox');
+  if (fromModal && errBox) errBox.classList.add('hidden');
+  try {
+    const res = await fetch(`/api/storefront/unpublish/${encodeURIComponent(fileId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') || '' })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Could not unpublish item.');
+
+    // Instant in-place state update (zero full-page reload)
+    const vFile = (allFiles || []).find(f => String(f.id) === String(fileId));
+    if (vFile) vFile.is_listed = false;
+    const sFile = (sfState.products || []).find(p => String(p.id) === String(fileId));
+    if (sFile) sFile.is_listed = false;
+    const chk = document.getElementById('spIsListed');
+    if (fromModal && chk) chk.checked = false;
+
+    renderFiles(allFiles);
+    if (document.getElementById('sfProductsTableBody')) renderStorefrontManager();
+    if (fromModal) closeStoreProductModal();
+    showSfToast('Removed from your public store. Your file is still safe in Cloud Vault.');
+  } catch (err) {
+    if (fromModal && errBox) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    } else {
+      showSfToast(err.message || 'Unpublish failed.', true);
+    }
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origLabel || (fromModal ? 'Unpublish from Store' : 'Unpublish'); }
+  }
+}
+
 function openStoreProductModal(fileId) {
   const file = (sfState.products || []).find(p => p.id === fileId) || (allFiles || []).find(f => f.id === fileId);
   if (!file) return;
   document.getElementById('spFileId').value = file.id;
   document.getElementById('spIsListed').checked = Boolean(file.is_listed);
+  const unpubBtn = document.getElementById('spUnpublishBtn');
+  if (unpubBtn) unpubBtn.classList.toggle('hidden', !Boolean(file.is_listed));
   document.getElementById('spTitle').value = file.product_title || file.filename || '';
   document.getElementById('spCategory').value = file.category || 'General';
   document.getElementById('spSortOrder').value = file.sort_order || 0;

@@ -8082,6 +8082,56 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     }
 
 
+@app.post("/api/storefront/unpublish/{file_id}")
+async def unpublish_storefront_product(file_id: str, request: Request):
+    """
+    Instantly removes a Vault file from the creator's public storefront (/store/@handle)
+    and embed cards while preserving the file, saved metadata, and all order history.
+    """
+    explicit_uid = request.query_params.get("user_id")
+    if not explicit_uid:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                explicit_uid = body.get("user_id")
+        except Exception:
+            explicit_uid = None
+
+    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
+    uid = str(user_dict["user_id"])
+
+    def _unpublish_sync():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                UPDATE drive_files
+                SET is_listed = FALSE
+                WHERE id::text = %s::text AND user_id::text = %s::text
+                RETURNING id
+                """,
+                (str(file_id), uid),
+            )
+            row = cursor.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
+            conn.commit()
+            return str(row["id"])
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=500, detail=f"Failed to unpublish item: {str(e)}")
+        finally:
+            conn.close()
+
+    updated_id = await asyncio.to_thread(_unpublish_sync)
+    await asyncio.to_thread(_invalidate_store_cache_by_user, uid)
+    return {"status": "ok", "file_id": updated_id, "is_published": False}
+
+
 @app.post("/api/store/coupons")
 async def create_store_coupon(request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
