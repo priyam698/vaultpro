@@ -199,6 +199,39 @@
       stroke: currentColor !important;
       opacity: 1 !important;
     }
+
+    /* High-contrast Google OAuth button, divider & footer helper text on dark auth card */
+    html body .auth-card button.auth-google-btn,
+    html body.light-theme .auth-card.day-dark-panel button.auth-google-btn {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      color: #0f172a !important;
+      border: 1px solid rgba(203, 213, 225, 0.9) !important;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18) !important;
+    }
+    html body .auth-card button.auth-google-btn:hover,
+    html body.light-theme .auth-card.day-dark-panel button.auth-google-btn:hover {
+      background: #f1f5f9 !important;
+      background-color: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+    html body .auth-card button.auth-google-btn span,
+    html body.light-theme .auth-card.day-dark-panel button.auth-google-btn span {
+      color: #0f172a !important;
+    }
+    html body .auth-card .auth-or-divider,
+    html body.light-theme .auth-card.day-dark-panel .auth-or-divider,
+    html body .auth-card .auth-or-divider span,
+    html body.light-theme .auth-card.day-dark-panel .auth-or-divider span {
+      color: #94a3b8 !important;
+    }
+    html body .auth-card .auth-footer-text,
+    html body.light-theme .auth-card.day-dark-panel .auth-footer-text,
+    html body .auth-card #toggleText,
+    html body.light-theme .auth-card.day-dark-panel #toggleText {
+      color: #cbd5e1 !important;
+      opacity: 1 !important;
+    }
   </style>
 </head>
 <body class="min-h-screen flex items-center justify-center p-4 relative light-theme">
@@ -251,9 +284,25 @@
         Sign In
       </button>
 
+      <div class="auth-or-divider flex items-center gap-3 py-0.5">
+        <div class="h-px flex-1 bg-white/15"></div>
+        <span class="text-[11px] font-medium uppercase tracking-wider">or</span>
+        <div class="h-px flex-1 bg-white/15"></div>
+      </div>
+
+      <button type="button" id="googleAuthBtn" onclick="handleGoogleAuth()" class="auth-google-btn w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2.5 transition active:scale-[0.98] cursor-pointer">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+          <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.095.73-2.5 1.16-4.225 1.16-3.245 0-5.99-2.19-6.97-5.13H1.02v3.14C3.055 21.19 7.215 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.03 14.02A7.19 7.19 0 014.65 12c0-.7.12-1.39.38-2.02V6.84H1.02A11.99 11.99 0 000 12c0 1.94.465 3.77 1.02 5.16l4.01-3.14z"/>
+          <path fill="#EA4335" d="M12 4.85c1.795 0 3.405.62 4.675 1.83l3.5-3.5C18.075 1.19 15.295 0 12 0 7.215 0 3.055 2.81 1.02 6.84l4.01 3.14C6.01 7.04 8.755 4.85 12 4.85z"/>
+        </svg>
+        <span id="googleAuthBtnText">Continue with Google</span>
+      </button>
+
       <p id="authMsg" class="text-xs text-center font-medium hidden"></p>
 
-      <div class="text-center text-xs opacity-75 pt-2">
+      <div class="auth-footer-text text-center text-xs pt-2">
         <span id="toggleText">Don't have an account?</span>
         <button onclick="toggleMode()" id="toggleBtn" class="text-indigo-400 font-semibold hover:underline ml-1 cursor-pointer">Create Account</button>
       </div>
@@ -332,6 +381,88 @@
 
     let isSignup = false, issignup = false, isSignUp = false;
     let recoveryTokens = { access_token: null, refresh_token: null, type: null };
+    let oauthFinalizeStarted = false;
+
+    function isRecoveryUrlContext(parsed) {
+      const p = parsed || parseRecoveryParams();
+      return p.type === 'recovery';
+    }
+
+    function finalizeSupabaseLogin(user, sessionToken, { forceWelcome = false, defaultRedirect = "/" } = {}) {
+      if (!user || !user.id) return;
+      const userId = user.id;
+      const userEmail = user.email || '';
+
+      persistAuthSession(userId, userEmail, sessionToken || null);
+
+      let shouldSendWelcome = forceWelcome;
+      if (!shouldSendWelcome && user.created_at && user.last_sign_in_at) {
+        const createdMs = Date.parse(user.created_at);
+        const lastSignInMs = Date.parse(user.last_sign_in_at);
+        if (!Number.isNaN(createdMs) && !Number.isNaN(lastSignInMs) && Math.abs(lastSignInMs - createdMs) < 60000) {
+          shouldSendWelcome = true;
+        }
+      }
+
+      if (shouldSendWelcome && userEmail) {
+        const welcomeFlag = `zephyr_welcome_sent_${userId}`;
+        if (!localStorage.getItem(welcomeFlag)) {
+          localStorage.setItem(welcomeFlag, '1');
+          fetch('/api/email/welcome', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: userEmail }),
+            keepalive: true
+          }).catch(err => console.error("Welcome email dispatch failed:", err));
+        }
+      }
+
+      try { sessionStorage.removeItem('zephyr_oauth_pending'); } catch (_) {}
+
+      const nextUrl = sessionStorage.getItem('zephyr_post_login_redirect');
+      if (nextUrl && nextUrl.startsWith('/')) {
+        sessionStorage.removeItem('zephyr_post_login_redirect');
+        window.location.href = nextUrl;
+      } else {
+        window.location.href = defaultRedirect;
+      }
+    }
+
+    async function handleGoogleAuth() {
+      const btn = document.getElementById('googleAuthBtn');
+      const label = document.getElementById('googleAuthBtnText');
+      if (btn) btn.disabled = true;
+      if (label) label.innerText = "Redirecting to Google...";
+      showMsg('authMsg', "Connecting to Google...", "text-amber-400");
+      try { sessionStorage.setItem('zephyr_oauth_pending', '1'); } catch (_) {}
+
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth`
+        }
+      });
+
+      if (error) {
+        try { sessionStorage.removeItem('zephyr_oauth_pending'); } catch (_) {}
+        if (btn) btn.disabled = false;
+        if (label) label.innerText = "Continue with Google";
+        showMsg('authMsg', error.message || "Could not start Google sign-in.", "text-rose-400");
+      }
+    }
+
+    function formatSupabaseUrlError(parsed) {
+      const errCode = (parsed.error_code || '').toLowerCase();
+      const errRaw = (parsed.error || '').toLowerCase();
+      let desc = parsed.error_description ? decodeURIComponent(parsed.error_description.replace(/\+/g, ' ')) : '';
+      const descLower = desc.toLowerCase();
+      if (errCode === 'otp_expired' || descLower.includes('expired') || descLower.includes('invalid or has expired')) {
+        return 'This password reset link has expired or was already used. Please click "Forgot password?" to request a new one.';
+      }
+      if (desc) return desc;
+      if (errRaw === 'access_denied') return 'Sign-in was canceled or denied. Please try again.';
+      return parsed.error ? `Authentication error: ${parsed.error}` : '';
+    }
 
     function togglePasswordVisibility(inputId, btn) {
       const input = document.getElementById(inputId);
@@ -362,16 +493,30 @@
         access_token: hashParams.get('access_token') || queryParams.get('access_token'),
         refresh_token: hashParams.get('refresh_token') || queryParams.get('refresh_token'),
         type: hashParams.get('type') || queryParams.get('type'),
+        code: queryParams.get('code'),
+        error: hashParams.get('error') || queryParams.get('error'),
+        error_code: hashParams.get('error_code') || queryParams.get('error_code'),
         error_description: hashParams.get('error_description') || queryParams.get('error_description'),
         hasDoubleHash: rawHash.indexOf('#', 1) !== -1,
         normalizedHash,
       };
     }
 
-    // Listen for PASSWORD_RECOVERY events emitted by Supabase Auth
-    sb.auth.onAuthStateChange((event) => {
+    // Listen for PASSWORD_RECOVERY and OAuth SIGNED_IN events emitted by Supabase Auth
+    sb.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         showNewPasswordView();
+        return;
+      }
+      if (event === 'SIGNED_IN' && session?.user && !oauthFinalizeStarted) {
+        const parsedNow = parseRecoveryParams();
+        const oauthPending = sessionStorage.getItem('zephyr_oauth_pending') === '1';
+        const isOAuthReturn = oauthPending || Boolean(parsedNow.code) || (Boolean(parsedNow.access_token) && parsedNow.type !== 'recovery');
+        if (isOAuthReturn && !isRecoveryUrlContext(parsedNow) && !parsedNow.error && !parsedNow.error_description) {
+          oauthFinalizeStarted = true;
+          showMsg('authMsg', "Signing you in...", "text-emerald-400");
+          finalizeSupabaseLogin(session.user, session.access_token || null, { defaultRedirect: "/dashboard" });
+        }
       }
     });
 
@@ -389,17 +534,24 @@
         } catch (_) {}
       }
 
+      if (parsed.error || parsed.error_code || parsed.error_description) {
+        try { sessionStorage.removeItem('zephyr_oauth_pending'); } catch (_) {}
+        const friendlyError = formatSupabaseUrlError(parsed);
+        if (parsed.type === 'recovery') {
+          showNewPasswordView();
+          showMsg('newPassMsg', friendlyError, 'text-rose-400');
+        } else {
+          showMsg('authMsg', friendlyError, 'text-rose-400');
+        }
+        return;
+      }
+
       if (parsed.type === 'recovery') {
         showNewPasswordView();
       }
 
-      if (parsed.error_description && parsed.type === 'recovery') {
-        showMsg('newPassMsg', decodeURIComponent(parsed.error_description.replace(/\+/g, ' ')) + ' Please request a new reset link.', 'text-rose-400');
-        return;
-      }
-
       if (parsed.access_token && parsed.refresh_token) {
-        const { error: sessErr } = await sb.auth.setSession({
+        const { data: setData, error: sessErr } = await sb.auth.setSession({
           access_token: parsed.access_token,
           refresh_token: parsed.refresh_token,
         });
@@ -408,7 +560,27 @@
           if (sessErr) {
             showMsg('newPassMsg', 'This password reset link has expired or is invalid. Please request a new reset link.', 'text-rose-400');
           }
+          return;
         }
+        if (!sessErr && setData?.session?.user && !oauthFinalizeStarted) {
+          oauthFinalizeStarted = true;
+          showMsg('authMsg', "Signing you in...", "text-emerald-400");
+          finalizeSupabaseLogin(setData.session.user, setData.session.access_token || null, { defaultRedirect: "/dashboard" });
+          return;
+        }
+      }
+
+      // Handle PKCE Google OAuth return (?code=...) or returning OAuth redirect with active Supabase session
+      const oauthPending = sessionStorage.getItem('zephyr_oauth_pending') === '1';
+      if ((oauthPending || parsed.code) && parsed.type !== 'recovery' && !oauthFinalizeStarted) {
+        try {
+          const { data: sessData } = await sb.auth.getSession();
+          if (sessData?.session?.user) {
+            oauthFinalizeStarted = true;
+            showMsg('authMsg', "Signing you in...", "text-emerald-400");
+            finalizeSupabaseLogin(sessData.session.user, sessData.session.access_token || null, { defaultRedirect: "/dashboard" });
+          }
+        } catch (_) {}
       }
     });
 
@@ -482,30 +654,28 @@
       if (res.error) {
         showMsg('authMsg', res.error.message, "text-rose-400");
       } else {
-        const userId = res.data?.user?.id;
-        const userEmail = res.data?.user?.email || email;
+        const userObj = res.data?.user || { id: null, email };
         const token = res.data?.session?.access_token || null;
-
-        if (userId) {
-            persistAuthSession(userId, userEmail, token);
-        }
-
-        // Trigger welcome email for new signups
-        if (isSignup && userEmail) {
+        if (userObj.id) {
+          oauthFinalizeStarted = true;
+          finalizeSupabaseLogin(userObj, token, { forceWelcome: Boolean(isSignup) });
+        } else {
+          // Email confirmation signup flow where session/id isn't immediately issued
+          if (isSignup && (userObj.email || email)) {
             fetch('/api/email/welcome', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: userEmail }),
-                keepalive: true
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: userObj.email || email }),
+              keepalive: true
             }).catch(err => console.error("Welcome email dispatch failed:", err));
-        }
-
-        const nextUrl = sessionStorage.getItem('zephyr_post_login_redirect');
-        if (nextUrl && nextUrl.startsWith('/')) {
+          }
+          const nextUrl = sessionStorage.getItem('zephyr_post_login_redirect');
+          if (nextUrl && nextUrl.startsWith('/')) {
             sessionStorage.removeItem('zephyr_post_login_redirect');
             window.location.href = nextUrl;
-        } else {
+          } else {
             window.location.href = "/";
+          }
         }
       }
     }
