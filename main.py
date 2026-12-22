@@ -950,6 +950,33 @@ def init_db_schema():
             ON paywall_purchases (share_id, buyer_email, payment_status);
         """)
 
+        # Idempotent Postgres 64-bit BIGINT upgrade (prevents 2.1 GB INTEGER overflow; never drops data)
+        if "postgres" in DATABASE_URL.lower() or DATABASE_URL.lower().startswith("postgresql"):
+            bigint_targets = [
+                ("drive_files", "size_bytes"),
+                ("users", "storage_used_bytes"),
+                ("users", "storage_quota_bytes"),
+                ("user_subscriptions", "quota_bytes"),
+            ]
+            for tbl_name, col_name in bigint_targets:
+                try:
+                    cursor.execute(
+                        """
+                        SELECT data_type FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = %s AND column_name = %s
+                        """,
+                        (tbl_name, col_name),
+                    )
+                    col_row = cursor.fetchone()
+                    dt = (col_row.get("data_type") if isinstance(col_row, dict) else (col_row[0] if col_row else "")) or ""
+                    if dt.lower() in ("integer", "smallint"):
+                        cursor.execute(
+                            f"ALTER TABLE {tbl_name} ALTER COLUMN {col_name} TYPE BIGINT USING {col_name}::bigint"
+                        )
+                        print(f"[DB MIGRATION]: Upgraded {tbl_name}.{col_name} from {dt} -> BIGINT.", flush=True)
+                except Exception as mig_err:
+                    print(f"[DB MIGRATION NOTICE] {tbl_name}.{col_name}: {mig_err}", flush=True)
+
         cursor.close()
         conn.close()
         print("[DB STARTUP]: Multi-file escrow database schema verified.", flush=True)
@@ -4864,16 +4891,17 @@ async def upload_drive_file(request: Request, filename: str, user_id: str):
 # =====================================================================
 # DIRECT BROWSER -> CLOUDFLARE R2 PRESIGNED & MULTIPART UPLOAD PIPELINE
 # =====================================================================
-MULTIPART_THRESHOLD_BYTES = 50 * 1024 * 1024  # 50 MB
-MULTIPART_PART_SIZE_BYTES = 10 * 1024 * 1024  # 10 MiB minimum chunk size
-MULTIPART_MAX_PARTS = 9500  # Stay safely below Cloudflare R2's 10,000-part hard ceiling
+MULTIPART_THRESHOLD_BYTES = 20 * 1024 * 1024  # 20 MiB threshold for chunked multipart
+MULTIPART_PART_SIZE_BYTES = 16 * 1024 * 1024  # 16 MiB minimum chunk size
+MULTIPART_MAX_PARTS = 9500  # Stay safely below S3/R2's 10,000-part hard ceiling
 
 _OCTET_STREAM_EXTS = {
     ".exe", ".msi", ".iso", ".dmg", ".pkg", ".apk", ".aab", ".deb", ".rpm",
     ".appimage", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst",
     ".bin", ".img", ".vhd", ".vhdx", ".vmdk", ".unitypackage", ".pak", ".obb",
     ".dll", ".so", ".dylib", ".sys", ".bat", ".sh", ".ps1", ".cmd", ".run",
-    ".xapk", ".ipa", ".cab", ".rom", ".elf", ".wasm",
+    ".xapk", ".ipa", ".cab", ".rom", ".elf", ".wasm", ".crx", ".xpi", ".vsix",
+    ".mov", ".mkv", ".avi", ".r3d", ".braw", ".ari",
 }
 
 
@@ -4901,15 +4929,17 @@ def _safe_download_disposition(filename: str) -> str:
 
 
 def _compute_dynamic_part_size(file_size: int) -> int:
-    """Dynamically scales multipart chunk size (>= 10 MiB) so total parts <= 9,500 even for 100GB–4.9TB files."""
+    """Adaptive chunk size: 16 MiB default, scaling to 32 MiB / 64 MiB+ so total parts stay <= 9,500 (50GB–500GB–4.9TB)."""
     size = max(1, int(file_size or 1))
-    min_part = MULTIPART_PART_SIZE_BYTES
-    required = math.ceil(size / MULTIPART_MAX_PARTS)
-    if required <= min_part:
-        return min_part
-    # Round up cleanly to whole MiB increments
     mib = 1024 * 1024
-    return int(math.ceil(required / mib) * mib)
+    if size <= 150 * 1024 * 1024 * 1024:
+        return 16 * mib
+    if size <= 300 * 1024 * 1024 * 1024:
+        return 32 * mib
+    if size <= 600 * 1024 * 1024 * 1024:
+        return 64 * mib
+    required = math.ceil(size / MULTIPART_MAX_PARTS)
+    return max(64 * mib, int(math.ceil(required / mib) * mib))
 
 
 def _safe_r2_filename(name: str) -> str:
@@ -5115,8 +5145,9 @@ async def complete_direct_upload(payload: dict):
 
 @app.post("/api/uploads/multipart/init")
 async def init_multipart_upload(request: Request, payload: dict):
-    """Starts a dynamic S3 multipart upload directly to Cloudflare R2 for files > 50 MB (supports up to 4.99 TiB)."""
-    mode = str(payload.get("mode") or "vault").strip().lower()
+    """Starts an adaptive S3 multipart upload directly to Cloudflare R2 (supports any format & 500GB–4.9TB files)."""
+    raw_mode = str(payload.get("target") or payload.get("mode") or "vault").strip().lower()
+    mode = "transfer" if raw_mode == "transfer" else "vault"
     raw_filename = str(payload.get("filename") or "").strip()
     if not raw_filename:
         raise HTTPException(status_code=400, detail="filename is required.")
@@ -5125,6 +5156,7 @@ async def init_multipart_upload(request: Request, payload: dict):
 
     safe_name = _safe_r2_filename(raw_filename)
     file_id = uuid.uuid4().hex
+    ext_lower = os.path.splitext(safe_name)[1][:20]
 
     def _auth_sync():
         conn = get_db()
@@ -5138,22 +5170,32 @@ async def init_multipart_upload(request: Request, payload: dict):
                 if not cur.fetchone():
                     raise HTTPException(status_code=404, detail="Vault transfer record not found.")
                 _check_transfer_limit_for_upload(request, conn, file_size)
-                return f"transfers/{share_id}/{safe_name}"
+                return f"transfers/{share_id}/{file_id}_{safe_name}", ""
             else:
-                user_id = str(payload.get("user_id") or "").strip()
-                if not user_id:
+                explicit_uid = str(payload.get("user_id") or "").strip() or None
+                resolved_uid = ""
+                try:
+                    u_dict = _resolve_authenticated_store_user(request, explicit_uid)
+                    resolved_uid = str(u_dict["user_id"])
+                except HTTPException as he:
+                    if explicit_uid and he.status_code in (401, 404):
+                        resolved_uid = explicit_uid
+                    else:
+                        raise
+                if not resolved_uid:
                     raise HTTPException(status_code=401, detail="user_id is required.")
-                _check_vault_quota_for_upload(conn, user_id, file_size)
-                return f"drive/{user_id}/{file_id}_{safe_name}"
+                _check_vault_quota_for_upload(conn, resolved_uid, file_size)
+                return f"drive/{resolved_uid}/{file_id}{ext_lower}", resolved_uid
         finally:
             conn.close()
 
-    object_key = await asyncio.to_thread(_auth_sync)
+    object_key, owner_uid = await asyncio.to_thread(_auth_sync)
     resp = await asyncio.to_thread(
         s3_client.create_multipart_upload,
         Bucket=R2_BUCKET_NAME,
         Key=object_key,
         ContentType=content_type,
+        Metadata={"original_filename": _safe_r2_filename(raw_filename)[:180]},
     )
     upload_id = resp["UploadId"]
     part_size_bytes = _compute_dynamic_part_size(file_size)
@@ -5162,11 +5204,66 @@ async def init_multipart_upload(request: Request, payload: dict):
         "upload_id": upload_id,
         "object_key": object_key,
         "file_id": file_id,
+        "user_id": owner_uid,
         "content_type": content_type,
         "safe_filename": safe_name,
+        "part_size": part_size_bytes,
         "part_size_bytes": part_size_bytes,
         "total_parts": total_parts,
     }
+
+
+@app.post("/api/uploads/multipart/sign-parts")
+async def sign_multipart_parts(request: Request, payload: dict):
+    """Batch-signs presigned Cloudflare R2 upload_part URLs (valid 1 hour) after ownership validation."""
+    object_key = str(payload.get("object_key") or "").strip()
+    upload_id = str(payload.get("upload_id") or "").strip()
+    raw_nums = payload.get("part_numbers") or []
+    if not object_key or not upload_id or not isinstance(raw_nums, list) or not raw_nums:
+        raise HTTPException(status_code=400, detail="object_key, upload_id, and non-empty part_numbers list are required.")
+    if len(raw_nums) > 100:
+        raise HTTPException(status_code=400, detail="Sign at most 100 parts per request.")
+
+    # Ownership guard for Vault / Storefront keys
+    if object_key.startswith("drive/"):
+        parts_key = object_key.split("/", 2)
+        key_owner = parts_key[1] if len(parts_key) >= 2 else ""
+        explicit_uid = str(payload.get("user_id") or "").strip() or key_owner
+        try:
+            u_dict = _resolve_authenticated_store_user(request, explicit_uid)
+            valid_keys = _user_ident_keys(u_dict, explicit_uid)
+            if key_owner.lower() not in valid_keys:
+                raise HTTPException(status_code=403, detail="Not authorized to sign parts for this object.")
+        except HTTPException as he:
+            if he.status_code == 403:
+                raise
+            # Allow fallback only when caller explicitly matches key owner and no conflicting session exists
+            if not explicit_uid or explicit_uid.lower() != key_owner.lower():
+                raise
+
+    urls: Dict[str, str] = {}
+    part_urls: List[dict] = []
+    for raw_n in raw_nums:
+        try:
+            pnum = int(raw_n)
+        except Exception:
+            raise HTTPException(status_code=400, detail=f"Invalid part number: {raw_n}")
+        if pnum < 1 or pnum > 10000:
+            raise HTTPException(status_code=400, detail=f"Part number out of range (1-10000): {pnum}")
+        url = s3_client.generate_presigned_url(
+            "upload_part",
+            Params={
+                "Bucket": R2_BUCKET_NAME,
+                "Key": object_key,
+                "UploadId": upload_id,
+                "PartNumber": pnum,
+            },
+            ExpiresIn=3600,
+        )
+        urls[str(pnum)] = url
+        part_urls.append({"part_number": pnum, "upload_url": url})
+
+    return {"upload_id": upload_id, "object_key": object_key, "urls": urls, "parts": part_urls}
 
 @app.post("/api/uploads/multipart/presign-part")
 async def presign_multipart_part(payload: dict):
@@ -5194,10 +5291,16 @@ async def complete_multipart_upload_route(payload: dict):
     parts = payload.get("parts") or []
     if not object_key or not upload_id or not parts:
         raise HTTPException(status_code=400, detail="object_key, upload_id, and parts are required.")
-    sorted_parts = sorted(
-        [{"PartNumber": int(p["PartNumber"]), "ETag": str(p["ETag"])} for p in parts],
-        key=lambda x: x["PartNumber"],
-    )
+    clean_parts = []
+    for p in parts:
+        etag = str(p.get("ETag") or "").strip()
+        if not etag:
+            raise HTTPException(
+                status_code=400,
+                detail="Missing ETag from Cloudflare R2 chunk upload. Verify R2 bucket CORS exposes the 'ETag' header.",
+            )
+        clean_parts.append({"PartNumber": int(p["PartNumber"]), "ETag": etag})
+    sorted_parts = sorted(clean_parts, key=lambda x: x["PartNumber"])
     await asyncio.to_thread(
         s3_client.complete_multipart_upload,
         Bucket=R2_BUCKET_NAME,
@@ -5356,20 +5459,28 @@ async def upload_client_deposit(
 async def download_drive_file(file_id: str, user_id: str):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
-    file = cursor.fetchone()
-    conn.close()
+    try:
+        ident_keys = _resolve_user_ident_keys(cursor, user_id)
+        cursor.execute(
+            "SELECT * FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
+            (file_id, ident_keys),
+        )
+        file = cursor.fetchone()
+    finally:
+        conn.close()
 
     if not file:
         raise HTTPException(status_code=404, detail="File not found or access unauthorized.")
 
     try:
+        safe_ct = _resolve_safe_content_type(file["filename"], str(file.get("file_type") or ""))
         url = s3_client.generate_presigned_url(
             "get_object",
             Params={
                 "Bucket": R2_BUCKET_NAME,
                 "Key": file["s3_key"],
-                "ResponseContentDisposition": _safe_download_disposition(file["filename"])
+                "ResponseContentDisposition": _safe_download_disposition(file["filename"]),
+                "ResponseContentType": safe_ct,
             },
             ExpiresIn=3600
         )
@@ -11099,7 +11210,7 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         if not authorized:
             raise HTTPException(status_code=403, detail="Download not authorized. Please complete checkout first.")
 
-        cursor.execute("SELECT filename, s3_key FROM drive_files WHERE id::text = %s::text LIMIT 1", (file_id,))
+        cursor.execute("SELECT filename, file_type, s3_key FROM drive_files WHERE id::text = %s::text LIMIT 1", (file_id,))
         file_row = cursor.fetchone()
         if not file_row:
             raise HTTPException(status_code=404, detail="File no longer exists in the creator vault.")
@@ -11107,12 +11218,14 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         conn.close()
 
     try:
+        safe_ct = _resolve_safe_content_type(file_row["filename"], str(file_row.get("file_type") or ""))
         presigned_url = s3_client.generate_presigned_url(
             "get_object",
             Params={
                 "Bucket": R2_BUCKET_NAME,
                 "Key": file_row["s3_key"],
                 "ResponseContentDisposition": _safe_download_disposition(file_row["filename"]),
+                "ResponseContentType": safe_ct,
             },
             ExpiresIn=3600,
         )

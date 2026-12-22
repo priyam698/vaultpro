@@ -1174,9 +1174,14 @@
               </div>
 
               <div id="progressBox" class="hidden space-y-1.5 pt-1">
-                <div class="flex justify-between text-xs font-bold">
-                  <span id="progressStatus">Preparing payload...</span>
-                  <span id="progressPercent" class="font-mono text-indigo-400 font-black">0%</span>
+                <div class="flex justify-between items-center gap-2 text-xs font-bold">
+                  <span id="progressStatus" class="truncate">Preparing payload...</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span id="progressPercent" class="font-mono text-indigo-400 font-black">0%</span>
+                    <button type="button" id="transferCancelBtn" onclick="cancelActiveTransferUpload()" class="hidden px-2 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 text-[10px] font-bold transition cursor-pointer">
+                      Cancel
+                    </button>
+                  </div>
                 </div>
                 <div class="w-full h-2 bg-black/60 rounded-full overflow-hidden border border-slate-400/20">
                   <div id="progressBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 rounded-full transition-all duration-150" style="width: 0%"></div>
@@ -4482,16 +4487,59 @@ function saveZephyrDraft() {
           });
         }
 
+        function _fmtTxBytes(bytes) {
+          const b = Math.max(0, Number(bytes || 0));
+          if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+          if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+          return `${Math.round(b / 1024)} KB`;
+        }
+
+        function _fmtTxEta(sec) {
+          if (!isFinite(sec) || sec <= 0) return "";
+          const s = Math.round(sec);
+          if (s < 60) return `${s}s left`;
+          const m = Math.floor(s / 60);
+          return m < 60 ? `${m}m ${s % 60}s left` : `${Math.floor(m / 60)}h ${m % 60}m left`;
+        }
+
+        window._activeTxUpload = { cancelled: false, xhrs: new Set(), multipart: null };
+        window.cancelActiveTransferUpload = function () {
+          window._activeTxUpload.cancelled = true;
+          for (const x of window._activeTxUpload.xhrs) {
+            try { x.abort(); } catch (_) {}
+          }
+          window._activeTxUpload.xhrs.clear();
+          const mp = window._activeTxUpload.multipart;
+          window._activeTxUpload.multipart = null;
+          if (mp && mp.upload_id) {
+            fetch("/api/uploads/multipart/abort", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ object_key: mp.object_key, upload_id: mp.upload_id })
+            }).catch(() => {});
+          }
+          const cb = document.getElementById("transferCancelBtn");
+          if (cb) cb.classList.add("hidden");
+          progressStatus.innerText = "Upload canceled";
+          progressPercent.innerText = "0%";
+          progressBar.style.width = "0%";
+        };
+        const _txCancelBtn = document.getElementById("transferCancelBtn");
+        if (_txCancelBtn) _txCancelBtn.classList.remove("hidden");
+
         function _updateTransferProgress(currentLoaded, labelPrefix) {
           const pct = Math.min(96, Math.round((currentLoaded / Math.max(1, overallSize)) * 86) + 10);
           const elapsed = Math.max(0.05, (performance.now() - _txStartTs) / 1000);
-          const mbps = (currentLoaded / (1024 * 1024)) / elapsed;
+          const bps = currentLoaded / elapsed;
+          const mbps = bps / (1024 * 1024);
+          const eta = bps > 0 ? _fmtTxEta((overallSize - currentLoaded) / bps) : "";
           progressBar.style.width = `${pct}%`;
           progressPercent.innerText = `${pct}%`;
-          progressStatus.innerText = `${labelPrefix} • ${mbps.toFixed(1)} MB/s`;
+          progressStatus.innerText = `${labelPrefix} • ${_fmtTxBytes(currentLoaded)}/${_fmtTxBytes(overallSize)} • ${mbps.toFixed(1)} MB/s${eta ? " • " + eta : ""}`;
         }
 
         for (let i = 0; i < selectedFiles.length; i++) {
+          if (window._activeTxUpload.cancelled) break;
           const file = selectedFiles[i];
           const safeName = (file.webkitRelativePath || file.name).replace(/[^a-zA-Z0-9_\-\.]/g, "_");
           const contentType = file.type || "application/octet-stream";
@@ -4499,12 +4547,13 @@ function saveZephyrDraft() {
           progressStatus.innerText = `${lbl}...`;
 
           try {
-            if (file.size > 25 * 1024 * 1024) {
-              // Parallel 10 MB S3 multipart direct upload to R2
+            if (file.size > 20 * 1024 * 1024) {
+              // Adaptive memory-safe S3 multipart direct upload to R2 via file.slice()
               const initRes = await fetch("/api/uploads/multipart/init", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
+                  target: "transfer",
                   mode: "transfer",
                   share_id: data.share_id,
                   filename: safeName,
@@ -4514,50 +4563,113 @@ function saveZephyrDraft() {
               });
               const initData = await initRes.json();
               if (!initRes.ok) throw new Error(initData.detail || "Multipart init failed");
-              const partSize = initData.part_size_bytes || (10 * 1024 * 1024);
+              window._activeTxUpload.multipart = { object_key: initData.object_key, upload_id: initData.upload_id };
+
+              const partSize = initData.part_size || initData.part_size_bytes || (16 * 1024 * 1024);
               const totalParts = initData.total_parts;
               const partLoaded = new Array(totalParts).fill(0);
+              const urlCache = new Map();
               const partsOut = [];
               let nextPart = 1;
+              const MAX_RETRIES = 5;
+              const BACKOFF = [800, 1600, 3200, 6400, 12000];
+
+              async function getTxPartUrl(pNum) {
+                if (urlCache.has(pNum)) return urlCache.get(pNum);
+                const nums = [];
+                for (let n = pNum; n <= Math.min(totalParts, pNum + 49); n++) {
+                  if (!urlCache.has(n)) nums.push(n);
+                }
+                const prRes = await fetch("/api/uploads/multipart/sign-parts", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ object_key: initData.object_key, upload_id: initData.upload_id, part_numbers: nums })
+                });
+                const prData = await prRes.json();
+                if (!prRes.ok) throw new Error(prData.detail || "Part sign failed");
+                Object.entries(prData.urls || {}).forEach(([k, u]) => urlCache.set(Number(k), u));
+                if (!urlCache.has(pNum)) throw new Error(`Missing URL for part ${pNum}`);
+                return urlCache.get(pNum);
+              }
 
               async function txWorker() {
-                while (nextPart <= totalParts) {
+                while (nextPart <= totalParts && !window._activeTxUpload.cancelled) {
                   const pNum = nextPart++;
                   const start = (pNum - 1) * partSize;
                   const chunk = file.slice(start, Math.min(file.size, start + partSize));
-                  const prRes = await fetch("/api/uploads/multipart/presign-part", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ object_key: initData.object_key, upload_id: initData.upload_id, part_number: pNum })
-                  });
-                  const prData = await prRes.json();
-                  if (!prRes.ok) throw new Error(prData.detail || "Part presign failed");
-                  const putR = await _putBlobToR2(prData.upload_url, chunk, null, (ld) => {
-                    partLoaded[pNum - 1] = ld;
-                    _updateTransferProgress(loadedTotal + partLoaded.reduce((a, b) => a + b, 0), lbl);
-                  });
-                  partLoaded[pNum - 1] = chunk.size;
-                  partsOut.push({ PartNumber: pNum, ETag: putR.etag });
+                  let lastErr = null;
+                  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+                    if (window._activeTxUpload.cancelled) throw new Error("Upload canceled");
+                    try {
+                      const pUrl = await getTxPartUrl(pNum);
+                      const putR = await new Promise((resolve, reject) => {
+                        const xhr = new XMLHttpRequest();
+                        window._activeTxUpload.xhrs.add(xhr);
+                        xhr.open("PUT", pUrl, true);
+                        xhr.upload.onprogress = (ev) => {
+                          if (ev.lengthComputable) {
+                            partLoaded[pNum - 1] = ev.loaded;
+                            _updateTransferProgress(loadedTotal + partLoaded.reduce((a, b) => a + b, 0), lbl);
+                          }
+                        };
+                        xhr.onload = () => {
+                          window._activeTxUpload.xhrs.delete(xhr);
+                          if (xhr.status >= 200 && xhr.status < 300) resolve({ etag: xhr.getResponseHeader("ETag") || "" });
+                          else reject(new Error(`R2 PUT failed (${xhr.status})`));
+                        };
+                        xhr.onabort = () => { window._activeTxUpload.xhrs.delete(xhr); reject(new Error("Upload canceled")); };
+                        xhr.onerror = () => { window._activeTxUpload.xhrs.delete(xhr); reject(new Error("R2 CORS or network error")); };
+                        xhr.send(chunk);
+                      });
+                      if (!putR.etag) throw new Error("Cloudflare R2 CORS blocked the ETag header.");
+                      partLoaded[pNum - 1] = chunk.size;
+                      partsOut.push({ PartNumber: pNum, ETag: putR.etag });
+                      lastErr = null;
+                      break;
+                    } catch (err) {
+                      lastErr = err;
+                      if (window._activeTxUpload.cancelled || String(err.message || "").includes("ETag")) throw err;
+                      urlCache.delete(pNum);
+                      partLoaded[pNum - 1] = 0;
+                      if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, BACKOFF[attempt] || 8000));
+                    }
+                  }
+                  if (lastErr) throw lastErr;
                 }
               }
 
-              await Promise.all(Array.from({ length: Math.min(4, totalParts) }, () => txWorker()));
-              const finRes = await fetch("/api/uploads/multipart/complete", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  mode: "transfer",
-                  share_id: data.share_id,
-                  object_key: initData.object_key,
-                  upload_id: initData.upload_id,
-                  filename: safeName,
-                  file_size: file.size,
-                  content_type: contentType,
-                  parts: partsOut
-                })
-              });
-              if (!finRes.ok) throw new Error("Multipart finalize failed");
-              loadedTotal += file.size;
+              try {
+                await Promise.all(Array.from({ length: Math.min(3, totalParts) }, () => txWorker()));
+                if (window._activeTxUpload.cancelled) throw new Error("Upload canceled");
+                const finRes = await fetch("/api/uploads/multipart/complete", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    mode: "transfer",
+                    share_id: data.share_id,
+                    object_key: initData.object_key,
+                    upload_id: initData.upload_id,
+                    filename: safeName,
+                    file_size: file.size,
+                    content_type: contentType,
+                    parts: partsOut
+                  })
+                });
+                if (!finRes.ok) {
+                  const fd = await finRes.json().catch(() => ({}));
+                  throw new Error(fd.detail || "Multipart finalize failed");
+                }
+                window._activeTxUpload.multipart = null;
+                loadedTotal += file.size;
+              } catch (mpErr) {
+                window._activeTxUpload.multipart = null;
+                fetch("/api/uploads/multipart/abort", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ object_key: initData.object_key, upload_id: initData.upload_id })
+                }).catch(() => {});
+                throw mpErr;
+              }
             } else {
               const pRes = await fetch("/api/uploads/presign", {
                 method: "POST",

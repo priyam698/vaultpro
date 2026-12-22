@@ -4785,7 +4785,15 @@ async function saveBrandingPreferences() {
       setTimeout(() => _updateVaultUploadUI(false), 1400);
     }
 
-    function _updateVaultUploadUI(show, statusText, pct, speedMbps, etaSeconds, showCancel) {
+    function _formatUploadBytes(bytes) {
+      const b = Math.max(0, Number(bytes || 0));
+      if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+      if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+      if (b >= 1024) return `${(b / 1024).toFixed(0)} KB`;
+      return `${Math.round(b)} B`;
+    }
+
+    function _updateVaultUploadUI(show, statusText, pct, speedMbps, etaSeconds, showCancel, loadedBytes, totalBytes) {
       const wrap = document.getElementById("vaultUploadProgressWrap");
       const st = document.getElementById("vaultUploadStatus");
       const sp = document.getElementById("vaultUploadSpeed");
@@ -4798,6 +4806,9 @@ async function saveBrandingPreferences() {
       if (bar && pct !== undefined) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
       if (sp && pct !== undefined) {
         const parts = [`${Math.round(pct)}%`];
+        if (totalBytes > 0 && loadedBytes !== undefined) {
+          parts.push(`${_formatUploadBytes(loadedBytes)} / ${_formatUploadBytes(totalBytes)}`);
+        }
         if (speedMbps > 0) parts.push(`${speedMbps.toFixed(1)} MB/s`);
         const etaStr = _formatUploadEta(etaSeconds);
         if (etaStr && pct < 100) parts.push(etaStr);
@@ -4840,14 +4851,16 @@ async function saveBrandingPreferences() {
     async function _uploadSingleFileDirectToR2(file, onByteProgress) {
       const contentType = file.type || "application/octet-stream";
       const startTime = performance.now();
-      const MULTIPART_THRESHOLD = 50 * 1024 * 1024; // 50 MiB dynamic resumable multipart
+      const MULTIPART_THRESHOLD = 20 * 1024 * 1024; // 20 MiB memory-safe chunked upload via file.slice()
 
-      // Use dynamic parallel S3 multipart uploads for files > 50 MiB (supports 100 GB+ / 4.99 TiB)
+      // Dynamic parallel S3 multipart upload directly to Cloudflare R2 (supports 50 GB–500 GB+ / 4.99 TiB)
       if (file.size > MULTIPART_THRESHOLD) {
         const initRes = await fetch("/api/uploads/multipart/init", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          headers: _getDashAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
+            target: "vault",
             mode: "vault",
             user_id: currentUserId,
             filename: file.name,
@@ -4855,17 +4868,18 @@ async function saveBrandingPreferences() {
             content_type: contentType
           })
         });
-        const initData = await initRes.json();
-        if (!initRes.ok) throw new Error(initData.detail || "Multipart init failed");
+        const initData = await _dashSafeJson(initRes, "Multipart init failed");
+        const ownerUserId = initData.user_id || currentUserId;
 
         _activeVaultUpload.multipart = { object_key: initData.object_key, upload_id: initData.upload_id };
-        const partSize = initData.part_size_bytes || (10 * 1024 * 1024);
+        const partSize = initData.part_size || initData.part_size_bytes || (16 * 1024 * 1024);
         const totalParts = initData.total_parts;
         const partLoaded = new Array(totalParts).fill(0);
+        const signedUrlCache = new Map();
         const completedParts = [];
         let nextPart = 1;
-        const MAX_PART_RETRIES = 3;
-        const BACKOFF_MS = [800, 1600, 3200];
+        const MAX_PART_RETRIES = 5;
+        const BACKOFF_MS = [800, 1600, 3200, 6400, 12000];
 
         const emitProgress = () => {
           const totalDone = partLoaded.reduce((a, b) => a + b, 0);
@@ -4876,6 +4890,33 @@ async function saveBrandingPreferences() {
           onByteProgress(totalDone, file.size, mbps, etaSec);
         };
 
+        async function ensureSignedUrl(pNum) {
+          if (signedUrlCache.has(pNum)) return signedUrlCache.get(pNum);
+          // Batch-sign up to 50 upcoming parts in one fast backend call
+          const batchNums = [];
+          for (let n = pNum; n <= Math.min(totalParts, pNum + 49); n++) {
+            if (!signedUrlCache.has(n)) batchNums.push(n);
+          }
+          const signRes = await fetch("/api/uploads/multipart/sign-parts", {
+            method: "POST",
+            credentials: "include",
+            headers: _getDashAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({
+              user_id: ownerUserId,
+              object_key: initData.object_key,
+              upload_id: initData.upload_id,
+              part_numbers: batchNums
+            })
+          });
+          const signData = await _dashSafeJson(signRes, "Part URL signing failed");
+          const urlMap = signData.urls || {};
+          for (const [k, u] of Object.entries(urlMap)) {
+            signedUrlCache.set(Number(k), u);
+          }
+          if (!signedUrlCache.has(pNum)) throw new Error(`Missing presigned URL for part ${pNum}`);
+          return signedUrlCache.get(pNum);
+        }
+
         async function uploadPartWithRetry(pNum) {
           const start = (pNum - 1) * partSize;
           const chunk = file.slice(start, Math.min(file.size, start + partSize));
@@ -4885,30 +4926,26 @@ async function saveBrandingPreferences() {
               throw Object.assign(new Error("Upload canceled"), { isCancelled: true });
             }
             try {
-              const presignRes = await fetch("/api/uploads/multipart/presign-part", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  object_key: initData.object_key,
-                  upload_id: initData.upload_id,
-                  part_number: pNum
-                })
-              });
-              const presignData = await presignRes.json();
-              if (!presignRes.ok) throw new Error(presignData.detail || "Part presign failed");
-              const putResp = await _xhrPutToR2(presignData.upload_url, chunk, null, (loaded) => {
+              const uploadUrl = await ensureSignedUrl(pNum);
+              const putResp = await _xhrPutToR2(uploadUrl, chunk, null, (loaded) => {
                 partLoaded[pNum - 1] = loaded;
                 emitProgress();
               });
+              if (!putResp || !putResp.etag) {
+                throw new Error("Cloudflare R2 CORS blocked the ETag response header. Expose 'ETag' in R2 CORS rules.");
+              }
               partLoaded[pNum - 1] = chunk.size;
               emitProgress();
               return { PartNumber: pNum, ETag: putResp.etag };
             } catch (err) {
               lastErr = err;
               if (err && err.isCancelled) throw err;
+              // Do not retry permanent CORS ETag exposure errors
+              if (err && String(err.message || "").includes("ETag")) throw err;
+              signedUrlCache.delete(pNum);
               partLoaded[pNum - 1] = 0;
               if (attempt < MAX_PART_RETRIES) {
-                await new Promise(r => setTimeout(r, BACKOFF_MS[attempt] || 2400));
+                await new Promise(r => setTimeout(r, BACKOFF_MS[attempt] || 8000));
               }
             }
           }
@@ -4924,17 +4961,18 @@ async function saveBrandingPreferences() {
         }
 
         try {
-          const concurrency = Math.min(4, totalParts);
+          const concurrency = Math.min(3, totalParts);
           await Promise.all(Array.from({ length: concurrency }, () => worker()));
           if (_activeVaultUpload.cancelled) {
             throw Object.assign(new Error("Upload canceled"), { isCancelled: true });
           }
           const doneRes = await fetch("/api/uploads/multipart/complete", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            headers: _getDashAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               mode: "vault",
-              user_id: currentUserId,
+              user_id: ownerUserId,
               file_id: initData.file_id,
               object_key: initData.object_key,
               upload_id: initData.upload_id,
@@ -4944,15 +4982,14 @@ async function saveBrandingPreferences() {
               parts: completedParts
             })
           });
-          const doneData = await doneRes.json();
-          if (!doneRes.ok) throw new Error(doneData.detail || "Multipart complete failed");
+          const doneData = await _dashSafeJson(doneRes, "Multipart complete failed");
           _activeVaultUpload.multipart = null;
           return doneData.file;
         } catch (mpErr) {
           _activeVaultUpload.multipart = null;
           fetch("/api/uploads/multipart/abort", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: _getDashAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({ object_key: initData.object_key, upload_id: initData.upload_id })
           }).catch(() => {});
           throw mpErr;
@@ -5022,11 +5059,11 @@ async function saveBrandingPreferences() {
         for (let i = 0; i < list.length; i++) {
             if (_activeVaultUpload.cancelled) break;
             const file = list[i];
-            _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)...`, 2, 0, 0, true);
+            _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)...`, 2, 0, 0, true, 0, file.size);
             try {
                 const newRow = await _uploadSingleFileDirectToR2(file, (loaded, total, mbps, etaSec) => {
                     const pct = total > 0 ? (loaded / total) * 100 : 0;
-                    _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)`, pct, mbps, etaSec, true);
+                    _updateVaultUploadUI(true, `Uploading ${i + 1}/${list.length}: ${file.name} (Direct R2)`, pct, mbps, etaSec, true, loaded, total);
                 });
                 uploadedCount++;
                 if (newRow) {
