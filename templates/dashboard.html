@@ -1387,28 +1387,43 @@ body {
 
         <!-- Promo Codes Manager -->
         <div class="lg:col-span-5 obsidian-card rounded-3xl p-6 space-y-4">
-          <h3 class="text-base font-black text-white">Promo Codes</h3>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-base font-black text-white">Promo Codes</h3>
+            <span id="sfCouponEditingBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-700 border border-indigo-300/70">Editing Mode</span>
+          </div>
           <div class="grid grid-cols-2 gap-2.5 text-xs">
-            <input id="sfCouponCode" type="text" placeholder="CODE (e.g. LAUNCH20)" class="col-span-2 rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 font-mono uppercase text-white focus:outline-none">
+            <input id="sfCouponCode" type="text" placeholder="CODE (e.g. LAUNCH20)" class="col-span-2 rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 font-mono uppercase text-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed">
             <input id="sfCouponPct" type="number" min="1" max="100" placeholder="Discount %" class="rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
             <input id="sfCouponMaxUses" type="number" min="0" placeholder="Max uses (0=∞)" class="rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
-            <div class="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="col-span-2 space-y-2">
               <div>
                 <label for="sfCouponScope" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Applies To</label>
-                <select id="sfCouponScope" onchange="onCouponScopeChange()" class="w-full rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none cursor-pointer">
+                <select id="sfCouponScope" onchange="onCouponScopeChange(true)" class="w-full rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none cursor-pointer">
                   <option value="all">All Store Products</option>
-                  <option value="category">Selected Category</option>
-                  <option value="product">Selected Product</option>
+                  <option value="product">Selected Products</option>
+                  <option value="category">Selected Categories</option>
                 </select>
               </div>
-              <div id="sfCouponTargetWrap" class="hidden">
-                <label id="sfCouponTargetLabel" for="sfCouponTarget" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Target</label>
-                <select id="sfCouponTarget" class="w-full rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none cursor-pointer"></select>
+              <div id="sfCouponChecklistWrap" class="hidden rounded-2xl overflow-hidden" style="background: rgba(251, 250, 255, 0.96); border: 1px solid rgba(139, 92, 246, 0.22);">
+                <div class="flex items-center justify-between gap-2 px-3 py-2 border-b" style="border-color: rgba(139, 92, 246, 0.16); background: rgba(99, 102, 241, 0.06);">
+                  <span id="sfCouponSelectedCount" class="text-[11px] font-bold" style="color: #0E0B2B;">0 selected</span>
+                  <div class="flex items-center gap-2 text-[10px] font-bold">
+                    <button type="button" onclick="selectAllCouponTargets()" class="hover:underline cursor-pointer" style="color: #4F46E5;">Select All</button>
+                    <span style="color: rgba(91, 86, 122, 0.45);">•</span>
+                    <button type="button" onclick="clearAllCouponTargets()" class="hover:underline cursor-pointer" style="color: #5B567A;">Clear</button>
+                  </div>
+                </div>
+                <div id="sfCouponSelectedChips" class="hidden flex flex-wrap gap-1.5 px-2.5 pt-2 pb-1"></div>
+                <div id="sfCouponChecklistItems" class="max-h-40 overflow-y-auto p-1.5 space-y-1 custom-scroll"></div>
               </div>
             </div>
-            <input id="sfCouponExpiry" type="date" class="rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
-            <button type="button" onclick="createStoreCoupon()" class="rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white font-bold text-xs py-2 transition cursor-pointer">+ Add Code</button>
+            <input id="sfCouponExpiry" type="date" class="col-span-2 sm:col-span-1 rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+            <div class="col-span-2 sm:col-span-1 flex items-center gap-1.5">
+              <button id="sfCouponCancelBtn" type="button" onclick="cancelEditStoreCoupon()" class="hidden px-3 rounded-xl bg-slate-200/80 hover:bg-slate-300/80 font-bold text-xs py-2 transition cursor-pointer" style="color: #0E0B2B;">Cancel Edit</button>
+              <button id="sfCouponSubmitBtn" type="button" onclick="submitStoreCouponForm()" class="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white font-bold text-xs py-2 transition cursor-pointer">+ Add Code</button>
+            </div>
           </div>
+          <div id="sfCouponMsg" class="hidden rounded-xl px-3 py-2 text-[11px] font-semibold"></div>
           <div id="sfCouponsList" class="space-y-2 text-xs">
             <div class="text-slate-400 text-center py-4">No promo codes yet.</div>
           </div>
@@ -6280,38 +6295,8 @@ function renderStorefrontManager() {
   }
 
   // Coupons list
-  onCouponScopeChange();
-  const cList = document.getElementById('sfCouponsList');
-  const coupons = sfState.coupons || [];
-  if (!coupons.length) {
-    cList.innerHTML = `<div class="text-slate-400 text-center py-4">No promo codes yet.</div>`;
-  } else {
-    cList.innerHTML = coupons.map(c => {
-      const scope = String(c.scope_type || 'all').toLowerCase();
-      let scopeBadge = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-500/10 text-purple-700 border border-purple-300/60">All Products</span>`;
-      if (scope === 'category' && c.target_category) {
-        scopeBadge = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/12 text-indigo-700 border border-indigo-300/70">Category: ${sfEscape(c.target_category)}</span>`;
-      } else if (scope === 'product') {
-        const pLabel = c.target_product_title || 'Selected Product';
-        scopeBadge = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-cyan-500/12 text-cyan-800 border border-cyan-300/70 truncate max-w-[170px]" title="${sfEscape(pLabel)}">Product: ${sfEscape(pLabel)}</span>`;
-      }
-      return `
-      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="font-mono font-black text-white">${sfEscape(c.code)}</span>
-            <span class="text-[10px] font-bold text-emerald-300">${c.discount_percent}% OFF</span>
-            ${scopeBadge}
-          </div>
-          <div class="text-[10px] text-slate-400 font-mono mt-0.5">Used ${c.used_count}${c.max_uses > 0 ? '/' + c.max_uses : ' (∞)'}${c.expires_at ? ' • Exp ' + sfEscape(c.expires_at) : ''}</div>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="toggleStoreCoupon(${c.id}, ${!c.is_active})" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${c.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-400'}">${c.is_active ? 'Active' : 'Paused'}</button>
-          <button type="button" onclick="deleteStoreCoupon(${c.id})" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-300 text-[10px] font-bold cursor-pointer">✕</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
+  onCouponScopeChange(true);
+  renderStoreCouponsList();
 
   // Ledger table
   const lBody = document.getElementById('sfLedgerTableBody');
@@ -6716,74 +6701,389 @@ function copyTextValue(elId) {
   navigator.clipboard?.writeText(el.value).then(() => alert('Snippet copied to clipboard!')).catch(() => { el.select(); document.execCommand('copy'); });
 }
 
-function onCouponScopeChange() {
+let sfEditingPromoId = null;
+let sfCouponSelectedProducts = new Set();
+let sfCouponSelectedCategories = new Set();
+
+function _sfSetCouponMsg(msg, isError = false) {
+  const el = document.getElementById('sfCouponMsg');
+  if (!el) return;
+  if (!msg) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  el.textContent = msg;
+  el.className = isError
+    ? 'rounded-xl px-3 py-2 text-[11px] font-semibold bg-rose-500/10 border border-rose-300/70 text-rose-700'
+    : 'rounded-xl px-3 py-2 text-[11px] font-semibold bg-emerald-500/10 border border-emerald-300/70 text-emerald-700';
+  el.classList.remove('hidden');
+}
+
+function _getCouponTargetListsFromObj(c) {
+  const fids = Array.isArray(c?.target_file_ids) && c.target_file_ids.length
+    ? c.target_file_ids.map(v => String(v).trim()).filter(Boolean)
+    : (c?.target_file_id ? [String(c.target_file_id).trim()] : []);
+  const cats = Array.isArray(c?.target_categories) && c.target_categories.length
+    ? c.target_categories.map(v => String(v).trim()).filter(Boolean)
+    : (c?.target_category ? [String(c.target_category).trim()] : []);
+  const titles = Array.isArray(c?.target_product_titles) && c.target_product_titles.length
+    ? c.target_product_titles.map(v => String(v).trim()).filter(Boolean)
+    : (c?.target_product_title ? [String(c.target_product_title).trim()] : []);
+  return { fids, cats, titles };
+}
+
+function renderStoreCouponsList() {
+  const cList = document.getElementById('sfCouponsList');
+  if (!cList) return;
+  const coupons = sfState.coupons || [];
+  if (!coupons.length) {
+    cList.innerHTML = `<div class="text-slate-400 text-center py-4">No promo codes yet.</div>`;
+    return;
+  }
+  cList.innerHTML = coupons.map(c => {
+    const scope = String(c.scope_type || 'all').toLowerCase();
+    const { fids, cats, titles } = _getCouponTargetListsFromObj(c);
+    let scopeBadge = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-500/10 text-purple-700 border border-purple-300/60">All Products</span>`;
+    if (scope === 'category' && cats.length) {
+      const catSummary = cats.length === 1
+        ? `Category: ${cats[0]}`
+        : `${cats.length} Categories: ${cats.join(', ')}`;
+      scopeBadge = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/10 text-indigo-700 border border-indigo-300/70 truncate max-w-[230px]" title="${sfEscape(cats.join(', '))}">${sfEscape(catSummary)}</span>`;
+    } else if (scope === 'product' && fids.length) {
+      const titleText = titles.length ? titles.join(', ') : `${fids.length} selected`;
+      const label = fids.length === 1
+        ? `Product: ${titles[0] || 'Selected Product'}`
+        : `${fids.length} Products`;
+      scopeBadge = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-cyan-500/10 text-cyan-800 border border-cyan-300/70 truncate max-w-[230px]" title="${sfEscape(titleText)}">${sfEscape(label)}</span>`;
+    }
+    const isEditingThis = sfEditingPromoId !== null && String(sfEditingPromoId) === String(c.id);
+    const cardBorder = isEditingThis ? 'border-indigo-400 ring-1 ring-indigo-300/70 bg-indigo-500/[0.04]' : 'border-white/10 bg-white/[0.03]';
+    return `
+    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition ${cardBorder}">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-mono font-black text-white">${sfEscape(c.code)}</span>
+          <span class="text-[10px] font-bold text-emerald-300">${c.discount_percent}% OFF</span>
+          ${scopeBadge}
+        </div>
+        <div class="text-[10px] text-slate-400 font-mono mt-0.5">Used ${c.used_count}${c.max_uses > 0 ? '/' + c.max_uses : ' (∞)'}${c.expires_at ? ' • Exp ' + sfEscape(c.expires_at) : ''}</div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" onclick="openEditStoreCoupon(${c.id})" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 border border-indigo-300/60">Edit</button>
+        <button type="button" onclick="toggleStoreCoupon(${c.id}, ${!c.is_active})" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${c.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-400'}">${c.is_active ? 'Active' : 'Paused'}</button>
+        <button type="button" onclick="deleteStoreCoupon(${c.id})" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-300 text-[10px] font-bold cursor-pointer" title="Delete promo code">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function _getAvailableCouponCategories() {
+  const prods = sfState.products || [];
+  return Array.from(new Set(prods.map(p => String(p.category || '').trim()).filter(Boolean))).sort();
+}
+
+function onCouponScopeChange(preserveSelection = false) {
   const scopeEl = document.getElementById('sfCouponScope');
-  const wrap = document.getElementById('sfCouponTargetWrap');
-  const label = document.getElementById('sfCouponTargetLabel');
-  const target = document.getElementById('sfCouponTarget');
-  if (!scopeEl || !wrap || !target) return;
+  const wrap = document.getElementById('sfCouponChecklistWrap');
+  if (!scopeEl || !wrap) return;
 
   const scope = scopeEl.value;
   if (scope === 'all') {
     wrap.classList.add('hidden');
-    target.innerHTML = '';
+    if (!preserveSelection) {
+      sfCouponSelectedProducts.clear();
+      sfCouponSelectedCategories.clear();
+    }
     return;
   }
 
   wrap.classList.remove('hidden');
-  const prods = sfState.products || [];
-  if (scope === 'category') {
-    if (label) label.textContent = 'Target Category';
-    const cats = Array.from(new Set(prods.map(p => String(p.category || '').trim()).filter(Boolean))).sort();
-    target.innerHTML = cats.length
-      ? cats.map(cat => `<option value="${sfEscape(cat)}">${sfEscape(cat)}</option>`).join('')
-      : `<option value="">No categories yet</option>`;
-  } else {
-    if (label) label.textContent = 'Target Product';
-    target.innerHTML = prods.length
-      ? prods.map(p => {
-          const priceStr = (p.is_free_lead_magnet || Number(p.price_usd || 0) <= 0) ? 'FREE' : `$${Number(p.price_usd).toFixed(2)}`;
-          const titleStr = p.product_title || p.filename || 'Untitled';
-          return `<option value="${sfEscape(p.id)}">${sfEscape(titleStr)} — ${priceStr}</option>`;
-        }).join('')
-      : `<option value="">No products yet</option>`;
-  }
+  renderCouponChecklist();
 }
 
-async function createStoreCoupon() {
-  const code = (document.getElementById('sfCouponCode').value || '').trim().toUpperCase();
-  const discount_percent = Number(document.getElementById('sfCouponPct').value || 0);
-  const max_uses = Number(document.getElementById('sfCouponMaxUses').value || 0);
-  const expires_at = (document.getElementById('sfCouponExpiry').value || '').trim();
+function renderCouponChecklist() {
+  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
+  const countEl = document.getElementById('sfCouponSelectedCount');
+  const chipsEl = document.getElementById('sfCouponSelectedChips');
+  const listEl = document.getElementById('sfCouponChecklistItems');
+  if (!listEl || !countEl || !chipsEl) return;
+
+  const prods = sfState.products || [];
+  if (scope === 'category') {
+    const cats = _getAvailableCouponCategories();
+    const selectedArr = Array.from(sfCouponSelectedCategories);
+    countEl.textContent = `${selectedArr.length} ${selectedArr.length === 1 ? 'category' : 'categories'} selected`;
+    if (selectedArr.length) {
+      chipsEl.classList.remove('hidden');
+      chipsEl.innerHTML = selectedArr.map(cat => `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border" style="background: rgba(99, 102, 241, 0.12); color: #4338CA; border-color: rgba(139, 92, 246, 0.32);">
+          <span>${sfEscape(cat)}</span>
+          <button type="button" data-val="${sfEscape(cat)}" onclick="toggleCouponTargetItem(this.dataset.val)" class="hover:opacity-70 cursor-pointer leading-none">×</button>
+        </span>`).join('');
+    } else {
+      chipsEl.classList.add('hidden');
+      chipsEl.innerHTML = '';
+    }
+    if (!cats.length) {
+      listEl.innerHTML = `<div class="py-3 text-center text-[11px]" style="color: #5B567A;">No categories found yet.</div>`;
+      return;
+    }
+    listEl.innerHTML = cats.map(cat => {
+      const checked = sfCouponSelectedCategories.has(cat);
+      const rowBg = checked ? 'rgba(99, 102, 241, 0.10)' : 'transparent';
+      const rowBorder = checked ? 'rgba(139, 92, 246, 0.30)' : 'transparent';
+      return `
+      <label class="flex items-center gap-2.5 px-2.5 py-2 rounded-xl cursor-pointer transition border" style="background: ${rowBg}; border-color: ${rowBorder};">
+        <input type="checkbox" ${checked ? 'checked' : ''} data-val="${sfEscape(cat)}" onchange="toggleCouponTargetItem(this.dataset.val)" class="w-3.5 h-3.5 rounded accent-indigo-600 cursor-pointer shrink-0">
+        <span class="text-[11px] font-bold truncate" style="color: #0E0B2B;">${sfEscape(cat)}</span>
+      </label>`;
+    }).join('');
+    return;
+  }
+
+  // scope === 'product'
+  const prodMap = new Map(prods.map(p => [String(p.id), p]));
+  const selectedIds = Array.from(sfCouponSelectedProducts);
+  countEl.textContent = `${selectedIds.length} ${selectedIds.length === 1 ? 'product' : 'products'} selected`;
+  if (selectedIds.length) {
+    chipsEl.classList.remove('hidden');
+    chipsEl.innerHTML = selectedIds.map(fid => {
+      const p = prodMap.get(fid);
+      const label = p ? (p.product_title || p.filename || 'Untitled') : 'Selected Product';
+      return `
+      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border max-w-full" style="background: rgba(139, 92, 246, 0.12); color: #5B21B6; border-color: rgba(139, 92, 246, 0.32);">
+        <span class="truncate max-w-[140px]">${sfEscape(label)}</span>
+        <button type="button" data-val="${sfEscape(fid)}" onclick="toggleCouponTargetItem(this.dataset.val)" class="hover:opacity-70 cursor-pointer leading-none shrink-0">×</button>
+      </span>`;
+    }).join('');
+  } else {
+    chipsEl.classList.add('hidden');
+    chipsEl.innerHTML = '';
+  }
+
+  if (!prods.length) {
+    listEl.innerHTML = `<div class="py-3 text-center text-[11px]" style="color: #5B567A;">No products in your Vault yet.</div>`;
+    return;
+  }
+  listEl.innerHTML = prods.map(p => {
+    const pid = String(p.id);
+    const checked = sfCouponSelectedProducts.has(pid);
+    const isFree = p.is_free_lead_magnet || Number(p.price_usd || 0) <= 0;
+    const priceStr = isFree ? 'FREE' : `$${Number(p.price_usd).toFixed(2)}`;
+    const titleStr = p.product_title || p.filename || 'Untitled';
+    const rowBg = checked ? 'rgba(99, 102, 241, 0.10)' : 'transparent';
+    const rowBorder = checked ? 'rgba(139, 92, 246, 0.30)' : 'transparent';
+    const statusHtml = p.is_listed
+      ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold" style="background: #DCFCE7; color: #166534;">Live</span>`
+      : `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold" style="background: #ECEAF6; color: #5B567A;">Hidden</span>`;
+    return `
+    <label class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl cursor-pointer transition border" style="background: ${rowBg}; border-color: ${rowBorder};">
+      <div class="flex items-center gap-2 min-w-0">
+        <input type="checkbox" ${checked ? 'checked' : ''} data-val="${sfEscape(pid)}" onchange="toggleCouponTargetItem(this.dataset.val)" class="w-3.5 h-3.5 rounded accent-indigo-600 cursor-pointer shrink-0">
+        <span class="text-[11px] font-bold truncate" style="color: #0E0B2B;">${sfEscape(titleStr)}</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="text-[10px] font-mono font-bold" style="color: ${isFree ? '#047857' : '#4338CA'};">${priceStr}</span>
+        ${statusHtml}
+      </div>
+    </label>`;
+  }).join('');
+}
+
+function toggleCouponTargetItem(val) {
+  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
+  const key = String(val || '').trim();
+  if (!key) return;
+  if (scope === 'category') {
+    if (sfCouponSelectedCategories.has(key)) sfCouponSelectedCategories.delete(key);
+    else sfCouponSelectedCategories.add(key);
+  } else if (scope === 'product') {
+    if (sfCouponSelectedProducts.has(key)) sfCouponSelectedProducts.delete(key);
+    else sfCouponSelectedProducts.add(key);
+  }
+  renderCouponChecklist();
+}
+
+function selectAllCouponTargets() {
+  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
+  if (scope === 'category') {
+    _getAvailableCouponCategories().forEach(cat => sfCouponSelectedCategories.add(cat));
+  } else if (scope === 'product') {
+    (sfState.products || []).forEach(p => sfCouponSelectedProducts.add(String(p.id)));
+  }
+  renderCouponChecklist();
+}
+
+function clearAllCouponTargets() {
+  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
+  if (scope === 'category') sfCouponSelectedCategories.clear();
+  else if (scope === 'product') sfCouponSelectedProducts.clear();
+  renderCouponChecklist();
+}
+
+function openEditStoreCoupon(promoId) {
+  const coupon = (sfState.coupons || []).find(c => String(c.id) === String(promoId));
+  if (!coupon) return;
+  _sfSetCouponMsg('');
+
+  sfEditingPromoId = coupon.id;
+  const codeEl = document.getElementById('sfCouponCode');
+  const pctEl = document.getElementById('sfCouponPct');
+  const maxEl = document.getElementById('sfCouponMaxUses');
+  const expEl = document.getElementById('sfCouponExpiry');
+  const scopeEl = document.getElementById('sfCouponScope');
+  const submitBtn = document.getElementById('sfCouponSubmitBtn');
+  const cancelBtn = document.getElementById('sfCouponCancelBtn');
+  const badge = document.getElementById('sfCouponEditingBadge');
+
+  if (codeEl) {
+    codeEl.value = coupon.code || '';
+    codeEl.disabled = true;
+    codeEl.readOnly = true;
+  }
+  if (pctEl) pctEl.value = coupon.discount_percent || '';
+  if (maxEl) maxEl.value = coupon.max_uses != null ? coupon.max_uses : '';
+  if (expEl) expEl.value = coupon.expires_at || '';
+
+  const scope = ['all', 'product', 'category'].includes(String(coupon.scope_type || 'all').toLowerCase())
+    ? String(coupon.scope_type).toLowerCase()
+    : 'all';
+  if (scopeEl) scopeEl.value = scope;
+
+  const { fids, cats } = _getCouponTargetListsFromObj(coupon);
+  sfCouponSelectedProducts = new Set(scope === 'product' ? fids : []);
+  sfCouponSelectedCategories = new Set(scope === 'category' ? cats : []);
+
+  onCouponScopeChange(true);
+  if (submitBtn) submitBtn.textContent = 'Save Changes';
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+  if (badge) badge.classList.remove('hidden');
+  renderStoreCouponsList();
+  codeEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function cancelEditStoreCoupon() {
+  sfEditingPromoId = null;
+  sfCouponSelectedProducts.clear();
+  sfCouponSelectedCategories.clear();
+  _sfSetCouponMsg('');
+
+  const codeEl = document.getElementById('sfCouponCode');
+  if (codeEl) {
+    codeEl.value = '';
+    codeEl.disabled = false;
+    codeEl.readOnly = false;
+  }
+  const pctEl = document.getElementById('sfCouponPct');
+  if (pctEl) pctEl.value = '';
+  const maxEl = document.getElementById('sfCouponMaxUses');
+  if (maxEl) maxEl.value = '';
+  const expEl = document.getElementById('sfCouponExpiry');
+  if (expEl) expEl.value = '';
+  const scopeEl = document.getElementById('sfCouponScope');
+  if (scopeEl) scopeEl.value = 'all';
+
+  const submitBtn = document.getElementById('sfCouponSubmitBtn');
+  const cancelBtn = document.getElementById('sfCouponCancelBtn');
+  const badge = document.getElementById('sfCouponEditingBadge');
+  if (submitBtn) submitBtn.textContent = '+ Add Code';
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+  if (badge) badge.classList.add('hidden');
+
+  onCouponScopeChange(false);
+  renderStoreCouponsList();
+}
+
+async function submitStoreCouponForm() {
+  _sfSetCouponMsg('');
+  const code = (document.getElementById('sfCouponCode')?.value || '').trim().toUpperCase();
+  const discount_percent = Number(document.getElementById('sfCouponPct')?.value || 0);
+  const max_uses = Number(document.getElementById('sfCouponMaxUses')?.value || 0);
+  const expires_at = (document.getElementById('sfCouponExpiry')?.value || '').trim();
   const scope_type = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
-  const targetVal = (document.getElementById('sfCouponTarget')?.value || '').trim();
-  if (!code || discount_percent <= 0) { alert('Enter a promo code and discount % (1-100).'); return; }
-  if (scope_type === 'category' && !targetVal) { alert('Select a target category for this promo code.'); return; }
-  if (scope_type === 'product' && !targetVal) { alert('Select a target product for this promo code.'); return; }
-  const res = await fetch('/api/store/coupons', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const target_file_ids = scope_type === 'product' ? Array.from(sfCouponSelectedProducts) : [];
+  const target_categories = scope_type === 'category' ? Array.from(sfCouponSelectedCategories) : [];
+
+  if (sfEditingPromoId === null && !code) {
+    _sfSetCouponMsg('Enter a promo code (3-24 characters).', true);
+    return;
+  }
+  if (discount_percent <= 0 || discount_percent > 100) {
+    _sfSetCouponMsg('Discount % must be between 1 and 100.', true);
+    return;
+  }
+  if (scope_type === 'product' && !target_file_ids.length) {
+    _sfSetCouponMsg('Select at least one product for this promo code.', true);
+    return;
+  }
+  if (scope_type === 'category' && !target_categories.length) {
+    _sfSetCouponMsg('Select at least one category for this promo code.', true);
+    return;
+  }
+
+  const submitBtn = document.getElementById('sfCouponSubmitBtn');
+  const isEditing = sfEditingPromoId !== null;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = isEditing ? 'Saving...' : 'Adding...';
+  }
+
+  try {
+    const endpoint = isEditing
+      ? `/api/storefront/promos/${encodeURIComponent(sfEditingPromoId)}`
+      : '/api/store/coupons';
+    const method = isEditing ? 'PUT' : 'POST';
+    const payload = {
       user_id: currentUserId || localStorage.getItem('user_email'),
-      code,
       discount_percent,
       max_uses,
       expires_at,
       scope_type,
-      target_category: scope_type === 'category' ? targetVal : null,
-      target_file_id: scope_type === 'product' ? targetVal : null
-    })
-  });
-  const data = await res.json();
-  if (!res.ok) { alert(data.detail || 'Could not create promo code.'); return; }
-  document.getElementById('sfCouponCode').value = '';
-  document.getElementById('sfCouponPct').value = '';
-  document.getElementById('sfCouponMaxUses').value = '';
-  document.getElementById('sfCouponExpiry').value = '';
-  const scopeEl = document.getElementById('sfCouponScope');
-  if (scopeEl) scopeEl.value = 'all';
-  onCouponScopeChange();
-  await loadStorefrontManager();
+      target_file_ids,
+      target_categories,
+      target_file_id: target_file_ids.length === 1 ? target_file_ids[0] : null,
+      target_category: target_categories.length === 1 ? target_categories[0] : null
+    };
+    if (!isEditing) payload.code = code;
+
+    const res = await fetch(endpoint, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      _sfSetCouponMsg(data.detail || `Could not ${isEditing ? 'update' : 'create'} promo code.`, true);
+      return;
+    }
+
+    if (data.coupon) {
+      if (!Array.isArray(sfState.coupons)) sfState.coupons = [];
+      if (isEditing) {
+        const idx = sfState.coupons.findIndex(c => String(c.id) === String(data.coupon.id));
+        if (idx >= 0) sfState.coupons[idx] = data.coupon;
+        else sfState.coupons.unshift(data.coupon);
+      } else {
+        sfState.coupons.unshift(data.coupon);
+      }
+    }
+
+    const savedCode = data.coupon?.code || code;
+    cancelEditStoreCoupon();
+    _sfSetCouponMsg(isEditing ? `Saved changes to ${savedCode}.` : `Created promo code ${savedCode}.`, false);
+  } catch (err) {
+    _sfSetCouponMsg('Network error while saving promo code. Please try again.', true);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = sfEditingPromoId !== null ? 'Save Changes' : '+ Add Code';
+    }
+  }
+}
+
+async function createStoreCoupon() {
+  return submitStoreCouponForm();
 }
 
 async function toggleStoreCoupon(id, isActive) {
@@ -6797,7 +7097,10 @@ async function toggleStoreCoupon(id, isActive) {
 
 async function deleteStoreCoupon(id) {
   if (!confirm('Delete this promo code?')) return;
-  await fetch(`/api/store/coupons/${id}?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email'))}`, { method: 'DELETE' });
+  const res = await fetch(`/api/store/coupons/${id}?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email'))}`, { method: 'DELETE' });
+  if (res.ok && sfEditingPromoId !== null && String(sfEditingPromoId) === String(id)) {
+    cancelEditStoreCoupon();
+  }
   await loadStorefrontManager();
 }
 

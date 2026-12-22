@@ -7244,6 +7244,8 @@ def _init_storefront_db():
             "ALTER TABLE store_coupons ADD COLUMN IF NOT EXISTS scope_type VARCHAR(20) DEFAULT 'all';",
             "ALTER TABLE store_coupons ADD COLUMN IF NOT EXISTS target_category VARCHAR(120);",
             "ALTER TABLE store_coupons ADD COLUMN IF NOT EXISTS target_file_id TEXT;",
+            "ALTER TABLE store_coupons ADD COLUMN IF NOT EXISTS target_file_ids TEXT;",
+            "ALTER TABLE store_coupons ADD COLUMN IF NOT EXISTS target_categories TEXT;",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_creator ON store_leads_orders (creator_user_id, created_at DESC);",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_txref ON store_leads_orders (tx_ref);",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_seller_id ON store_leads_orders (seller_id, created_at DESC);",
@@ -7739,6 +7741,189 @@ def _send_store_unlock_email_sync(
     return _send_invoice_for_tx_sync(tx_ref, force_resend=False)
 
 
+def _extract_string_list(raw_val) -> list:
+    """Safely parses a JSON array string, Python list, or scalar into trimmed non-empty strings."""
+    if raw_val is None:
+        return []
+    if isinstance(raw_val, (list, tuple, set)):
+        return [str(v).strip() for v in raw_val if str(v).strip()]
+    if isinstance(raw_val, str):
+        s = raw_val.strip()
+        if not s:
+            return []
+        if s.startswith("["):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    return [str(v).strip() for v in parsed if str(v).strip()]
+            except Exception:
+                return []
+            return []
+        if s.startswith("{"):
+            return []
+        return [s]
+    s = str(raw_val).strip()
+    return [s] if s else []
+
+
+def _dedupe_strings(values, case_insensitive: bool = False) -> list:
+    seen = set()
+    out = []
+    for v in values:
+        sv = str(v or "").strip()
+        if not sv:
+            continue
+        key = sv.lower() if case_insensitive else sv
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(sv)
+    return out
+
+
+def parse_promo_targets(row: dict) -> tuple:
+    """
+    Returns (target_file_ids, target_categories) from a store_coupons row.
+    Prefers JSON array columns (target_file_ids, target_categories) and falls
+    back cleanly to legacy single columns (target_file_id, target_category).
+    """
+    if not row:
+        return [], []
+    fids = _dedupe_strings(_extract_string_list(row.get("target_file_ids")), case_insensitive=False)
+    if not fids:
+        fids = _dedupe_strings(_extract_string_list(row.get("target_file_id")), case_insensitive=False)
+    cats = _dedupe_strings(_extract_string_list(row.get("target_categories")), case_insensitive=True)
+    if not cats:
+        cats = _dedupe_strings(_extract_string_list(row.get("target_category")), case_insensitive=True)
+    return fids, cats
+
+
+def _batch_resolve_product_titles(cursor, file_ids: list) -> dict:
+    """Resolves {str(file_id): title} in a single SQL query (zero N+1)."""
+    clean_ids = _dedupe_strings(file_ids, case_insensitive=False)
+    if not clean_ids:
+        return {}
+    cursor.execute(
+        """
+        SELECT id::text AS id_text, COALESCE(NULLIF(TRIM(product_title), ''), filename) AS title
+        FROM drive_files
+        WHERE id::text = ANY(%s::text[])
+        """,
+        (clean_ids,),
+    )
+    rows = cursor.fetchall() or []
+    return {str(r["id_text"]): str(r.get("title") or "Untitled Product") for r in rows}
+
+
+def _parse_coupon_expiry(raw_exp: str):
+    cleaned = str(raw_exp or "").strip()
+    if not cleaned:
+        return None
+    try:
+        expires_at = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+        if getattr(expires_at, "tzinfo", None):
+            expires_at = expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+        return expires_at.replace(hour=23, minute=59, second=59)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid expiry date format (use YYYY-MM-DD).")
+
+
+def _validate_coupon_discount_and_uses(payload: dict) -> tuple:
+    raw_pct = payload.get("discount_percent")
+    if raw_pct is None or raw_pct == "":
+        raw_pct = payload.get("discount_value")
+    try:
+        discount_percent = round(float(raw_pct or 0), 2)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid discount percentage.")
+    if discount_percent <= 0 or discount_percent > 100:
+        raise HTTPException(status_code=400, detail="Discount percent must be between 1 and 100.")
+    try:
+        max_uses = max(0, int(payload.get("max_uses") or 0))
+    except Exception:
+        max_uses = 0
+    return discount_percent, max_uses
+
+
+def _prepare_coupon_targets_for_write(cursor, uid: str, payload: dict) -> tuple:
+    """
+    Validates & normalizes scope_type + multi-target lists against drive_files ownership.
+    Returns (scope_type, target_category, target_file_id, target_categories_json, target_file_ids_json, title_map).
+    """
+    scope_type = str(payload.get("scope_type") or "all").strip().lower()
+    if scope_type not in ("all", "category", "product"):
+        raise HTTPException(status_code=400, detail="Invalid promo scope. Choose all, category, or product.")
+
+    if scope_type == "all":
+        return "all", None, None, None, None, {}
+
+    if scope_type == "category":
+        raw_cats = _extract_string_list(payload.get("target_categories"))
+        if not raw_cats:
+            raw_cats = _extract_string_list(payload.get("target_category"))
+        cats = _dedupe_strings([c[:120] for c in raw_cats], case_insensitive=True)
+        if not cats:
+            raise HTTPException(status_code=400, detail="Please select at least one category for this promo code.")
+        legacy_cat = cats[0] if len(cats) == 1 else None
+        return "category", legacy_cat, None, json.dumps(cats), None, {}
+
+    # scope_type == "product"
+    raw_fids = _extract_string_list(payload.get("target_file_ids"))
+    if not raw_fids:
+        raw_fids = _extract_string_list(payload.get("target_file_id"))
+    fids = _dedupe_strings(raw_fids, case_insensitive=False)
+    if not fids:
+        raise HTTPException(status_code=400, detail="Please select at least one product for this promo code.")
+
+    cursor.execute(
+        """
+        SELECT id::text AS id_text, COALESCE(NULLIF(TRIM(product_title), ''), filename) AS title
+        FROM drive_files
+        WHERE id::text = ANY(%s::text[]) AND user_id::text = %s::text
+        """,
+        (fids, uid),
+    )
+    owned_rows = cursor.fetchall() or []
+    title_map = {str(r["id_text"]): str(r.get("title") or "Untitled Product") for r in owned_rows}
+    missing = [fid for fid in fids if fid not in title_map]
+    if missing:
+        raise HTTPException(status_code=404, detail="One or more selected products were not found in your Vault.")
+
+    legacy_fid = fids[0] if len(fids) == 1 else None
+    return "product", None, legacy_fid, None, json.dumps(fids), title_map
+
+
+def _serialize_coupon_row(row: dict, title_map: dict) -> dict:
+    scope_type = str(row.get("scope_type") or "all").strip().lower()
+    if scope_type not in ("all", "category", "product"):
+        scope_type = "all"
+    fids, cats = parse_promo_targets(row)
+    if scope_type != "product":
+        fids = []
+    if scope_type != "category":
+        cats = []
+    prod_titles = [title_map.get(fid, "Selected Product") for fid in fids]
+    legacy_fid = fids[0] if fids else ""
+    legacy_title = prod_titles[0] if prod_titles else ""
+    legacy_cat = cats[0] if cats else ""
+    return {
+        "id": row["id"],
+        "code": row["code"],
+        "discount_percent": float(row["discount_percent"]),
+        "max_uses": int(row.get("max_uses") or 0),
+        "used_count": int(row.get("used_count") or 0),
+        "expires_at": str(row["expires_at"])[:10] if row.get("expires_at") else "",
+        "is_active": bool(row.get("is_active", True)),
+        "scope_type": scope_type,
+        "target_category": legacy_cat,
+        "target_categories": cats,
+        "target_file_id": legacy_fid,
+        "target_file_ids": fids,
+        "target_product_title": legacy_title,
+        "target_product_titles": prod_titles,
+    }
+
+
 def _lookup_valid_coupon(cursor, creator_user_id: str, raw_code: str) -> Optional[dict]:
     code = (raw_code or "").strip().upper()
     if not code:
@@ -7747,10 +7932,10 @@ def _lookup_valid_coupon(cursor, creator_user_id: str, raw_code: str) -> Optiona
         SELECT p.id, p.code, p.discount_percent, p.max_uses, p.used_count, p.expires_at, p.is_active,
                COALESCE(p.scope_type, 'all') AS scope_type,
                p.target_category,
+               p.target_categories,
                p.target_file_id,
-               COALESCE(df.product_title, df.filename) AS target_product_title
+               p.target_file_ids
         FROM store_coupons p
-        LEFT JOIN drive_files df ON df.id::text = p.target_file_id::text
         WHERE p.user_id::text = %s::text AND UPPER(p.code) = %s
         LIMIT 1
     """, (creator_user_id, code))
@@ -7769,13 +7954,16 @@ def _lookup_valid_coupon(cursor, creator_user_id: str, raw_code: str) -> Optiona
     used_count = int(coupon.get("used_count") or 0)
     if max_uses > 0 and used_count >= max_uses:
         raise HTTPException(status_code=400, detail="This promo code has reached its usage limit.")
+    fids, cats = parse_promo_targets(coupon)
+    coupon["parsed_target_file_ids"] = fids
+    coupon["parsed_target_categories"] = cats
     return coupon
 
 
 def validate_promo_for_file(cursor, seller_id: str, promo_code: str, file_id: str) -> Optional[dict]:
     """
     Shared server-side promo validator enforcing active status, expiry, max uses,
-    AND scope ('all', 'category', or 'product') against authoritative drive_files data.
+    AND multi-target scope ('all', 'category', or 'product') against authoritative drive_files data.
     Never trusts client-supplied category or price.
     """
     code = (promo_code or "").strip().upper()
@@ -7790,26 +7978,32 @@ def validate_promo_for_file(cursor, seller_id: str, promo_code: str, file_id: st
         scope_type = "all"
 
     if scope_type == "product":
-        target_fid = str(coupon.get("target_file_id") or "").strip()
-        target_title = str(coupon.get("target_product_title") or "the selected product").strip()
-        if not target_fid or target_fid != str(file_id).strip():
-            raise HTTPException(
-                status_code=400,
-                detail=f"Code {coupon['code']} is only valid for '{target_title}'."
-            )
+        target_fids = coupon.get("parsed_target_file_ids") or []
+        if not target_fids or str(file_id).strip() not in target_fids:
+            title_map = _batch_resolve_product_titles(cursor, target_fids)
+            titles = [title_map.get(fid, "Selected Product") for fid in target_fids]
+            if len(titles) in (1, 2):
+                msg = f"Code {coupon['code']} is only valid for: {', '.join(titles)}."
+            elif len(titles) >= 3:
+                msg = f"Code {coupon['code']} is only valid for {len(titles)} selected products."
+            else:
+                msg = f"Code {coupon['code']} is not valid for this product."
+            raise HTTPException(status_code=400, detail=msg)
     elif scope_type == "category":
-        target_cat = str(coupon.get("target_category") or "").strip()
+        target_cats = coupon.get("parsed_target_categories") or []
         cursor.execute(
             "SELECT COALESCE(category, 'General') AS category FROM drive_files WHERE id::text = %s::text LIMIT 1",
             (str(file_id).strip(),),
         )
         prod_row = cursor.fetchone()
-        prod_cat = str((prod_row or {}).get("category") or "").strip()
-        if not target_cat or prod_cat.lower() != target_cat.lower():
-            raise HTTPException(
-                status_code=400,
-                detail=f"Code {coupon['code']} is only valid for the '{target_cat}' category."
-            )
+        prod_cat = str((prod_row or {}).get("category") or "").strip().lower()
+        allowed_cats_lower = [c.strip().lower() for c in target_cats if c.strip()]
+        if not allowed_cats_lower or prod_cat not in allowed_cats_lower:
+            if target_cats:
+                msg = f"Code {coupon['code']} is only valid for: {', '.join(target_cats)}."
+            else:
+                msg = f"Code {coupon['code']} is not valid for this category."
+            raise HTTPException(status_code=400, detail=msg)
 
     return coupon
 
@@ -7865,14 +8059,21 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
             SELECT p.id, p.code, p.discount_percent, p.max_uses, p.used_count, p.expires_at, p.is_active, p.created_at,
                    COALESCE(p.scope_type, 'all') AS scope_type,
                    p.target_category,
+                   p.target_categories,
                    p.target_file_id,
-                   COALESCE(df.product_title, df.filename) AS target_product_title
+                   p.target_file_ids
             FROM store_coupons p
-            LEFT JOIN drive_files df ON df.id::text = p.target_file_id::text
             WHERE p.user_id::text = %s::text
             ORDER BY p.created_at DESC
         """, (uid,))
-        coupons = cursor.fetchall()
+        coupons = cursor.fetchall() or []
+
+        # Batch-resolve all targeted product IDs across all promos in ONE query (no N+1)
+        all_promo_fids = []
+        for _c in coupons:
+            _fids, _ = parse_promo_targets(_c)
+            all_promo_fids.extend(_fids)
+        promo_title_map = _batch_resolve_product_titles(cursor, all_promo_fids)
 
         cursor.execute("""
             SELECT COUNT(*) AS total_orders,
@@ -7931,22 +8132,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
             }
             for f in files
         ],
-        "coupons": [
-            {
-                "id": c["id"],
-                "code": c["code"],
-                "discount_percent": float(c["discount_percent"]),
-                "max_uses": int(c.get("max_uses") or 0),
-                "used_count": int(c.get("used_count") or 0),
-                "expires_at": str(c["expires_at"])[:10] if c.get("expires_at") else "",
-                "is_active": bool(c.get("is_active", True)),
-                "scope_type": str(c.get("scope_type") or "all").lower(),
-                "target_category": c.get("target_category") or "",
-                "target_file_id": str(c.get("target_file_id") or "") if c.get("target_file_id") else "",
-                "target_product_title": c.get("target_product_title") or "",
-            }
-            for c in coupons
-        ],
+        "coupons": [_serialize_coupon_row(dict(c), promo_title_map) for c in coupons],
         "stats": {
             "total_orders": int(stats.get("total_orders") or 0),
             "total_leads": int(stats.get("total_leads") or 0),
@@ -8200,70 +8386,34 @@ async def create_store_coupon(request: Request, payload: dict):
     if not re.match(r"^[A-Z0-9_-]{3,24}$", code):
         raise HTTPException(status_code=400, detail="Coupon code must be 3-24 uppercase letters, numbers, hyphens, or underscores.")
 
-    try:
-        discount_percent = round(float(payload.get("discount_percent") or 0), 2)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid discount percentage.")
-    if discount_percent <= 0 or discount_percent > 100:
-        raise HTTPException(status_code=400, detail="Discount percent must be between 1 and 100.")
-
-    try:
-        max_uses = max(0, int(payload.get("max_uses") or 0))
-    except Exception:
-        max_uses = 0
-
-    expires_at = None
-    raw_exp = str(payload.get("expires_at") or "").strip()
-    if raw_exp:
-        try:
-            expires_at = datetime.fromisoformat(raw_exp.replace("Z", "+00:00"))
-            if getattr(expires_at, "tzinfo", None):
-                expires_at = expires_at.astimezone(timezone.utc).replace(tzinfo=None)
-            expires_at = expires_at.replace(hour=23, minute=59, second=59)
-        except Exception:
-            raise HTTPException(status_code=400, detail="Invalid expiry date format (use YYYY-MM-DD).")
-
-    scope_type = str(payload.get("scope_type") or "all").strip().lower()
-    if scope_type not in ("all", "category", "product"):
-        raise HTTPException(status_code=400, detail="Invalid promo scope. Choose all, category, or product.")
-
-    target_category = None
-    target_file_id = None
-    target_product_title = ""
-
-    if scope_type == "category":
-        target_category = str(payload.get("target_category") or "").strip()[:120]
-        if not target_category:
-            raise HTTPException(status_code=400, detail="Please select a target category for this promo code.")
-    elif scope_type == "product":
-        target_file_id = str(payload.get("target_file_id") or "").strip()
-        if not target_file_id:
-            raise HTTPException(status_code=400, detail="Please select a target product for this promo code.")
+    discount_percent, max_uses = _validate_coupon_discount_and_uses(payload)
+    expires_at = _parse_coupon_expiry(payload.get("expires_at"))
 
     conn = get_db()
     cursor = conn.cursor()
     try:
-        if scope_type == "product":
-            cursor.execute(
-                "SELECT id, COALESCE(product_title, filename) AS title FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text LIMIT 1",
-                (target_file_id, uid),
-            )
-            owned = cursor.fetchone()
-            if not owned:
-                raise HTTPException(status_code=404, detail="Selected product was not found in your Vault.")
-            target_file_id = str(owned["id"])
-            target_product_title = str(owned.get("title") or "")
+        (
+            scope_type,
+            target_category,
+            target_file_id,
+            target_categories_json,
+            target_file_ids_json,
+            title_map,
+        ) = _prepare_coupon_targets_for_write(cursor, uid, payload)
 
         cursor.execute("""
             INSERT INTO store_coupons (
                 user_id, code, discount_percent, max_uses, expires_at, is_active,
-                scope_type, target_category, target_file_id
+                scope_type, target_category, target_categories, target_file_id, target_file_ids
             )
-            VALUES (%s, %s, %s, %s, %s, TRUE, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, TRUE, %s, %s, %s, %s, %s)
             RETURNING id, code, discount_percent, max_uses, used_count, expires_at, is_active,
-                      scope_type, target_category, target_file_id
-        """, (uid, code, discount_percent, max_uses, expires_at, scope_type, target_category, target_file_id))
-        row = cursor.fetchone()
+                      scope_type, target_category, target_categories, target_file_id, target_file_ids
+        """, (
+            uid, code, discount_percent, max_uses, expires_at,
+            scope_type, target_category, target_categories_json, target_file_id, target_file_ids_json,
+        ))
+        row = dict(cursor.fetchone())
         conn.commit()
     except HTTPException:
         conn.rollback()
@@ -8276,22 +8426,68 @@ async def create_store_coupon(request: Request, payload: dict):
     finally:
         conn.close()
 
-    return {
-        "success": True,
-        "coupon": {
-            "id": row["id"],
-            "code": row["code"],
-            "discount_percent": float(row["discount_percent"]),
-            "max_uses": int(row.get("max_uses") or 0),
-            "used_count": int(row.get("used_count") or 0),
-            "expires_at": str(row["expires_at"])[:10] if row.get("expires_at") else "",
-            "is_active": bool(row.get("is_active", True)),
-            "scope_type": str(row.get("scope_type") or "all").lower(),
-            "target_category": row.get("target_category") or "",
-            "target_file_id": str(row.get("target_file_id") or "") if row.get("target_file_id") else "",
-            "target_product_title": target_product_title,
-        }
-    }
+    return {"success": True, "coupon": _serialize_coupon_row(row, title_map)}
+
+
+@app.put("/api/storefront/promos/{promo_id}")
+async def update_store_promo(promo_id: int, request: Request, payload: dict):
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    uid = user_dict["user_id"]
+
+    discount_percent, max_uses = _validate_coupon_discount_and_uses(payload)
+    expires_at = _parse_coupon_expiry(payload.get("expires_at"))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT id, code FROM store_coupons WHERE id::text = %s::text AND user_id::text = %s::text LIMIT 1",
+            (promo_id, uid),
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Promo code not found.")
+
+        (
+            scope_type,
+            target_category,
+            target_file_id,
+            target_categories_json,
+            target_file_ids_json,
+            title_map,
+        ) = _prepare_coupon_targets_for_write(cursor, uid, payload)
+
+        # Preserve used_count and code; update discount, limits, expiry, and targets in-place
+        cursor.execute("""
+            UPDATE store_coupons
+            SET discount_percent = %s,
+                max_uses = %s,
+                expires_at = %s,
+                scope_type = %s,
+                target_category = %s,
+                target_categories = %s,
+                target_file_id = %s,
+                target_file_ids = %s
+            WHERE id::text = %s::text AND user_id::text = %s::text
+            RETURNING id, code, discount_percent, max_uses, used_count, expires_at, is_active,
+                      scope_type, target_category, target_categories, target_file_id, target_file_ids
+        """, (
+            discount_percent, max_uses, expires_at,
+            scope_type, target_category, target_categories_json, target_file_id, target_file_ids_json,
+            promo_id, uid,
+        ))
+        row = dict(cursor.fetchone())
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Could not update promo code: {str(e)}")
+    finally:
+        conn.close()
+
+    return {"success": True, "coupon": _serialize_coupon_row(row, title_map)}
 
 
 @app.patch("/api/store/coupons/{coupon_id}/toggle")
@@ -8645,8 +8841,10 @@ async def validate_store_coupon(payload: dict):
         "code": coupon["code"],
         "discount_percent": float(coupon["discount_percent"]),
         "scope_type": str(coupon.get("scope_type") or "all").lower(),
-        "target_category": coupon.get("target_category") or "",
-        "target_file_id": str(coupon.get("target_file_id") or "") if coupon.get("target_file_id") else "",
+        "target_category": (coupon.get("parsed_target_categories") or [""])[0] if coupon.get("parsed_target_categories") else "",
+        "target_categories": coupon.get("parsed_target_categories") or [],
+        "target_file_id": (coupon.get("parsed_target_file_ids") or [""])[0] if coupon.get("parsed_target_file_ids") else "",
+        "target_file_ids": coupon.get("parsed_target_file_ids") or [],
         "original_usd": round(base_usd, 2),
         "final_usd": final_usd,
         "final_inr": 0.0 if final_usd <= 0 else round(max(1.0, final_usd * inr_rate), 2),
