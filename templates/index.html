@@ -593,7 +593,7 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf11">
+  <link rel="stylesheet" href="/static/style.css?v=perf12">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
 
@@ -7566,7 +7566,10 @@ window.addEventListener('appinstalled', () => {
       }
 
       /* 5. Sized to fit "English (US)" completely and shifted slightly left */
-      header select {
+      header select,
+      body.light-theme header select,
+      header #worldLangSelect,
+      body.light-theme header #worldLangSelect {
         width: 142px !important;
         min-width: 142px !important;
         padding-left: 1.85rem !important;
@@ -7574,12 +7577,33 @@ window.addEventListener('appinstalled', () => {
         font-size: 0.78rem !important;
         line-height: normal !important;
         white-space: nowrap !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        color: #f8fafc !important;
+        -webkit-text-fill-color: #f8fafc !important;
+        color-scheme: dark !important;
+      }
+
+      header select option,
+      body.light-theme header select option,
+      #worldLangSelect option,
+      #expiryHours option {
+        background-color: #0f172a !important;
+        color: #f8fafc !important;
+        -webkit-text-fill-color: #f8fafc !important;
       }
 
       header .relative:has(select) {
         width: 142px !important;
         min-width: 142px !important;
         margin-right: 0.35rem !important; /* Shifts language pill slightly left */
+      }
+
+      header .relative:has(select) > span,
+      header .relative:has(select) svg {
+        color: #cbd5e1 !important;
+        -webkit-text-fill-color: #cbd5e1 !important;
+        opacity: 1 !important;
       }
 
       /* 6. Sign Out button visibility */
