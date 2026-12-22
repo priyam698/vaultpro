@@ -205,11 +205,38 @@ def _should_report_bug_fingerprint(fingerprint: str) -> bool:
         return True
 
 
+def _capture_sentry_event(route_path: str, method: str, exc: Exception, is_http_exc: bool = False):
+    """Best-effort Sentry capture when SENTRY_DSN is configured; never raises."""
+    if not _SENTRY_DSN:
+        return
+    try:
+        import sentry_sdk
+        with sentry_sdk.push_scope() as scope:
+            scope.set_tag("route", _scrub_sensitive_text(route_path)[:120])
+            scope.set_tag("method", str(method or "GET")[:10])
+            if is_http_exc and isinstance(exc, HTTPException):
+                scope.set_tag("http_status", str(exc.status_code))
+                detail_msg = _scrub_sensitive_text(str(exc.detail or ""))[:400]
+                sentry_sdk.capture_message(
+                    f"HTTP {exc.status_code} on {method} {route_path}: {detail_msg}",
+                    level="error",
+                )
+            else:
+                sentry_sdk.capture_exception(exc)
+    except Exception as s_err:
+        print(f"[OBSERVABILITY WARNING] Sentry capture failed: {s_err}", flush=True)
+
+
 def _report_bug_to_github_sync(route_path: str, method: str, exc_type: str, exc_msg: str, tb_text: str):
     """Posts a deduplicated, scrubbed production 500 bug issue labeled ['auto-bug', 'gemini-agent']."""
     token = os.getenv("GITHUB_AGENT_TOKEN", "").strip()
     repo = os.getenv("GITHUB_REPO", "").strip().strip("/")
     if not token or not repo or "/" not in repo:
+        print(
+            f"[AUTO-BUG WARNING] Skipping GitHub issue for {method} {route_path}: "
+            f"GITHUB_AGENT_TOKEN={'set' if token else 'MISSING'}, GITHUB_REPO={'set' if (repo and '/' in repo) else 'MISSING_OR_INVALID'}.",
+            flush=True,
+        )
         return False
 
     tb_lines = [ln.strip() for ln in (tb_text or "").splitlines() if 'File "' in ln]
@@ -238,9 +265,13 @@ def _report_bug_to_github_sync(route_path: str, method: str, exc_type: str, exc_
         with urllib.request.urlopen(s_req, timeout=8) as s_resp:
             s_data = json.loads(s_resp.read().decode("utf-8", errors="ignore") or "{}")
             if int(s_data.get("total_count") or 0) > 0:
+                print(f"[AUTO-BUG] Dedupe: open issue already exists for fingerprint {fingerprint} ({method} {clean_route}).", flush=True)
                 return False
-    except Exception:
-        pass
+    except urllib.error.HTTPError as s_http_err:
+        s_body = _scrub_sensitive_text(s_http_err.read().decode("utf-8", errors="ignore"))[:200]
+        print(f"[AUTO-BUG WARNING] GitHub dedupe search HTTP {s_http_err.code} for {repo}: {s_body}", flush=True)
+    except Exception as s_err:
+        print(f"[AUTO-BUG WARNING] GitHub dedupe search failed: {s_err}", flush=True)
 
     title = f"[auto-bug] {exc_type} on {method} {clean_route}"[:200]
     body = (
@@ -268,28 +299,52 @@ def _report_bug_to_github_sync(route_path: str, method: str, exc_type: str, exc_
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
-            print(f"[AUTO-BUG] Filed GitHub issue {fingerprint} (status {resp.status})", flush=True)
+            print(f"[AUTO-BUG] Filed GitHub issue {fingerprint} on {repo} (status {resp.status})", flush=True)
             return True
+    except urllib.error.HTTPError as gh_http_err:
+        err_body = _scrub_sensitive_text(gh_http_err.read().decode("utf-8", errors="ignore"))[:300]
+        print(
+            f"[AUTO-BUG WARNING] GitHub issue creation FAILED (HTTP {gh_http_err.code}) on {repo} "
+            f"for {method} {clean_route} (check GITHUB_AGENT_TOKEN permissions / repo scope): {err_body}",
+            flush=True,
+        )
+        return False
     except Exception as gh_err:
-        print(f"[AUTO-BUG] GitHub issue skipped: {gh_err}", flush=True)
+        print(
+            f"[AUTO-BUG WARNING] GitHub issue creation FAILED on {repo} for {method} {clean_route}: {gh_err}",
+            flush=True,
+        )
         return False
 
 
-def _schedule_bug_report(request: Request, exc: Exception):
+def _schedule_bug_report(
+    request: Request,
+    exc: Exception,
+    exc_type_override: Optional[str] = None,
+    exc_msg_override: Optional[str] = None,
+):
     try:
+        route_path = request.url.path if request else "unknown"
+        method = request.method if request else "GET"
+        _capture_sentry_event(route_path, method, exc, is_http_exc=isinstance(exc, HTTPException))
+
         token = os.getenv("GITHUB_AGENT_TOKEN", "").strip()
         repo = os.getenv("GITHUB_REPO", "").strip()
         if not token or not repo:
+            print(
+                f"[AUTO-BUG WARNING] 500 error on {method} {route_path} not reported to GitHub: "
+                f"GITHUB_AGENT_TOKEN={'set' if token else 'MISSING'}, GITHUB_REPO={'set' if repo else 'MISSING'}.",
+                flush=True,
+            )
             return
-        route_path = request.url.path if request else "unknown"
-        method = request.method if request else "GET"
-        exc_type = type(exc).__name__
-        exc_msg = str(exc)
-        tb_text = traceback.format_exc()
+
+        exc_type = exc_type_override or type(exc).__name__
+        exc_msg = exc_msg_override if exc_msg_override is not None else str(exc)
+        tb_text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)) if exc.__traceback__ else traceback.format_exc()
         loop = asyncio.get_running_loop()
         loop.create_task(asyncio.to_thread(_report_bug_to_github_sync, route_path, method, exc_type, exc_msg, tb_text))
-    except Exception:
-        pass
+    except Exception as sched_err:
+        print(f"[AUTO-BUG WARNING] Could not schedule bug report: {sched_err}", flush=True)
 
 
 @app.get("/api/health")
@@ -325,6 +380,22 @@ async def api_health_check():
         "r2": "configured" if r2_configured else "unconfigured",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    if exc.status_code >= 500:
+        _schedule_bug_report(
+            request,
+            exc,
+            exc_type_override=f"HTTPException({exc.status_code})",
+            exc_msg_override=str(exc.detail or ""),
+        )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers=getattr(exc, "headers", None),
+    )
 
 
 @app.exception_handler(Exception)
