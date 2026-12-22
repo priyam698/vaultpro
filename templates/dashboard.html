@@ -1317,7 +1317,12 @@ body {
           <div class="sm:col-span-2 space-y-2">
             <label class="block font-bold text-slate-300">Banner Image URL (optional)</label>
             <div class="flex items-center gap-2">
-              <input id="sfBannerUrl" type="text" oninput="updateCoverLivePreview('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')" placeholder="https://... or upload directly from your PC" class="flex-1 rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+              <input id="sfBannerUrl" type="text"
+                     oninput="onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')"
+                     onpaste="setTimeout(() => onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn', true), 40)"
+                     onblur="onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn', true)"
+                     placeholder="Paste any image, webpage, or short link — or upload from PC"
+                     class="flex-1 rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
               <input id="sfBannerFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStorefrontMediaFile(this, 'sfBannerUrl', 'sfBannerUploadBtn', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')">
               <button type="button" id="sfBannerUploadBtn" onclick="document.getElementById('sfBannerFileInput').click()" class="shrink-0 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white text-xs font-bold transition cursor-pointer">
                 Upload Banner
@@ -1326,7 +1331,7 @@ body {
             <div id="sfBannerPreviewWrap" class="hidden rounded-xl overflow-hidden border border-indigo-400/25 bg-[#FBFAFF] p-1">
               <img id="sfBannerPreviewImg" src="" alt="Banner preview" referrerpolicy="no-referrer" class="w-full h-24 object-cover rounded-lg">
             </div>
-            <p id="sfBannerPreviewWarn" class="hidden text-[11px] font-semibold text-amber-600">Couldn't load this URL (it may be a webpage link or hotlink-blocked). Click Upload Banner to upload directly from your PC.</p>
+            <p id="sfBannerPreviewWarn" class="hidden text-[11px] font-semibold leading-snug"></p>
           </div>
           <div class="sm:col-span-2">
             <label class="block font-bold text-slate-300 mb-1.5">Bio</label>
@@ -5956,7 +5961,12 @@ document.addEventListener("DOMContentLoaded", () => {
       <div class="space-y-2">
         <label class="block font-bold text-slate-300">Cover Image URL (optional)</label>
         <div class="flex items-center gap-2">
-          <input id="spCoverUrl" type="text" oninput="updateCoverLivePreview('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn')" placeholder="https://... or upload from PC" class="flex-1 rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
+          <input id="spCoverUrl" type="text"
+                 oninput="onStorefrontUrlInput('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn')"
+                 onpaste="setTimeout(() => onStorefrontUrlInput('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn', true), 40)"
+                 onblur="onStorefrontUrlInput('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn', true)"
+                 placeholder="Paste any image, webpage, or short link — or upload from PC"
+                 class="flex-1 rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none">
           <input id="spCoverFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStorefrontMediaFile(this, 'spCoverUrl', 'spCoverUploadBtn', 'spCoverPreviewImg', 'spCoverPreviewWarn')">
           <button type="button" id="spCoverUploadBtn" onclick="document.getElementById('spCoverFileInput').click()" class="shrink-0 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white text-xs font-bold transition cursor-pointer">
             Upload Image
@@ -5967,7 +5977,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <img id="spCoverPreviewImg" src="" alt="Cover preview" referrerpolicy="no-referrer" class="w-full h-full object-cover">
           </div>
         </div>
-        <p id="spCoverPreviewWarn" class="hidden text-[11px] font-semibold text-amber-600 leading-snug">Couldn't load this URL (it may be a webpage link or hotlink-blocked). Click Upload Image to upload directly from your PC.</p>
+        <p id="spCoverPreviewWarn" class="hidden text-[11px] font-semibold leading-snug"></p>
       </div>
 
       <div>
@@ -6352,7 +6362,100 @@ function toggleSpPriceInput() {
   if (isFree) document.getElementById('spPriceUsd').value = '0';
 }
 
-function updateCoverLivePreview(inputId, wrapId, imgId, warnId) {
+const _sfImportTimers = {};
+const _sfImportInFlight = {};
+const _sfFailedUrls = new Set();
+
+function _setMediaStatus(warnEl, text, tone) {
+  if (!warnEl) return;
+  if (!text) {
+    warnEl.classList.add('hidden');
+    warnEl.textContent = '';
+    return;
+  }
+  const toneCls = tone === 'ok'
+    ? 'text-[11px] font-semibold leading-snug text-emerald-600'
+    : (tone === 'loading'
+      ? 'text-[11px] font-semibold leading-snug text-indigo-600'
+      : 'text-[11px] font-semibold leading-snug text-amber-600');
+  warnEl.className = toneCls;
+  warnEl.textContent = text;
+  warnEl.classList.remove('hidden');
+}
+
+function _isZephyrHostedMediaUrl(url) {
+  const u = (url || '').trim();
+  return u.startsWith('/api/media/public/') || u.startsWith('/static/');
+}
+
+function _looksLikeDirectImageUrl(url) {
+  const clean = (url || '').split('?')[0].split('#')[0].toLowerCase();
+  return /\.(png|jpe?g|webp|gif|avif)$/.test(clean);
+}
+
+function onStorefrontUrlInput(inputId, wrapId, imgId, warnId, immediate = false) {
+  clearTimeout(_sfImportTimers[inputId]);
+  if (immediate) {
+    updateCoverLivePreview(inputId, wrapId, imgId, warnId, true);
+  } else {
+    _sfImportTimers[inputId] = setTimeout(() => {
+      updateCoverLivePreview(inputId, wrapId, imgId, warnId, true);
+    }, 600);
+  }
+}
+
+async function autoImportExternalImageUrl(sourceUrl, inputId, wrapId, imgId, warnId) {
+  const input = document.getElementById(inputId);
+  const wrap = document.getElementById(wrapId);
+  const img = document.getElementById(imgId);
+  const warn = document.getElementById(warnId);
+  if (!input || !wrap || !img || !warn) return;
+  const trimmed = (sourceUrl || '').trim();
+  if (!trimmed || _isZephyrHostedMediaUrl(trimmed) || _sfFailedUrls.has(trimmed)) return;
+  if (_sfImportInFlight[inputId] === trimmed) return;
+
+  _sfImportInFlight[inputId] = trimmed;
+  _setMediaStatus(warn, 'Extracting image from link...', 'loading');
+  try {
+    const res = await fetch('/api/storefront/import-image-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: trimmed,
+        user_id: currentUserId || localStorage.getItem('user_email') || ''
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.url) {
+      throw new Error(data.detail || 'No usable image found.');
+    }
+    // Only replace if user hasn't edited the input to something else meanwhile
+    if ((input.value || '').trim() === trimmed) {
+      input.value = data.url;
+      img.onload = () => {
+        wrap.classList.remove('hidden');
+        _setMediaStatus(warn, '✓ Imported & saved to Zephyr CDN', 'ok');
+      };
+      img.onerror = () => {
+        wrap.classList.add('hidden');
+        _setMediaStatus(warn, 'No image found at this link — try another URL or click Upload Image.', 'warn');
+      };
+      wrap.classList.remove('hidden');
+      img.src = data.url;
+    }
+  } catch (err) {
+    _sfFailedUrls.add(trimmed);
+    if ((input.value || '').trim() === trimmed) {
+      wrap.classList.add('hidden');
+      const uploadWord = inputId === 'sfBannerUrl' ? 'Upload Banner' : 'Upload Image';
+      _setMediaStatus(warn, `No image found at this link — try another URL or click ${uploadWord}.`, 'warn');
+    }
+  } finally {
+    delete _sfImportInFlight[inputId];
+  }
+}
+
+function updateCoverLivePreview(inputId, wrapId, imgId, warnId, allowAutoImport = false) {
   const input = document.getElementById(inputId);
   const wrap = document.getElementById(wrapId);
   const img = document.getElementById(imgId);
@@ -6361,22 +6464,45 @@ function updateCoverLivePreview(inputId, wrapId, imgId, warnId) {
   let val = (input.value || '').trim();
   if (!val) {
     wrap.classList.add('hidden');
-    warn.classList.add('hidden');
+    _setMediaStatus(warn, '', 'ok');
     img.removeAttribute('src');
     return;
   }
-  // Client-side preview normalization for cloud share links
-  const gdMatch = val.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([a-zA-Z0-9_-]{10,})/);
-  if (gdMatch) val = `https://lh3.googleusercontent.com/d/${gdMatch[1]}`;
-  warn.classList.add('hidden');
+
+  // Already on permanent Zephyr R2 media storage: render immediately with no server round-trip
+  if (_isZephyrHostedMediaUrl(val)) {
+    _setMediaStatus(warn, '', 'ok');
+    img.onload = () => wrap.classList.remove('hidden');
+    img.onerror = () => {
+      wrap.classList.add('hidden');
+      _setMediaStatus(warn, 'Preview unavailable — try re-uploading the image.', 'warn');
+    };
+    wrap.classList.remove('hidden');
+    img.src = val;
+    return;
+  }
+
+  // Short link / webpage (no direct image extension): auto-import immediately on server
+  if (allowAutoImport && !_looksLikeDirectImageUrl(val) && /^https?:\/\//i.test(val)) {
+    autoImportExternalImageUrl(val, inputId, wrapId, imgId, warnId);
+    return;
+  }
+
+  // Try direct preview first; on hotlink/webpage failure, auto-resolve & save to R2 seamlessly
+  _setMediaStatus(warn, '', 'ok');
   wrap.classList.remove('hidden');
   img.onload = () => {
-    warn.classList.add('hidden');
+    _setMediaStatus(warn, '', 'ok');
     wrap.classList.remove('hidden');
   };
   img.onerror = () => {
     wrap.classList.add('hidden');
-    warn.classList.remove('hidden');
+    if (allowAutoImport && /^https?:\/\//i.test(val)) {
+      autoImportExternalImageUrl(val, inputId, wrapId, imgId, warnId);
+    } else {
+      const uploadWord = inputId === 'sfBannerUrl' ? 'Upload Banner' : 'Upload Image';
+      _setMediaStatus(warn, `No image found at this link — try another URL or click ${uploadWord}.`, 'warn');
+    }
   };
   img.src = val;
 }

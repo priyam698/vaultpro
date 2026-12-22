@@ -7878,6 +7878,13 @@ async def save_store_profile(request: Request, payload: dict):
     headline = str(payload.get("headline") or "").strip()[:180]
     bio = str(payload.get("bio") or "").strip()[:1500]
     banner_url = _sanitize_external_url(payload.get("banner_url"))
+    if banner_url and not _is_zephyr_hosted_url(banner_url):
+        try:
+            _imp = await asyncio.to_thread(import_external_image_to_r2, uid, banner_url)
+            if _imp and _imp.get("url"):
+                banner_url = _imp["url"]
+        except Exception as _imp_err:
+            print(f"[BANNER AUTO-IMPORT NOTICE]: {_imp_err}", flush=True)
     external_website_url = _sanitize_external_url(payload.get("external_website_url"))
     is_published = bool(payload.get("is_published", False))
 
@@ -7954,6 +7961,13 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     product_description = str(payload.get("product_description") or "").strip()[:2000]
     category = str(payload.get("category") or "General").strip()[:60] or "General"
     cover_image_url = _sanitize_external_url(payload.get("cover_image_url"))
+    if cover_image_url and not _is_zephyr_hosted_url(cover_image_url):
+        try:
+            _imp = await asyncio.to_thread(import_external_image_to_r2, uid, cover_image_url)
+            if _imp and _imp.get("url"):
+                cover_image_url = _imp["url"]
+        except Exception as _imp_err:
+            print(f"[COVER AUTO-IMPORT NOTICE]: {_imp_err}", flush=True)
     is_free = bool(payload.get("is_free_lead_magnet", False))
     try:
         price_usd = round(max(0.0, float(payload.get("price_usd") or 0.0)), 2)
@@ -9011,7 +9025,317 @@ def _detect_valid_image_type(data: bytes, filename: str) -> tuple:
         return "jpg", "image/jpeg"
     if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
         return "webp", "image/webp"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "gif", "image/gif"
     return "", ""
+
+def _is_zephyr_hosted_url(url: str) -> bool:
+    u = (url or "").strip()
+    if not u:
+        return False
+    if u.startswith("/api/media/public/") or u.startswith("/static/"):
+        return True
+    r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
+    if r2_pub and u.startswith(r2_pub + "/"):
+        return True
+    return False
+
+def _validate_public_http_url(url: str) -> str:
+    """Strict SSRF guard: allows only http/https URLs resolving strictly to public IPs."""
+    import socket
+    import ipaddress
+
+    raw = (url or "").strip()
+    if not raw:
+        raise ValueError("Empty URL.")
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Only http/https URLs are allowed.")
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if host in ("localhost", "ip6-localhost", "metadata.google.internal") or host.endswith(".localhost") or host.endswith(".local"):
+        raise ValueError("Private/local hostnames are not allowed.")
+    try:
+        ip_literal = ipaddress.ip_address(host)
+        if not ip_literal.is_global:
+            raise ValueError("Private/reserved IP addresses are not allowed.")
+    except ValueError as ve:
+        if "not allowed" in str(ve):
+            raise
+        # Resolve DNS hostname and verify every returned IP is globally routable
+        try:
+            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+        except Exception:
+            raise ValueError(f"Could not resolve host: {host}")
+        if not infos:
+            raise ValueError(f"Could not resolve host: {host}")
+        for info in infos:
+            addr = info[4][0]
+            ip_obj = ipaddress.ip_address(addr)
+            if not ip_obj.is_global:
+                raise ValueError("URL resolves to a private or reserved IP address.")
+    return raw
+
+def _extract_embedded_img_param(url: str) -> Optional[str]:
+    try:
+        parsed = urllib.parse.urlparse(url)
+        qs = urllib.parse.parse_qs(parsed.query)
+        for key in ("mediaurl", "imgurl", "url"):
+            vals = qs.get(key)
+            if vals and vals[0]:
+                candidate = urllib.parse.unquote(vals[0]).strip()
+                if candidate.startswith(("http://", "https://")):
+                    return candidate
+    except Exception:
+        pass
+    return None
+
+def _extract_image_candidates_from_html(html_text: str, base_url: str) -> List[str]:
+    import html as _html_lib
+    candidates: List[str] = []
+    seen = set()
+
+    def _add(raw_val: str):
+        if not raw_val:
+            return
+        val = _html_lib.unescape(raw_val).strip()
+        val = val.replace("\\/", "/").replace("\\u002f", "/").replace("\\u002F", "/").replace("\\u003a", ":").replace("\\u0026", "&")
+        if not val or val.startswith("data:") or val.startswith("javascript:"):
+            return
+        resolved = urllib.parse.urljoin(base_url, val)
+        if not resolved.startswith(("http://", "https://")):
+            return
+        low = resolved.lower().split("?")[0]
+        if low.endswith(".svg") or low.endswith(".ico"):
+            return
+        if resolved not in seen:
+            seen.add(resolved)
+            candidates.append(resolved)
+
+    # 1. Bing Images embedded JSON "murl":"https://..."
+    for m in re.finditer(r'["\']?murl["\']?\s*:\s*["\'](https?:[^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    # 2. og:image meta tags (both attribute orders)
+    for m in re.finditer(r'<meta[^>]+(?:property|name)=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:image["\']', html_text, re.I):
+        _add(m.group(1))
+    # 3. twitter:image meta tags (both attribute orders)
+    for m in re.finditer(r'<meta[^>]+(?:name|property)=["\']twitter:image(?::src)?["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:name|property)=["\']twitter:image(?::src)?["\']', html_text, re.I):
+        _add(m.group(1))
+    # 4. <link rel="image_src" href="...">
+    for m in re.finditer(r'<link[^>]+rel=["\']image_src["\'][^>]+href=["\']([^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    # 5. First valid non-icon/non-svg/non-tracker <img> src
+    skip_words = ("1x1", "pixel", "tracker", "spacer", "favicon", "sprite", "badge", "blank.", "transparent.")
+    for m in re.finditer(r'<img\b[^>]+src=["\']([^"\']+)["\']', html_text, re.I):
+        src_val = m.group(1)
+        if any(w in src_val.lower() for w in skip_words):
+            continue
+        _add(src_val)
+        if len(candidates) >= 12:
+            break
+    return candidates
+
+def _safe_http_get_with_redirects(requests_mod, url: str, headers: dict, max_redirects: int = 6, timeout: int = 10):
+    """Fetches a URL while validating every redirect hop against SSRF rules."""
+    cur_url = _validate_public_http_url(url)
+    visited = []
+    for _ in range(max_redirects + 1):
+        resp = requests_mod.get(cur_url, headers=headers, timeout=timeout, allow_redirects=False, stream=True)
+        if resp.status_code in (301, 302, 303, 307, 308):
+            loc = resp.headers.get("Location") or resp.headers.get("location")
+            resp.close()
+            if not loc:
+                raise ValueError("Redirect missing Location header.")
+            next_url = urllib.parse.urljoin(cur_url, loc.strip())
+            visited.append(cur_url)
+            cur_url = _validate_public_http_url(next_url)
+            continue
+        return resp, cur_url, visited
+    raise ValueError("Too many redirects.")
+
+def _read_capped_bytes(resp, max_bytes: int) -> bytes:
+    chunks = []
+    total = 0
+    try:
+        for chunk in resp.iter_content(chunk_size=65536):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError("Remote file exceeds maximum allowed size.")
+            chunks.append(chunk)
+    finally:
+        resp.close()
+    return b"".join(chunks)
+
+def _try_fetch_image_bytes(requests_mod, target_url: str, base_headers: dict, referer: Optional[str] = None, max_bytes: int = 8 * 1024 * 1024):
+    """Attempts to download a validated image from target_url, retrying once with Origin Referer on 401/403."""
+    headers = dict(base_headers)
+    if referer:
+        headers["Referer"] = referer
+    resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, target_url, headers=headers, timeout=10)
+    if resp.status_code in (401, 403):
+        resp.close()
+        parsed_t = urllib.parse.urlparse(target_url)
+        retry_ref = f"{parsed_t.scheme}://{parsed_t.netloc}/"
+        if retry_ref != referer:
+            retry_headers = dict(base_headers)
+            retry_headers["Referer"] = retry_ref
+            resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, target_url, headers=retry_headers, timeout=10)
+    if resp.status_code < 200 or resp.status_code >= 300:
+        code = resp.status_code
+        resp.close()
+        return None, "", "", final_url, code
+
+    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if ctype.startswith("text/html"):
+        return None, ctype, "", final_url, resp.status_code  # caller handles HTML
+
+    data = _read_capped_bytes(resp, max_bytes=max_bytes)
+    ext, magic_mime = _detect_valid_image_type(data, final_url)
+    if ext and magic_mime:
+        return data, magic_mime, ext, final_url, 200
+    if ctype.startswith("image/") and len(data) > 64:
+        ext_map = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}
+        mapped_ext = ext_map.get(ctype)
+        if mapped_ext:
+            return data, ("image/jpeg" if mapped_ext == "jpg" else ctype), mapped_ext, final_url, 200
+    return None, ctype, "", final_url, 200
+
+def import_external_image_to_r2(user_id: str, raw_url: str) -> dict:
+    """
+    Safely resolves any external URL (direct image, hotlink-protected image, short link like
+    sl.bing.net, Google/Bing image redirect, or webpage with og:image), downloads the image,
+    and uploads a permanent copy to Cloudflare R2 under storefront-media/{user_id}/{uuid}.{ext}.
+    """
+    import requests as requests_mod
+
+    orig_url = (raw_url or "").strip()
+    if not orig_url:
+        raise ValueError("Missing image URL.")
+    if _is_zephyr_hosted_url(orig_url):
+        return {"url": orig_url, "source_url": orig_url}
+
+    normalized = _sanitize_external_url(orig_url)
+    if not normalized:
+        raise ValueError("Invalid URL.")
+    _validate_public_http_url(normalized)
+
+    browser_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    html_headers = {
+        "User-Agent": browser_headers["User-Agent"],
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    max_img_bytes = 8 * 1024 * 1024
+    max_html_bytes = 512 * 1024
+
+    def _store_in_r2(img_bytes: bytes, mime_type: str, ext: str) -> dict:
+        safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", str(user_id or "creator"))[:80] or "creator"
+        object_key = f"storefront-media/{safe_uid}/{uuid.uuid4().hex}.{ext}"
+        s3_client.put_object(
+            Bucket=R2_BUCKET_NAME,
+            Key=object_key,
+            Body=img_bytes,
+            ContentType=mime_type,
+            CacheControl="public, max-age=31536000",
+        )
+        r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
+        pub_url = f"{r2_pub}/{object_key}" if r2_pub else f"/api/media/public/{object_key}"
+        return {"url": pub_url, "source_url": orig_url, "object_key": object_key, "content_type": mime_type}
+
+    # Step 1: If the initial URL already embeds mediaurl/imgurl/url, try that directly first
+    embedded_initial = _extract_embedded_img_param(normalized)
+    if embedded_initial:
+        try:
+            img_data, mime, ext, _, _ = _try_fetch_image_bytes(requests_mod, embedded_initial, browser_headers, referer=normalized, max_bytes=max_img_bytes)
+            if img_data:
+                return _store_in_r2(img_data, mime, ext)
+        except Exception:
+            pass
+
+    # Step 2: Follow redirects safely (with SSRF check per hop)
+    resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, normalized, headers=html_headers, timeout=10)
+    if resp.status_code in (401, 403):
+        resp.close()
+        p_final = urllib.parse.urlparse(final_url)
+        img_data, mime, ext, _, _ = _try_fetch_image_bytes(
+            requests_mod, final_url, browser_headers, referer=f"{p_final.scheme}://{p_final.netloc}/", max_bytes=max_img_bytes
+        )
+        if img_data:
+            return _store_in_r2(img_data, mime, ext)
+        raise ValueError("Host blocked access to this image.")
+
+    # Check if the final redirected URL itself has mediaurl/imgurl/url (e.g. sl.bing.net -> bing.com/images?mediaurl=...)
+    embedded_final = _extract_embedded_img_param(final_url)
+    if embedded_final:
+        try:
+            img_data, mime, ext, _, _ = _try_fetch_image_bytes(requests_mod, embedded_final, browser_headers, referer=final_url, max_bytes=max_img_bytes)
+            if img_data:
+                resp.close()
+                return _store_in_r2(img_data, mime, ext)
+        except Exception:
+            pass
+
+    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+
+    # Case A: Direct image response
+    if ctype.startswith("image/"):
+        raw_bytes = _read_capped_bytes(resp, max_bytes=max_img_bytes)
+        ext, magic_mime = _detect_valid_image_type(raw_bytes, final_url)
+        if ext and magic_mime:
+            return _store_in_r2(raw_bytes, magic_mime, ext)
+        ext_map = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}
+        if ctype in ext_map and len(raw_bytes) > 64:
+            return _store_in_r2(raw_bytes, "image/jpeg" if ext_map[ctype] == "jpg" else ctype, ext_map[ctype])
+        raise ValueError("Downloaded content is not a supported image format.")
+
+    # Case B: HTML webpage / short link — inspect capped HTML for embedded image candidates
+    raw_html_bytes = _read_capped_bytes(resp, max_bytes=max_html_bytes)
+    html_text = raw_html_bytes.decode("utf-8", errors="ignore")
+    # Also sniff magic bytes in case server sent wrong Content-Type for a raw image
+    ext, magic_mime = _detect_valid_image_type(raw_html_bytes, final_url)
+    if ext and magic_mime:
+        return _store_in_r2(raw_html_bytes, magic_mime, ext)
+
+    candidates = _extract_image_candidates_from_html(html_text, final_url)
+    for cand in candidates[:8]:
+        try:
+            _validate_public_http_url(cand)
+            img_data, mime, ext, _, _ = _try_fetch_image_bytes(
+                requests_mod, cand, browser_headers, referer=final_url, max_bytes=max_img_bytes
+            )
+            if img_data:
+                return _store_in_r2(img_data, mime, ext)
+        except Exception:
+            continue
+
+    raise ValueError("No usable image found at this link.")
+
+@app.post("/api/storefront/import-image-url")
+async def import_storefront_image_url_endpoint(request: Request, payload: dict):
+    """Extracts an image from any URL/short link/webpage and saves a permanent copy to Cloudflare R2."""
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    uid = str(user_dict.get("user_id") or "").strip()
+    raw_url = str(payload.get("url") or "").strip()
+    if not raw_url:
+        raise HTTPException(status_code=400, detail="Please provide a URL.")
+
+    try:
+        result = await asyncio.to_thread(import_external_image_to_r2, uid, raw_url)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not import image: {str(e)}")
+
+    return {"url": result["url"], "source_url": result.get("source_url", raw_url)}
 
 @app.post("/api/storefront/upload-image")
 async def upload_storefront_image(
