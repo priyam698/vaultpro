@@ -48,7 +48,7 @@ LIVE_PLANS: List[Dict[str, str]] = [
         "vault": "80 GB",
         "transfer": "25 GB",
         "esign": "50 / day",
-        "features": "Paid 0% Fee Creator Storefront (Cashfree + PayPal + Wise + multi-target promos + embeds), Pay-to-Unlock Escrow (0% fee), Studio Branding Suite",
+        "features": "Paid 0% Fee Creator Storefront (Cashfree + PayPal + multi-target promos + embeds), Pay-to-Unlock Escrow (0% fee), Studio Branding Suite",
     },
     {
         "key": "pro",
@@ -149,18 +149,17 @@ KNOWLEDGE_MODULES: Dict[str, Dict[str, object]] = {
 - If an external link fails to load, upload the image directly from your device for 100% reliability.""",
     },
     "payouts": {
-        "title": "Simultaneous Multi-Rail Direct Payouts (Cashfree + PayPal + Wise)",
+        "title": "Simultaneous Dual-Rail Direct Payouts (Cashfree + PayPal)",
         "keywords": [
-            "payout", "payouts", "rail", "rails", "multi-rail", "cashfree", "paypal",
-            "wise", "upi", "bank", "ifsc", "pan", "connect", "link bank", "simultaneous",
+            "payout", "payouts", "rail", "rails", "multi-rail", "dual-rail", "cashfree", "paypal",
+            "upi", "bank", "ifsc", "pan", "connect", "link bank", "simultaneous",
             "both", "pause", "toggle", "remove", "disconnect", "change method", "vendor",
         ],
-        "content": """SIMULTANEOUS MULTI-RAIL DIRECT PAYOUTS (100% DIRECT, 0% FEE):
-- Inside [Vault](/dashboard) → **ESCROW & DIRECT PAYOUTS**, you can keep **all 3 rails active at the exact same time** without overwriting each other:
+        "content": """SIMULTANEOUS DUAL-RAIL DIRECT PAYOUTS (100% DIRECT, 0% FEE):
+- Inside [Vault](/dashboard) → **ESCROW & DIRECT PAYOUTS**, Zephyr supports **both** 100% automated direct payout rails active at the exact same time without overwriting each other:
   1. **Cashfree (INR · UPI / Bank):** Indian IMPS/NEFT bank or verified UPI ID (VPA) via automated Easy Split.
-  2. **PayPal (USD · Global):** 1-click verified PayPal OAuth or direct PayPal email save.
-  3. **Wise (USD · Global Bank):** Wise email or `@wisetag`.
-- **Independent Controls:** Every connected rail has its own **Active / Paused** toggle pill, **Edit**, and **Remove** button — pausing or removing one rail leaves the others untouched.
+  2. **PayPal (Global · USD & 21 Currencies):** 1-click verified PayPal OAuth or direct PayPal email save.
+- **Independent Controls:** Each connected rail has its own **Active / Paused** toggle pill, **Edit**, and **Remove** button — pausing or removing one rail leaves the other untouched.
 - **Live Coverage Badge:** Card header dynamically displays `✓ INR + USD Active`, `✓ INR Active`, `✓ USD Active`, or `Setup Needed`.
 - **Checkout Routing:** On `/store/@handle` and `/embed/...`, buyers see both Cashfree and PayPal active when both are enabled, with the buyer's region highlighted as **• Recommended**.""",
     },
@@ -322,7 +321,6 @@ def _format_user_context_block(user_context: Optional[dict]) -> str:
     pub_count = user_context.get("published_products")
     cf_on = "Active" if user_context.get("cashfree_active") else "Off"
     pp_on = "Active" if user_context.get("paypal_active") else "Off"
-    wi_on = "Active" if user_context.get("wise_active") else "Off"
 
     lines = ["LIVE LOGGED-IN ACCOUNT CONTEXT (read-only facts; tailor guidance to this user):"]
     lines.append(f"- Plan Tier: **{tier_name}**")
@@ -332,7 +330,7 @@ def _format_user_context_block(user_context: Optional[dict]) -> str:
         lines.append(f"- Storefront Handle: `/store/@{handle}` ({pub_count or 0} published digital drops)")
     else:
         lines.append("- Storefront Handle: Not claimed yet")
-    lines.append(f"- Active Payout Rails: Cashfree (INR): **{cf_on}** | PayPal (USD): **{pp_on}** | Wise (USD): **{wi_on}**")
+    lines.append(f"- Active Payout Rails: Cashfree (INR): **{cf_on}** | PayPal (Global): **{pp_on}**")
     return "\n".join(lines)
 
 
@@ -378,7 +376,7 @@ def build_local_copilot_reply(
             "Hi! I'm **Zephyr Copilot** — your account-aware guide to every Zephyr feature.\n\n"
             "Ask me anything about:\n"
             "- **Creator Storefront:** 0% fee sales, embeds, covers & [Storefront Manager](/dashboard?tab=storefront)\n"
-            "- **Multi-Rail Payouts:** Simultaneous Cashfree (INR), PayPal (USD) & Wise\n"
+            "- **Dual-Rail Payouts:** Simultaneous Cashfree (INR · UPI / Bank) & PayPal (Global · 21 Currencies) — 0% fee\n"
             "- **22 Currencies & Minimums:** `₹1` INR minimum vs `$1` USD PayPal minimum\n"
             "- **Promo Codes:** Multi-product & multi-category discounts + editing\n"
             "- **E-Sign Studio:** Invite links & **Manage Envelopes** on [Zephyr Sign](/sign)\n"
@@ -416,9 +414,8 @@ def build_local_copilot_reply(
         elif first == "payouts":
             cf_s = "Active" if user_context.get("cashfree_active") else "Off"
             pp_s = "Active" if user_context.get("paypal_active") else "Off"
-            wi_s = "Active" if user_context.get("wise_active") else "Off"
             reply_parts.append(
-                f"**Your active payout rails:** Cashfree (INR): **{cf_s}** • PayPal (USD): **{pp_s}** • Wise (USD): **{wi_s}**."
+                f"**Your active payout rails:** Cashfree (INR): **{cf_s}** • PayPal (Global): **{pp_s}**."
             )
         elif first == "storefront" and user_context.get("store_handle"):
             reply_parts.append(

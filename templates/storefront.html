@@ -855,7 +855,6 @@
 
       const hasCf = Boolean(STORE_PAYOUT.cashfree_active ?? STORE_PAYOUT.has_cashfree);
       const hasPp = Boolean(STORE_PAYOUT.paypal_active ?? STORE_PAYOUT.has_paypal);
-      const hasWise = Boolean(STORE_PAYOUT.wise_active ?? STORE_PAYOUT.has_wise);
       const ppAvailableNow = hasPp && paypalEligible;
       const cfRecommended = hasCf && (buyerRegion === 'IN' || !ppAvailableNow);
       const ppRecommended = ppAvailableNow && (buyerRegion !== 'IN' || !hasCf);
@@ -897,7 +896,6 @@
       const activeList = [];
       if (hasCf) activeList.push('Cashfree (INR/UPI)');
       if (hasPp && paypalEligible) activeList.push(`PayPal (${finalPpCurr})`);
-      if (hasWise) activeList.push('Wise (USD)');
       gwNote.textContent = activeList.length
         ? `100% Direct Payouts Active: ${activeList.join(' + ')} • 0% Zephyr fee.`
         : (!paypalEligible && hasCf ? 'PayPal requires min $1.00 USD — use Cashfree (UPI/Cards).' : 'Creator payout account setup pending.');

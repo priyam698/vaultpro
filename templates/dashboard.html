@@ -1090,13 +1090,13 @@ body {
           </div>
           <h3 class="text-sm sm:text-base font-black text-white mt-0.5">Simultaneous Multi-Rail Direct Payouts</h3>
           <p class="text-[11px] sm:text-xs text-slate-300 leading-relaxed">
-            Accept <strong>INR (Cashfree UPI/Bank)</strong> and <strong>USD (PayPal / Wise)</strong> at the same time. Connect, pause, or edit any rail independently without replacing the others.
+            Accept <strong>INR (Cashfree UPI/Bank)</strong> and <strong>Global USD/21 currencies (PayPal)</strong> at the same time. Connect, pause, or edit either rail independently without replacing the other.
           </p>
         </div>
 
         <div class="space-y-2 pt-1" id="stripeBankActionsContainer">
           <button type="button" id="triggerStripeOnboardLink" onclick="openCountryModal('cashfree')" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer">
-            <span>Manage Payout Rails (Cashfree / PayPal / Wise)</span> ↗
+            <span>Manage Payout Rails (Cashfree / PayPal)</span> ↗
           </button>
         </div>
       </div>
@@ -5390,16 +5390,13 @@ async function checkAccountStorageStatus() {
       <button type="button" onclick="closeCountryModal()" class="payout-close-x w-8 h-8 rounded-xl flex items-center justify-center text-base font-bold transition cursor-pointer" style="color: #0F172A;">✕</button>
     </div>
 
-    <!-- 3 Independent Rail Tabs: Cashfree | PayPal | Wise -->
-    <div class="payout-tab-track grid grid-cols-3 gap-1.5 p-1 rounded-2xl mb-4" style="background: #F1EFFD; border: 1px solid rgba(139, 92, 246, 0.20);">
+    <!-- 2 Independent Rail Tabs: Cashfree | PayPal -->
+    <div class="payout-tab-track grid grid-cols-2 gap-1.5 p-1 rounded-2xl mb-4" style="background: #F1EFFD; border: 1px solid rgba(139, 92, 246, 0.20);">
       <button type="button" id="tabBtnCashfree" onclick="switchPayoutTab('cashfree')" class="py-2 px-2 rounded-xl font-bold text-[11px] transition cursor-pointer" style="color: #334155;">
         🇮🇳 Cashfree
       </button>
       <button type="button" id="tabBtnPaypal" onclick="switchPayoutTab('paypal')" class="py-2 px-2 rounded-xl font-bold text-[11px] keep-white text-white shadow transition cursor-pointer" style="background: #4F46E5; color: #FFFFFF;">
         🌐 PayPal
-      </button>
-      <button type="button" id="tabBtnWise" onclick="switchPayoutTab('wise')" class="py-2 px-2 rounded-xl font-bold text-[11px] transition cursor-pointer" style="color: #334155;">
-        🏦 Wise
       </button>
     </div>
 
@@ -5414,7 +5411,7 @@ async function checkAccountStorageStatus() {
           <span>1-Click Verified PayPal Connect (USD Rail)</span>
         </div>
         <p class="text-[11px] leading-relaxed" style="color: #475569;">
-          Adding or editing PayPal keeps your connected Cashfree (INR) and Wise rails active simultaneously.
+          Adding or editing PayPal keeps your connected Cashfree (INR) rail active simultaneously.
         </p>
       </div>
 
@@ -5482,34 +5479,11 @@ async function checkAccountStorageStatus() {
       </div>
 
       <div class="payout-info-box p-3 rounded-xl text-[11px] leading-relaxed" style="background: #F6F5FF; border: 1px solid rgba(99, 102, 241, 0.22); color: #475569;">
-        <strong style="color: #0F172A;">Automated Easy Split (India Only):</strong> Cashfree splits 100% of your INR revenue directly to your bank or UPI without affecting your PayPal or Wise rails.
+        <strong style="color: #0F172A;">Automated Easy Split (India Only):</strong> Cashfree splits 100% of your INR revenue directly to your bank or UPI without affecting your PayPal rail.
       </div>
 
       <button type="button" id="btnConnectCashfree" onclick="connectCashfreeVendor()" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 keep-white text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer" style="color: #FFFFFF;">
         <span>Verify &amp; Link via Cashfree</span>
-        <span>✓</span>
-      </button>
-    </div>
-
-    <!-- OPTION 3: WISE (GLOBAL / USD BANK RAIL) -->
-    <div id="wisePayoutPanel" class="hidden space-y-3.5">
-      <div class="payout-info-box p-3.5 rounded-2xl space-y-1.5" style="background: #F6F5FF; border: 1px solid rgba(99, 102, 241, 0.22);">
-        <div class="payout-info-title flex items-center gap-2 font-bold text-xs" style="color: #0F172A;">
-          <span>🏦</span>
-          <span>Wise Direct USD Rail</span>
-        </div>
-        <p class="text-[11px] leading-relaxed" style="color: #475569;">
-          Link your Wise email or <strong style="color: #0F172A;">@wisetag</strong> to surface Wise as an active USD direct payout rail alongside Cashfree and PayPal.
-        </p>
-      </div>
-
-      <div>
-        <label for="wiseHandleInput" class="block text-xs font-semibold mb-1" style="color: #334155;">Wise Email or @wisetag</label>
-        <input type="text" id="wiseHandleInput" placeholder="e.g. @yourname or you@domain.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs focus:outline-none" style="background: #FBFAFF; border: 1px solid rgba(139, 92, 246, 0.28); color: #0F172A;">
-      </div>
-
-      <button type="button" id="btnSaveWiseRail" onclick="saveDirectPayoutRail('wise')" class="w-full py-3 px-4 rounded-xl keep-white text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer" style="background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%); color: #FFFFFF;">
-        <span>Save Wise (USD Rail)</span>
         <span>✓</span>
       </button>
     </div>
@@ -5621,9 +5595,7 @@ function openCountryModal(preferredTab = 'cashfree') {
   const rails = lastPayoutStatusData?.rails || {};
   const ppInput = document.getElementById('ppDirectEmail');
   if (ppInput && rails.paypal?.details?.email) ppInput.value = rails.paypal.details.email;
-  const wiseInput = document.getElementById('wiseHandleInput');
-  if (wiseInput && rails.wise?.details?.handle) wiseInput.value = rails.wise.details.handle;
-  const tab = ['cashfree', 'paypal', 'wise'].includes(preferredTab) ? preferredTab : 'cashfree';
+  const tab = ['cashfree', 'paypal'].includes(preferredTab) ? preferredTab : 'cashfree';
   switchPayoutTab(tab);
   document.getElementById('stripeCountryModal')?.classList.remove('hidden');
 }
@@ -5633,22 +5605,19 @@ function closeCountryModal() {
 }
 
 function switchPayoutTab(tab) {
-  activePayoutTab = ['cashfree', 'paypal', 'wise'].includes(tab) ? tab : 'paypal';
+  activePayoutTab = tab === 'cashfree' ? 'cashfree' : 'paypal';
   showPayoutModalAlert('');
 
   const paypalPanel = document.getElementById('paypalPayoutPanel');
   const cashfreePanel = document.getElementById('cashfreePayoutPanel');
-  const wisePanel = document.getElementById('wisePayoutPanel');
   const btnPaypal = document.getElementById('tabBtnPaypal');
   const btnCashfree = document.getElementById('tabBtnCashfree');
-  const btnWise = document.getElementById('tabBtnWise');
 
   const inactiveClass = 'py-2 px-2 rounded-xl font-bold text-[11px] hover:bg-white/60 transition cursor-pointer';
   const activeClass = 'py-2 px-2 rounded-xl font-bold text-[11px] keep-white text-white shadow transition cursor-pointer';
 
   paypalPanel?.classList.toggle('hidden', activePayoutTab !== 'paypal');
   cashfreePanel?.classList.toggle('hidden', activePayoutTab !== 'cashfree');
-  wisePanel?.classList.toggle('hidden', activePayoutTab !== 'wise');
 
   if (btnPaypal) {
     btnPaypal.className = activePayoutTab === 'paypal' ? activeClass : inactiveClass;
@@ -5658,10 +5627,6 @@ function switchPayoutTab(tab) {
     btnCashfree.className = activePayoutTab === 'cashfree' ? activeClass : inactiveClass;
     btnCashfree.style.cssText = activePayoutTab === 'cashfree' ? 'background: #4F46E5; color: #FFFFFF;' : 'background: transparent; color: #334155;';
   }
-  if (btnWise) {
-    btnWise.className = activePayoutTab === 'wise' ? activeClass : inactiveClass;
-    btnWise.style.cssText = activePayoutTab === 'wise' ? 'background: #4F46E5; color: #FFFFFF;' : 'background: transparent; color: #334155;';
-  }
 }
 
 async function saveDirectPayoutRail(rail) {
@@ -5670,32 +5635,20 @@ async function saveDirectPayoutRail(rail) {
     showUpgradeRequiredFlash();
     return;
   }
-  const userId = localStorage.getItem('user_email') || '';
-  const body = { user_id: userId, email: userId, rail, is_paid_plan: true };
-  let btn = null;
-  let origText = '';
-
-  if (rail === 'paypal') {
-    const ppEmail = (document.getElementById('ppDirectEmail')?.value || '').trim().toLowerCase();
-    if (!ppEmail || !ppEmail.includes('@')) {
-      showPayoutModalAlert('Please enter a valid PayPal email address.');
-      return;
-    }
-    body.paypal_email = ppEmail;
-    btn = document.getElementById('btnSavePaypalEmail');
-    origText = btn ? btn.innerHTML : '';
-  } else if (rail === 'wise') {
-    const wiseHandle = (document.getElementById('wiseHandleInput')?.value || '').trim();
-    if (!wiseHandle || (!wiseHandle.includes('@') && wiseHandle.length < 3)) {
-      showPayoutModalAlert('Please enter a valid Wise email address or @wisetag.');
-      return;
-    }
-    body.wise_handle = wiseHandle;
-    btn = document.getElementById('btnSaveWiseRail');
-    origText = btn ? btn.innerHTML : '';
-  } else {
+  if (rail !== 'paypal') {
+    showPayoutModalAlert('Unsupported payout rail. Use Cashfree or PayPal.');
     return;
   }
+  const userId = localStorage.getItem('user_email') || '';
+  const body = { user_id: userId, email: userId, rail: 'paypal', is_paid_plan: true };
+  const ppEmail = (document.getElementById('ppDirectEmail')?.value || '').trim().toLowerCase();
+  if (!ppEmail || !ppEmail.includes('@')) {
+    showPayoutModalAlert('Please enter a valid PayPal email address.');
+    return;
+  }
+  body.paypal_email = ppEmail;
+  const btn = document.getElementById('btnSavePaypalEmail');
+  const origText = btn ? btn.innerHTML : '';
 
   showPayoutModalAlert('');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
@@ -5910,8 +5863,7 @@ function renderMultiRailPayoutCard(data) {
   const rails = data.rails || {};
   const specs = [
     { key: 'cashfree', title: 'Cashfree', curr: 'INR · UPI / Bank', cta: '+ Connect Cashfree (INR)', accent: '#059669' },
-    { key: 'paypal', title: 'PayPal', curr: 'USD · Global', cta: '+ Connect PayPal (USD)', accent: '#4F46E5' },
-    { key: 'wise', title: 'Wise', curr: 'USD · Global Bank', cta: '+ Connect Wise (USD)', accent: '#0891B2' },
+    { key: 'paypal', title: 'PayPal', curr: 'Global · USD & 21 Currencies', cta: '+ Connect PayPal (Global)', accent: '#4F46E5' },
   ];
 
   container.innerHTML = specs.map(s => {
@@ -5989,7 +5941,7 @@ async function togglePayoutRail(rail, nextActive) {
 }
 
 async function removePayoutRail(rail) {
-  const pretty = rail === 'cashfree' ? 'Cashfree (INR)' : rail === 'paypal' ? 'PayPal (USD)' : 'Wise (USD)';
+  const pretty = rail === 'cashfree' ? 'Cashfree (INR)' : 'PayPal (Global)';
   if (!confirm(`Remove ${pretty}? Your other connected payout rails will stay active.`)) return;
   const userId = localStorage.getItem('user_email') || '';
   try {
@@ -6474,7 +6426,7 @@ function renderStorefrontManager() {
 
   // Payout hint (multi-rail summary)
   const payoutHint = document.getElementById('sfPayoutHint');
-  if (sfState.payout?.payout_connected || sfState.payout?.has_wise) {
+  if (sfState.payout?.payout_connected) {
     const activeNames = Array.isArray(sfState.payout.active_names) && sfState.payout.active_names.length
       ? sfState.payout.active_names.join(' + ')
       : (sfState.payout.payout_label || sfState.payout.payout_method.toUpperCase());
@@ -6482,7 +6434,7 @@ function renderStorefrontManager() {
     payoutHint.textContent = `✓ ${activeNames} Ready`;
   } else if (sfState.payout?.is_paid_tier) {
     payoutHint.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300';
-    payoutHint.textContent = 'Connect Cashfree / PayPal / Wise for paid items';
+    payoutHint.textContent = 'Connect Cashfree / PayPal for paid items';
   } else {
     payoutHint.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-300';
     payoutHint.textContent = 'Free tier: $0 Lead Magnets active';
