@@ -1,0 +1,87 @@
+name: Gemini CLI Auto-Fix Agent
+
+on:
+  issues:
+    types: [ opened, labeled ]
+  issue_comment:
+    types: [ created ]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: gemini-autofix-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  auto-fix:
+    if: >-
+      (
+        (github.event_name == 'issues') &&
+        contains(github.event.issue.labels.*.name, 'auto-bug') &&
+        (
+          github.event.action == 'opened' ||
+          (github.event.action == 'labeled' && github.event.label.name == 'auto-bug')
+        )
+      ) ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.comment.user.login == 'priyam698' &&
+        contains(github.event.comment.body, '@gemini-cli') &&
+        !github.event.issue.pull_request
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ISSUE_TITLE: ${{ github.event.issue.title }}
+      ISSUE_BODY: ${{ github.event.issue.body }}
+      COMMENT_BODY: ${{ github.event.comment.body || '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - name: Set up Python 3.11 for verification
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Configure git identity
+        run: |
+          git config user.name "gemini-cli-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Run Gemini CLI Auto-Fix Agent
+        uses: google-github-actions/run-gemini-cli@v0
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            You are Zephyr's autonomous bug-fixing engineer.
+
+            Context:
+            - Event: ${{ github.event_name }} (${{ github.event.action }})
+            - Repository: ${{ github.repository }}
+            - Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}
+            - Issue Body:
+            ${{ github.event.issue.body }}
+            - Triggering Comment (if any):
+            ${{ github.event.comment.body || 'N/A' }}
+
+            Required Workflow (follow strictly):
+            1. Read `GEMINI.md` first and obey every constraint in it (zero logic trimming, never drop DB columns, protected payment core untouched, Wise permanently removed, locked Aurora Indigo light theme, never push directly to `main`).
+            2. Investigate the root cause in the codebase using minimal, targeted searches and reads.
+            3. Create and switch to a new branch from `main`: `git checkout -b auto-fix/issue-${{ github.event.issue.number }}`. (If that branch already exists locally or on origin, append a short suffix like `-v2`.)
+            4. Apply the minimal surgical fix needed to resolve the issue or instruction. Do NOT trim, remove, or simplify unrelated existing logic.
+            5. Verify your change before committing:
+               - Run `python -m py_compile main.py zephyr_knowledge.py`
+               - If any file in `templates/` was edited, run a Jinja2 AST parse check on `templates/*.html` (if `jinja2` is installed; otherwise install it or note it).
+               - Check `git diff` to confirm the patch is minimal and clean.
+            6. Commit your changes, push the branch (`git push -u origin HEAD`), and open a Pull Request against `main` using `gh pr create` whose body includes `Fixes #${{ github.event.issue.number }}` and summarizes the root cause, exact files changed, and verification output.
+            7. Post a concise summary comment on Issue #${{ github.event.issue.number }} using `gh issue comment ${{ github.event.issue.number }} --body ...` linking the PR (or clearly explaining why no safe automatic patch was applied).

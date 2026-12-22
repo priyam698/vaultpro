@@ -206,7 +206,7 @@ def _should_report_bug_fingerprint(fingerprint: str) -> bool:
 
 
 def _report_bug_to_github_sync(route_path: str, method: str, exc_type: str, exc_msg: str, tb_text: str):
-    """Posts a deduplicated, scrubbed production 500 bug issue labeled ['auto-bug', 'jules']."""
+    """Posts a deduplicated, scrubbed production 500 bug issue labeled ['auto-bug', 'gemini-agent']."""
     token = os.getenv("GITHUB_AGENT_TOKEN", "").strip()
     repo = os.getenv("GITHUB_REPO", "").strip().strip("/")
     if not token or not repo or "/" not in repo:
@@ -257,7 +257,7 @@ def _report_bug_to_github_sync(route_path: str, method: str, exc_type: str, exc_
     payload = json.dumps({
         "title": title,
         "body": body,
-        "labels": ["auto-bug", "jules"],
+        "labels": ["auto-bug", "gemini-agent"],
     }).encode("utf-8")
 
     try:
