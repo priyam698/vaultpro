@@ -118,6 +118,9 @@ app = FastAPI(
     default_response_class=_DEFAULT_JSON_RESPONSE,
 )
 
+from auto_heal_monitor import install_auto_heal
+install_auto_heal(app)
+
 import os
 from starlette.middleware.sessions import SessionMiddleware
 

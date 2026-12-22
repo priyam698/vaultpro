@@ -20,7 +20,8 @@
    - **NEVER push directly to `main`.** Always create a new branch named `auto-fix/issue-<number>` and open a Pull Request referencing `Fixes #<number>` so `.github/workflows/ci-verify.yml` validates the change before merge.
    - Do not modify `.env`, secrets, credentials, or `.github/workflows/` unless explicitly requested in the issue.
    - Always check `git diff` stays strictly minimal and scoped to the reported bug.
-9. **Mandatory Verification Before Finishing / Opening a PR:**
+9. **Universal Fix Rule:** Every bug fix must work for ALL customers and ALL accounts—never hardcode a specific `user_id`, email, or storefront handle.
+10. **Mandatory Verification Before Finishing / Opening a PR:**
    - Run `python -m py_compile main.py zephyr_knowledge.py` to confirm zero syntax errors.
    - Run a Jinja2 AST parse check on every modified template under `templates/` (or all `templates/*.html`).
    - Start the local server briefly or test new routes when applicable to verify HTTP 200/expected responses without crashing startup.

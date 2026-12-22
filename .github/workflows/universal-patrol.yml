@@ -1,0 +1,184 @@
+name: Universal Customer Patrol
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Zephyr CI Safety Verify"]
+    branches: [main]
+    types: [completed]
+
+jobs:
+  patrol:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Wait for Render deploy when triggered after CI
+        if: ${{ github.event_name == 'workflow_run' }}
+        run: sleep 90
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          playwright install chromium
+
+      - name: Run Universal Customer E2E & Contrast Patrol
+        env:
+          BASE_URL: https://zephyr-drive.onrender.com
+        run: |
+          python - <<'PYEOF'
+          import json
+          import os
+          import sys
+          import urllib.request
+          from playwright.sync_api import sync_playwright
+
+          BASE_URL = os.environ["BASE_URL"].rstrip("/")
+          ROUTES = ["/", "/auth", "/pricing", "/branding", "/request"]
+          VIEWPORTS = [
+              ("desktop", {"width": 1440, "height": 900}),
+              ("mobile", {"width": 390, "height": 844}),
+          ]
+
+          CONTRAST_JS = """
+          () => {
+            function parseRgba(c) {
+              if (!c || c === 'transparent') return [0, 0, 0, 0];
+              const m = c.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+              return m ? [+m[1], +m[2], +m[3], m[4] !== undefined ? +m[4] : 1] : null;
+            }
+            function effectiveBg(el) {
+              let cur = el;
+              while (cur && cur.nodeType === 1) {
+                const rgba = parseRgba(getComputedStyle(cur).backgroundColor);
+                if (rgba && rgba[3] > 0.35) return rgba;
+                cur = cur.parentElement;
+              }
+              return [255, 255, 255, 1];
+            }
+            function lum(rgb) {
+              const v = [rgb[0], rgb[1], rgb[2]].map(c => {
+                const s = c / 255;
+                return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+              });
+              return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+            }
+            const issues = [];
+            const els = document.querySelectorAll('input, textarea, select, nav a, header a, button');
+            for (const el of els) {
+              if (el.disabled) continue;
+              const st = getComputedStyle(el);
+              if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) < 0.2) continue;
+              const r = el.getBoundingClientRect();
+              if (r.width < 20 || r.height < 14) continue;
+              if (el.tagName === 'INPUT' && ['hidden','checkbox','radio','range','file','color'].includes(el.type)) continue;
+              const fg = parseRgba(st.webkitTextFillColor || st.color) || parseRgba(st.color);
+              const bg = effectiveBg(el);
+              if (!fg || !bg || fg[3] < 0.2) continue;
+              const l1 = lum(fg), l2 = lum(bg);
+              const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+              if (ratio < 2.0) {
+                issues.push(`${el.tagName.toLowerCase()}#${el.id || ''}[name="${el.getAttribute('name') || ''}"] contrast=${ratio.toFixed(2)} fg=rgba(${fg.join(',')}) bg=rgba(${bg.join(',')})`);
+              }
+            }
+            return issues.slice(0, 10);
+          }
+          """
+
+          def report_failure(route, category, message, details, viewport):
+              payload = json.dumps({
+                  "category": category,
+                  "page": route,
+                  "endpoint": route,
+                  "message": message[:800],
+                  "details": details[:2000],
+                  "viewport": viewport,
+                  "theme": "live_patrol",
+                  "source": "github_universal_patrol",
+              }).encode("utf-8")
+              req = urllib.request.Request(
+                  f"{BASE_URL}/api/telemetry/report",
+                  data=payload,
+                  headers={
+                      "Content-Type": "application/json",
+                      "Origin": BASE_URL,
+                      "Referer": f"{BASE_URL}/",
+                  },
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      print(f"Reported {category} on {route} -> HTTP {resp.status}")
+              except Exception as exc:
+                  print(f"Telemetry post failed: {exc}")
+
+          failures = []
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              for vp_name, vp_size in VIEWPORTS:
+                  context = browser.new_context(viewport=vp_size)
+                  page = context.new_page()
+
+                  for route in ROUTES:
+                      page_errors = []
+                      api_500s = []
+
+                      def on_page_error(err):
+                          page_errors.append(str(err))
+
+                      def on_response(resp):
+                          if resp.url.startswith(BASE_URL) and resp.status >= 500:
+                              api_500s.append(f"{resp.status} {resp.url}")
+
+                      page.on("pageerror", on_page_error)
+                      page.on("response", on_response)
+
+                      url = f"{BASE_URL}{route}"
+                      try:
+                          resp = page.goto(url, wait_until="networkidle", timeout=35000)
+                          status = resp.status if resp else 0
+                          if status >= 500:
+                              failures.append((route, "patrol_http_500", f"Route returned HTTP {status}", f"Viewport: {vp_name}", vp_name))
+                          elif status < 400:
+                              page.wait_for_timeout(1500)
+                              contrast_issues = page.evaluate(CONTRAST_JS)
+                              if contrast_issues:
+                                  failures.append((
+                                      route,
+                                      "patrol_contrast_bug",
+                                      f"Unreadable UI contrast detected on {route} ({vp_name})",
+                                      "\n".join(contrast_issues),
+                                      vp_name,
+                                  ))
+                      except Exception as exc:
+                          failures.append((route, "patrol_load_error", f"Failed to load {route} ({vp_name}): {exc}", str(exc), vp_name))
+                      finally:
+                          page.remove_listener("pageerror", on_page_error)
+                          page.remove_listener("response", on_response)
+
+                      if page_errors:
+                          failures.append((route, "patrol_js_crash", f"Uncaught JS errors on {route} ({vp_name})", "\n".join(page_errors[:5]), vp_name))
+                      if api_500s:
+                          failures.append((route, "patrol_api_500", f"500 API responses on {route} ({vp_name})", "\n".join(api_500s[:5]), vp_name))
+
+                  context.close()
+              browser.close()
+
+          if failures:
+              for route, category, message, details, vp_name in failures:
+                  print(f"FAILURE [{category}] {route} ({vp_name}): {message}")
+                  report_failure(route, category, message, details, vp_name)
+              sys.exit(1)
+
+          print("Universal Customer Patrol passed across all routes and viewports.")
+          PYEOF
