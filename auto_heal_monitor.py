@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import traceback
 import urllib.error
@@ -26,6 +27,8 @@ logger = logging.getLogger("zephyr.auto_heal")
 FINGERPRINT_COOLDOWN_SECONDS = 3600  # 1 hour per unique bug fingerprint
 IP_WINDOW_SECONDS = 600              # 10-minute rate-limit window
 IP_MAX_REPORTS = 30                  # Max telemetry reports per IP per window
+HOURLY_ISSUE_WINDOW_SECONDS = 3600   # 1-hour global sliding window for new issues
+MAX_NEW_ISSUES_PER_HOUR = 3          # Cap new auto-bug issues/hr to protect AI quota
 MAX_ERROR_BODY_BYTES = 2048          # Cap error body inspection; never buffer 200 streams
 
 # Routes skipped to prevent recursion or noise
@@ -97,7 +100,28 @@ class AutoHealReporter:
     def __init__(self) -> None:
         self._recent_fingerprints: Dict[str, float] = {}
         self._ip_hits: Dict[str, List[float]] = {}
+        self._created_issue_timestamps: List[float] = []
+        self._issue_cap_lock = threading.Lock()
         self._lock = asyncio.Lock()
+
+    def _reserve_hourly_issue_slot(self) -> Optional[float]:
+        """Thread-safe sliding 3600s cap allowing at most MAX_NEW_ISSUES_PER_HOUR new GitHub issues."""
+        now = time.monotonic()
+        with self._issue_cap_lock:
+            active = [ts for ts in self._created_issue_timestamps if now - ts < HOURLY_ISSUE_WINDOW_SECONDS]
+            if len(active) >= MAX_NEW_ISSUES_PER_HOUR:
+                self._created_issue_timestamps = active
+                return None
+            active.append(now)
+            self._created_issue_timestamps = active
+            return now
+
+    def _release_hourly_issue_slot(self, slot_ts: float) -> None:
+        with self._issue_cap_lock:
+            try:
+                self._created_issue_timestamps.remove(slot_ts)
+            except ValueError:
+                pass
 
     def _github_config(self) -> Tuple[str, str]:
         token = os.getenv("GITHUB_AGENT_TOKEN", "").strip()
@@ -179,6 +203,17 @@ class AutoHealReporter:
                     logger.info("Auto-heal updated existing issue #%s for fingerprint %s", issue_num, fingerprint)
                     return
 
+        slot_ts = self._reserve_hourly_issue_slot()
+        if slot_ts is None:
+            logger.warning(
+                "Auto-heal hourly cap reached (%s/%s new issues in last %ss); skipping new issue for %s (Sentry already captured).",
+                MAX_NEW_ISSUES_PER_HOUR,
+                MAX_NEW_ISSUES_PER_HOUR,
+                HOURLY_ISSUE_WINDOW_SECONDS,
+                fingerprint,
+            )
+            return
+
         create_url = f"https://api.github.com/repos/{repo}/issues"
         c_status, created = self._github_request(
             "POST",
@@ -193,6 +228,7 @@ class AutoHealReporter:
         if c_status in (200, 201) and isinstance(created, dict):
             logger.info("Auto-heal opened GitHub issue #%s (%s)", created.get("number"), fingerprint)
         else:
+            self._release_hourly_issue_slot(slot_ts)
             logger.warning("Auto-heal failed to open GitHub issue (%s): %s", c_status, str(created)[:300])
 
     async def report(
