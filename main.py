@@ -11598,32 +11598,480 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
                 )
                 conn.commit()
 
-        # Anti-Piracy Download Guard & Commercial E-Sign Enforcement
-        if order_row:
-            if bool(file_row.get("require_esign_before_download")) and not order_row.get("esign_signed_at"):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Please sign the commercial license agreement on your storefront unlock banner before downloading this file.",
+    finally:
+        conn.close()
+
+    try:
+        safe_ct = _resolve_safe_content_type(file_row["filename"], str(file_row.get("file_type") or ""))
+        presigned_url = s3_client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": R2_BUCKET_NAME,
+                "Key": file_row["s3_key"],
+                "ResponseContentDisposition": _safe_download_disposition(file_row["filename"]),
+                "ResponseContentType": safe_ct,
+            },
+            ExpiresIn=3600,
+        )
+        return RedirectResponse(url=presigned_url)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not generate download link: {str(e)}")
+
+
+# ----------------- Unified Buyer & Seller Transactions APIs -----------------
+def _serialize_tx_row(row: dict, role: str) -> dict:
+    provider = str(row.get("payment_provider") or row.get("gateway") or "free").strip().lower()
+    handle = str(row.get("store_handle") or row.get("live_store_handle") or "").strip().lstrip("@")
+    store_name = row.get("store_name") or row.get("live_store_name") or row.get("brand_title") or (f"@{handle}" if handle else "Zephyr Creator Store")
+    item_title = row.get("item_title") or row.get("product_title") or row.get("filename") or "Digital Deliverable"
+    file_id = str(row.get("file_id") or "").strip()
+    tx_ref = str(row.get("tx_ref") or "").strip()
+    status = str(row.get("status") or "pending").strip().lower()
+    unlock_token = str(row.get("unlock_token") or "").strip()
+    download_url = ""
+    if role == "purchase" and status in ("paid", "completed", "unlocked") and file_id:
+        if provider == "free" and unlock_token:
+            download_url = f"/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(unlock_token)}"
+        elif tx_ref:
+            download_url = f"/api/store/download/{urllib.parse.quote(file_id)}?tx_ref={urllib.parse.quote(tx_ref)}"
+
+    ext = _extract_file_ext(row.get("filename") or "") if row.get("filename") else ""
+    size_label = _format_file_size(row.get("size_bytes") or 0) if row.get("size_bytes") else ""
+    item_meta = " • ".join([p for p in [ext, size_label] if p])
+
+    return {
+        "id": row.get("id"),
+        "tx_ref": tx_ref,
+        "role": role,
+        "buyer_email": str(row.get("buyer_email") or "").strip().lower(),
+        "seller_email": str(row.get("seller_email") or row.get("live_seller_email") or "").strip().lower(),
+        "store_handle": handle,
+        "store_name": store_name,
+        "file_id": file_id,
+        "item_title": item_title,
+        "item_meta": item_meta,
+        "amount": float(row.get("amount") or 0.0),
+        "currency": str(row.get("currency") or "USD").upper(),
+        "payment_provider": provider,
+        "coupon_code": row.get("coupon_code") or "",
+        "status": status,
+        "receipt_sent": bool(row.get("receipt_sent", False)),
+        "download_url": download_url,
+        "created_at": str(row.get("created_at") or "")[:19],
+    }
+
+
+@app.get("/api/transactions")
+async def get_user_transactions(request: Request, user_id: Optional[str] = None):
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = str(user_dict.get("user_id") or "").strip()
+    email = str(user_dict.get("email") or "").strip().lower()
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
+
+    def _fetch_transactions_sync(creator_uid: str, user_email: str, keys: List[str]):
+        base_select = """
+            SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.gateway, o.payment_provider,
+                   o.amount, o.currency, o.coupon_code, o.unlock_token, o.status,
+                   COALESCE(o.receipt_sent, FALSE) AS receipt_sent, o.created_at,
+                   o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
+                   df.filename, df.product_title, df.size_bytes,
+                   df.delivery_access_url, df.delivery_notes, df.sha256_hash,
+                   cs.handle AS live_store_handle, cs.display_name AS live_store_name,
+                   u.brand_title, u.email AS live_seller_email
+            FROM store_leads_orders o
+            LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+            LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            LEFT JOIN creator_stores cs ON LOWER(cs.user_id::text) = LOWER(COALESCE(o.seller_id, o.creator_user_id)::text)
+        """
+        def _q_purchases():
+            if not user_email:
+                return []
+            c = get_db()
+            try:
+                cur = c.cursor()
+                cur.execute(
+                    base_select + " WHERE LOWER(o.buyer_email) = LOWER(%s) ORDER BY o.created_at DESC LIMIT 250",
+                    (user_email,),
                 )
-            exp_at = order_row.get("download_expires_at")
-            if exp_at:
-                exp_naive = exp_at.astimezone(timezone.utc).replace(tzinfo=None) if getattr(exp_at, "tzinfo", None) else exp_at
-                if exp_naive < datetime.utcnow():
-                    raise HTTPException(
-                        status_code=403,
-                        detail="Your download link has expired. Please contact the creator to reset your download window.",
-                    )
-            max_dl = int(file_row.get("max_downloads_per_buyer") or 0)
-            if max_dl > 0:
-                cursor.execute(
-                    """
-                    UPDATE store_leads_orders
-                    SET download_count = COALESCE(download_count, 0) + 1
-                    WHERE id = %s AND COALESCE(download_count, 0) < %s
-                    RETURNING download_count
+                return [dict(r) for r in cur.fetchall()]
+            finally:
+                c.close()
+
+        def _q_sales():
+            c = get_db()
+            try:
+                cur = c.cursor()
+                cur.execute(
+                    base_select + """
+                    WHERE LOWER(COALESCE(o.seller_id, o.creator_user_id)::text) = ANY(%s)
+                       OR LOWER(COALESCE(o.creator_user_id, '')::text) = ANY(%s)
+                       OR LOWER(COALESCE(o.seller_email, '')) = ANY(%s)
+                    ORDER BY o.created_at DESC
+                    LIMIT 250
                     """,
-                    (order_row["id"], max_dl),
+                    (keys, keys, keys),
                 )
+                return [dict(r) for r in cur.fetchall()]
+            finally:
+                c.close()
+        return _q_purchases, _q_sales
+
+    _q_purchases, _q_sales = _fetch_transactions_sync(uid, email, ident_keys)
+    purchases_raw, sales_raw = await asyncio.gather(
+        asyncio.to_thread(_q_purchases),
+        asyncio.to_thread(_q_sales),
+    )
+
+    purchases = [_serialize_tx_row(r, "purchase") for r in purchases_raw]
+    sales = [_serialize_tx_row(r, "sale") for r in sales_raw]
+    paid_statuses = {"paid", "completed", "unlocked"}
+    rev_inr = round(sum(s["amount"] for s in sales if s["currency"] == "INR" and s["status"] in paid_statuses), 2)
+    rev_usd = round(sum(s["amount"] for s in sales if s["currency"] == "USD" and s["status"] in paid_statuses), 2)
+    return {
+        "purchases": purchases,
+        "sales": sales,
+        "summary": {
+            "total_purchases_count": len(purchases),
+            "total_sales_count": len(sales),
+            "total_revenue_inr": rev_inr,
+            "total_revenue_usd": rev_usd,
+        },
+    }
+
+
+@app.post("/api/transactions/{tx_ref}/resend-bill")
+async def resend_transaction_bill(tx_ref: str, request: Request):
+    explicit_uid = request.query_params.get("user_id")
+    if not explicit_uid:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                explicit_uid = body.get("user_id")
+        except Exception:
+            explicit_uid = None
+    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
+    uid = str(user_dict.get("user_id") or "").strip()
+    email = str(user_dict.get("email") or "").strip().lower()
+    clean_tx = (tx_ref or "").strip()
+    if not clean_tx:
+        raise HTTPException(status_code=400, detail="Missing transaction reference.")
+
+    def _verify_owner_sync():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                SELECT tx_ref, buyer_email, creator_user_id, seller_id, seller_email
+                FROM store_leads_orders
+                WHERE tx_ref = %s
+                LIMIT 1
+            """, (clean_tx,))
+            return cursor.fetchone()
+        finally:
+            conn.close()
+
+    row = await asyncio.to_thread(_verify_owner_sync)
+    if not row:
+        raise HTTPException(status_code=404, detail="Transaction not found.")
+
+    r = dict(row)
+    is_buyer = bool(email and str(r.get("buyer_email") or "").strip().lower() == email)
+    is_seller = (
+        str(r.get("seller_id") or r.get("creator_user_id") or "").strip() == uid
+        or bool(email and str(r.get("seller_email") or "").strip().lower() == email)
+    )
+    if not is_buyer and not is_seller:
+        raise HTTPException(status_code=403, detail="Not authorized to resend this invoice.")
+
+    base_url = _get_public_base_url(request)
+    sent = await asyncio.to_thread(_send_invoice_for_tx_sync, clean_tx, True, base_url)
+    if not sent:
+        raise HTTPException(status_code=502, detail="Could not send invoice email right now. Please try again.")
+    return {"status": "sent", "tx_ref": clean_tx}
+
+
+# ----------------- Direct Storefront Cover & Banner Upload (Permanent R2 URLs) -----------------
+_ALLOWED_STORE_IMG_MAGIC = {
+    "png": (b"\x89PNG\r\n\x1a\n", "image/png"),
+    "jpg": (b"\xff\xd8\xff", "image/jpeg"),
+    "webp": (b"RIFF", "image/webp"),
+}
+
+def _detect_valid_image_type(data: bytes, filename: str) -> tuple:
+    if len(data) < 12:
+        return "", ""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png", "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg", "image/jpeg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "gif", "image/gif"
+    return "", ""
+
+def _is_zephyr_hosted_url(url: str) -> bool:
+    u = (url or "").strip()
+    if not u:
+        return False
+    if u.startswith("/api/media/public/") or u.startswith("/static/"):
+        return True
+    r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
+    if r2_pub and u.startswith(r2_pub + "/"):
+        return True
+    return False
+
+def _validate_public_http_url(url: str) -> str:
+    """Strict SSRF guard: allows only http/https URLs resolving strictly to public IPs."""
+    import socket
+    import ipaddress
+
+    raw = (url or "").strip()
+    if not raw:
+        raise ValueError("Empty URL.")
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Only http/https URLs are allowed.")
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if host in ("localhost", "ip6-localhost", "metadata.google.internal") or host.endswith(".localhost") or host.endswith(".local"):
+        raise ValueError("Private/local hostnames are not allowed.")
+    try:
+        ip_literal = ipaddress.ip_address(host)
+        if not ip_literal.is_global:
+            raise ValueError("Private/reserved IP addresses are not allowed.")
+    except ValueError as ve:
+        if "not allowed" in str(ve):
+            raise
+        # Resolve DNS hostname and verify every returned IP is globally routable
+        try:
+            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+        except Exception:
+            raise ValueError(f"Could not resolve host: {host}")
+        if not infos:
+            raise ValueError(f"Could not resolve host: {host}")
+        for info in infos:
+            addr = info[4][0]
+            ip_obj = ipaddress.ip_address(addr)
+            if not ip_obj.is_global:
+                raise ValueError("URL resolves to a private or reserved IP address.")
+    return raw
+
+def _extract_embedded_img_param(url: str) -> Optional[str]:
+    try:
+        parsed = urllib.parse.urlparse(url)
+        qs = urllib.parse.parse_qs(parsed.query)
+        for key in ("mediaurl", "imgurl", "url"):
+            vals = qs.get(key)
+            if vals and vals[0]:
+                candidate = urllib.parse.unquote(vals[0]).strip()
+                if candidate.startswith(("http://", "https://")):
+                    return candidate
+    except Exception:
+        pass
+    return None
+
+def _extract_image_candidates_from_html(html_text: str, base_url: str) -> List[str]:
+    import html as _html_lib
+    candidates: List[str] = []
+    seen = set()
+
+    def _add(raw_val: str):
+        if not raw_val:
+            return
+        val = _html_lib.unescape(raw_val).strip()
+        val = val.replace("\\/", "/").replace("\\u002f", "/").replace("\\u002F", "/").replace("\\u003a", ":").replace("\\u0026", "&")
+        if not val or val.startswith("data:") or val.startswith("javascript:"):
+            return
+        resolved = urllib.parse.urljoin(base_url, val)
+        if not resolved.startswith(("http://", "https://")):
+            return
+        low = resolved.lower().split("?")[0]
+        if low.endswith(".svg") or low.endswith(".ico"):
+            return
+        if resolved not in seen:
+            seen.add(resolved)
+            candidates.append(resolved)
+
+    # 1. Bing Images embedded JSON "murl":"https://..."
+    for m in re.finditer(r'["\']?murl["\']?\s*:\s*["\'](https?:[^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    # 2. og:image meta tags (both attribute orders)
+    for m in re.finditer(r'<meta[^>]+(?:property|name)=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:image["\']', html_text, re.I):
+        _add(m.group(1))
+    # 3. twitter:image meta tags (both attribute orders)
+    for m in re.finditer(r'<meta[^>]+(?:name|property)=["\']twitter:image(?::src)?["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:name|property)=["\']twitter:image(?::src)?["\']', html_text, re.I):
+        _add(m.group(1))
+    # 4. <link rel="image_src" href="...">
+    for m in re.finditer(r'<link[^>]+rel=["\']image_src["\'][^>]+href=["\']([^"\']+)["\']', html_text, re.I):
+        _add(m.group(1))
+    # 5. First valid non-icon/non-svg/non-tracker <img> src
+    skip_words = ("1x1", "pixel", "tracker", "spacer", "favicon", "sprite", "badge", "blank.", "transparent.")
+    for m in re.finditer(r'<img\b[^>]+src=["\']([^"\']+)["\']', html_text, re.I):
+        src_val = m.group(1)
+        if any(w in src_val.lower() for w in skip_words):
+            continue
+        _add(src_val)
+        if len(candidates) >= 12:
+            break
+    return candidates
+
+def _safe_http_get_with_redirects(requests_mod, url: str, headers: dict, max_redirects: int = 6, timeout: int = 10):
+    """Fetches a URL while validating every redirect hop against SSRF rules."""
+    cur_url = _validate_public_http_url(url)
+    visited = []
+    for _ in range(max_redirects + 1):
+        resp = requests_mod.get(cur_url, headers=headers, timeout=timeout, allow_redirects=False, stream=True)
+        if resp.status_code in (301, 302, 303, 307, 308):
+            loc = resp.headers.get("Location") or resp.headers.get("location")
+            resp.close()
+            if not loc:
+                raise ValueError("Redirect missing Location header.")
+            next_url = urllib.parse.urljoin(cur_url, loc.strip())
+            visited.append(cur_url)
+            cur_url = _validate_public_http_url(next_url)
+            continue
+        return resp, cur_url, visited
+    raise ValueError("Too many redirects.")
+
+def _read_capped_bytes(resp, max_bytes: int) -> bytes:
+    chunks = []
+    total = 0
+    try:
+        for chunk in resp.iter_content(chunk_size=65536):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError("Remote file exceeds maximum allowed size.")
+            chunks.append(chunk)
+    finally:
+        resp.close()
+    return b"".join(chunks)
+
+def _try_fetch_image_bytes(requests_mod, target_url: str, base_headers: dict, referer: Optional[str] = None, max_bytes: int = 8 * 1024 * 1024):
+    """Attempts to download a validated image from target_url, retrying once with Origin Referer on 401/403."""
+    headers = dict(base_headers)
+    if referer:
+        headers["Referer"] = referer
+    resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, target_url, headers=headers, timeout=10)
+    if resp.status_code in (401, 403):
+        resp.close()
+        parsed_t = urllib.parse.urlparse(target_url)
+        retry_ref = f"{parsed_t.scheme}://{parsed_t.netloc}/"
+        if retry_ref != referer:
+            retry_headers = dict(base_headers)
+            retry_headers["Referer"] = retry_ref
+            resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, target_url, headers=retry_headers, timeout=10)
+    if resp.status_code < 200 or resp.status_code >= 300:
+        code = resp.status_code
+        resp.close()
+        return None, "", "", final_url, code
+
+    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if ctype.startswith("text/html"):
+        return None, ctype, "", final_url, resp.status_code  # caller handles HTML
+
+    data = _read_capped_bytes(resp, max_bytes=max_bytes)
+    ext, magic_mime = _detect_valid_image_type(data, final_url)
+    if ext and magic_mime:
+        return data, magic_mime, ext, final_url, 200
+    if ctype.startswith("image/") and len(data) > 64:
+        ext_map = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}
+        mapped_ext = ext_map.get(ctype)
+        if mapped_ext:
+            return data, ("image/jpeg" if mapped_ext == "jpg" else ctype), mapped_ext, final_url, 200
+    return None, ctype, "", final_url, 200
+
+def import_external_image_to_r2(user_id: str, raw_url: str) -> dict:
+    """
+    Safely resolves any external URL (direct image, hotlink-protected image, short link like
+    sl.bing.net, Google/Bing image redirect, or webpage with og:image), downloads the image,
+    and uploads a permanent copy to Cloudflare R2 under storefront-media/{user_id}/{uuid}.{ext}.
+    """
+    import requests as requests_mod
+
+    orig_url = (raw_url or "").strip()
+    if not orig_url:
+        raise ValueError("Missing image URL.")
+    if _is_zephyr_hosted_url(orig_url):
+        return {"url": orig_url, "source_url": orig_url}
+
+    normalized = _sanitize_external_url(orig_url)
+    if not normalized:
+        raise ValueError("Invalid URL.")
+    _validate_public_http_url(normalized)
+
+    browser_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    html_headers = {
+        "User-Agent": browser_headers["User-Agent"],
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    max_img_bytes = 8 * 1024 * 1024
+    max_html_bytes = 512 * 1024
+
+    def _store_in_r2(img_bytes: bytes, mime_type: str, ext: str) -> dict:
+        safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", str(user_id or "creator"))[:80] or "creator"
+        object_key = f"storefront-media/{safe_uid}/{uuid.uuid4().hex}.{ext}"
+        s3_client.put_object(
+            Bucket=R2_BUCKET_NAME,
+            Key=object_key,
+            Body=img_bytes,
+            ContentType=mime_type,
+            CacheControl="public, max-age=31536000",
+        )
+        r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
+        pub_url = f"{r2_pub}/{object_key}" if r2_pub else f"/api/media/public/{object_key}"
+        return {"url": pub_url, "source_url": orig_url, "object_key": object_key, "content_type": mime_type}
+
+    # Step 1: If the initial URL already embeds mediaurl/imgurl/url, try that directly first
+    embedded_initial = _extract_embedded_img_param(normalized)
+    if embedded_initial:
+        try:
+            img_data, mime, ext, _, _ = _try_fetch_image_bytes(requests_mod, embedded_initial, browser_headers, referer=normalized, max_bytes=max_img_bytes)
+            if img_data:
+                return _store_in_r2(img_data, mime, ext)
+        except Exception:
+            pass
+
+    # Step 2: Follow redirects safely (with SSRF check per hop)
+    resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, normalized, headers=html_headers, timeout=10)
+    if resp.status_code in (401, 403):
+        resp.close()
+        p_final = urllib.parse.urlparse(final_url)
+        img_data, mime, ext, _, _ = _try_fetch_image_bytes(
+            requests_mod, final_url, browser_headers, referer=f"{p_final.scheme}://{p_final.netloc}/", max_bytes=max_img_bytes
+        )
+        if img_data:
+            return _store_in_r2(img_data, mime, ext)
+        raise ValueError("Host blocked access to this image.")
+
+    # Check if the final redirected URL itself has mediaurl/imgurl/url (e.g. sl.bing.net -> bing.com/images?mediaurl=...)
+    embedded_final = _extract_embedded_img_param(final_url)
+    if embedded_final:
+        try:
+            img_data, mime, ext, _, _ = _try_fetch_image_bytes(requests_mod, embedded_final, browser_headers, referer=final_url, max_bytes=max_img_bytes)
+            if img_data:
+                resp.close()
+                return _store_in_r2(img_data, mime, ext)
+        except Exception:
+            pass
+
+    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+
+    # Case A: Direct image response
+    if ctype.startswith("image/"):
+        raw_bytes = _read_capped_bytes(resp, max_bytes=max_img_bytes)
+        ext, magic_mime = _detect_valid_image_type(raw_bytes, final_url)
+        if ext and magic_mime:
             return _store_in_r2(raw_bytes, magic_mime, ext)
         ext_map = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}
         if ctype in ext_map and len(raw_bytes) > 64:
