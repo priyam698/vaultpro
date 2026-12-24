@@ -11577,6 +11577,55 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
                 cursor.execute("""
                     SELECT payment_status FROM escrow_payment_sessions
                     WHERE tx_ref = %s AND file_id::text = %s::text AND payment_status = 'PAID'
+                    LIMIT 1
+                """, (tx_ref.strip(), file_id))
+                authorized = cursor.fetchone() is not None
+
+        if not authorized:
+            raise HTTPException(status_code=403, detail="Download not authorized. Please complete checkout first.")
+
+        cursor.execute(
+            """
+            SELECT filename, file_type, s3_key,
+                   COALESCE(max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
+                   COALESCE(download_link_expiry_hours, 168) AS download_link_expiry_hours,
+                   COALESCE(require_esign_before_download, FALSE) AS require_esign_before_download
+            FROM drive_files
+            WHERE id::text = %s::text
+            LIMIT 1
+            """,
+            (file_id,),
+        )
+        file_row = cursor.fetchone()
+        if not file_row:
+            raise HTTPException(status_code=404, detail="File no longer exists in the creator vault.")
+
+        # Anti-Piracy Download Guard & Commercial E-Sign Enforcement
+        if order_row:
+            if bool(file_row.get("require_esign_before_download")) and not order_row.get("esign_signed_at"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Please sign the commercial license agreement on your storefront unlock banner before downloading this file.",
+                )
+            exp_at = order_row.get("download_expires_at")
+            if exp_at:
+                exp_naive = exp_at.astimezone(timezone.utc).replace(tzinfo=None) if getattr(exp_at, "tzinfo", None) else exp_at
+                if exp_naive < datetime.utcnow():
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Your download link has expired. Please contact the creator to reset your download window.",
+                    )
+            max_dl = int(file_row.get("max_downloads_per_buyer") or 0)
+            if max_dl > 0:
+                cursor.execute(
+                    """
+                    UPDATE store_leads_orders
+                    SET download_count = COALESCE(download_count, 0) + 1
+                    WHERE id = %s AND COALESCE(download_count, 0) < %s
+                    RETURNING download_count
+                    """,
+                    (order_row["id"], max_dl),
+                )
                 if not cursor.fetchone():
                     conn.rollback()
                     raise HTTPException(
