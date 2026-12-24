@@ -2399,6 +2399,37 @@ if (document.readyState === 'loading') {
       return h;
     }
 
+    // Unified async auth header helper: awaits live Supabase session so Bearer token & user_id never mismatch
+    async function getAuthHeaders(extra = {}) {
+      const h = { ...extra };
+      let tok = '';
+      try {
+        const sb = window.supabaseClient || (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
+        if (sb && sb.auth && typeof sb.auth.getSession === 'function') {
+          const { data } = await sb.auth.getSession();
+          const sess = data && data.session;
+          if (sess && sess.access_token) {
+            tok = sess.access_token;
+            if (sess.user) {
+              window._dashSessionUser = sess.user;
+            }
+          }
+        }
+      } catch (_) {}
+      if (!tok) tok = _getDashAccessToken();
+      if (tok) h['Authorization'] = `Bearer ${tok}`;
+      return h;
+    }
+
+    async function _resolveDashAuthUid() {
+      await getAuthHeaders();
+      const sbUser = window._dashSessionUser;
+      if (sbUser && (sbUser.id || sbUser.email)) {
+        return sbUser.id || sbUser.email;
+      }
+      return currentUserId || localStorage.getItem('user_email') || '';
+    }
+
     async function _dashSafeJson(res, fallbackMsg = 'Request failed') {
       const raw = await res.text();
       let data = null;
@@ -7262,7 +7293,8 @@ function switchDashboardTab(tab, shouldScroll = false) {
 }
 
 async function loadStorefrontManager() {
-  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const authHeaders = await getAuthHeaders();
+  const uid = await _resolveDashAuthUid();
   const saveBtn = document.getElementById('sfSaveProfileBtn');
   const statusEl = document.getElementById('sfProfileStatus');
   const prodTbody = document.getElementById('sfProductsTableBody');
@@ -7280,8 +7312,8 @@ async function loadStorefrontManager() {
   let profileOk = false;
   try {
     const profRes = await fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}`, {
-      credentials: 'include',
-      headers: _getDashAuthHeaders()
+      credentials: 'same-origin',
+      headers: authHeaders
     });
     const prof = await _dashSafeJson(profRes, 'Could not load storefront settings');
     sfState = { ...prof, ledger: sfState.ledger || [], profileLoaded: true };
@@ -7319,8 +7351,8 @@ async function loadStorefrontManager() {
   // Isolated Sales Ledger load — failure never blocks profile/products rendering
   try {
     const ledRes = await fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}`, {
-      credentials: 'include',
-      headers: _getDashAuthHeaders()
+      credentials: 'same-origin',
+      headers: authHeaders
     });
     const led = await _dashSafeJson(ledRes, 'Could not load sales ledger');
     sfState.ledger = led.orders || [];
@@ -9245,12 +9277,13 @@ function syncSfHomeKpis() {
 }
 
 async function loadStoreOnboarding() {
-  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const authHeaders = await getAuthHeaders();
+  const uid = await _resolveDashAuthUid();
   if (!uid) return;
   try {
     const res = await fetch(`/api/store/onboarding?user_id=${encodeURIComponent(uid)}`, {
-      credentials: 'include',
-      headers: _getDashAuthHeaders()
+      credentials: 'same-origin',
+      headers: authHeaders
     });
     const data = await _dashSafeJson(res, 'Could not load store setup progress');
     window._sfOnboardingState = data;
@@ -9528,12 +9561,13 @@ function _sfSettingsToast(msg, isErr) {
 }
 
 async function loadStoreAccountSettings() {
-  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const authHeaders = await getAuthHeaders();
+  const uid = await _resolveDashAuthUid();
   if (!uid) return;
   try {
     const res = await fetch(`/api/store/settings/all?user_id=${encodeURIComponent(uid)}`, {
-      credentials: 'include',
-      headers: _getDashAuthHeaders()
+      credentials: 'same-origin',
+      headers: authHeaders
     });
     const data = await _dashSafeJson(res, 'Could not load account settings');
     window._sfSettingsState = data;

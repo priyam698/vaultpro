@@ -9241,7 +9241,10 @@ def _resolve_authenticated_store_user(request: Request, explicit_user_id: Option
 
     req_ident = str(explicit_user_id or "").strip()
     if not req_ident and not auth_idents:
-        raise HTTPException(status_code=401, detail="Authentication required.")
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required: missing active session cookie and Authorization Bearer token.",
+        )
 
     lookup_ident = req_ident or (auth_idents[0] if auth_idents else "")
     conn = get_db()
@@ -9293,7 +9296,11 @@ def _resolve_authenticated_store_user(request: Request, explicit_user_id: Option
                 if not (target_idents & set(auth_idents)):
                     # Allow verified cookie email fallback ONLY when Bearer token wasn't present
                     if not (cookie_email and not sb_user and target_row and cookie_email in target_idents):
-                        raise HTTPException(status_code=403, detail="Forbidden: session does not own this storefront.")
+                        auth_src = "bearer" if sb_user else "cookie"
+                        raise HTTPException(
+                            status_code=403,
+                            detail=f"Forbidden (auth mismatch via {auth_src}): active session does not match requested user_id.",
+                        )
 
         chosen = target_row or session_user_row
 
