@@ -12908,6 +12908,37 @@ async def save_storefront_domain_and_pixels(request: Request, payload: dict):
     }
 
 
+# ==============================================================================
+# MODULAR CREATOR STORE SUITE ROUTERS (SPRINT 1: ONBOARDING & ACCOUNT SETTINGS)
+# ==============================================================================
+from routers.store_onboarding import init_store_onboarding_db, create_store_onboarding_router
+from routers.store_settings import init_store_settings_db, create_store_settings_router
+
+init_store_onboarding_db(get_db)
+init_store_settings_db(get_db)
+
+_STORE_ROUTER_DEPS = {
+    "get_db": get_db,
+    "resolve_user": _resolve_authenticated_store_user,
+    "ident_keys": _user_ident_keys,
+    "resolve_tier": resolve_user_tier,
+    "has_plan_tier": has_plan_tier,
+    "require_plan_tier": require_plan_tier,
+    "feature_flags": get_storefront_feature_flags,
+    "payout_summary": _extract_creator_payout_summary,
+    "invalidate_store_cache": _invalidate_store_cache_by_handle,
+    "sanitize_url": _sanitize_external_url,
+}
+
+app.include_router(create_store_onboarding_router(_STORE_ROUTER_DEPS))
+app.include_router(create_store_settings_router(_STORE_ROUTER_DEPS))
+
+
+@app.get("/store-setup", response_class=HTMLResponse)
+async def store_setup_redirect():
+    return RedirectResponse(url="/dashboard?tab=storefront&setup=1", status_code=302)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

@@ -1245,12 +1245,458 @@ body {
     </div>
 
     <!-- ========================================================================= -->
-    <!-- ZERO-FEE CREATOR STOREFRONT MANAGER (PHASE 1)                             -->
+    <!-- ZERO-FEE CREATOR STOREFRONT MANAGER (SPRINT 1 STORE SUITE)                -->
     <!-- ========================================================================= -->
-    <section id="storefrontManagerSection" class="hidden space-y-6">
+    <section id="storefrontManagerSection" class="hidden space-y-5">
 
-      <!-- KPI Strip -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Top Store Setup Progress Banner (Dynamic) -->
+      <div id="sfOnboardingBanner" class="hidden rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer transition" onclick="switchSfView('home')" style="background: linear-gradient(90deg, #eef2ff 0%, #f5f3ff 100%); border: 1px solid #c7d2fe;">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0 keep-white" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">✓</div>
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-extrabold" style="color: #0f172a;">You&apos;ve completed <span id="sfBannerPct">0%</span> of your store setup &rsaquo;</div>
+            <div class="w-44 sm:w-64 h-1.5 rounded-full mt-1.5 overflow-hidden" style="background: #e2e8f0;">
+              <div id="sfBannerBar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: linear-gradient(90deg, #4f46e5, #7c3aed);"></div>
+            </div>
+          </div>
+        </div>
+        <button type="button" onclick="event.stopPropagation(); openSfOnboardingWizard();" class="px-3.5 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer shrink-0" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">
+          Complete Setup
+        </button>
+      </div>
+
+      <!-- Mobile Sidebar Toggle -->
+      <div class="lg:hidden flex items-center justify-between gap-2">
+        <button type="button" onclick="toggleSfSidebarMobile()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a;">
+          <span>☰</span><span id="sfMobileViewLabel">Store Menu · Home</span>
+        </button>
+        <button type="button" onclick="openSfOnboardingWizard()" class="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">
+          Setup Wizard
+        </button>
+      </div>
+
+      <!-- Responsive Light-Mode Store Workspace Shell -->
+      <div class="flex flex-col lg:flex-row gap-5 items-start">
+
+        <!-- Left Navigation Sidebar (Collapsible on Mobile) -->
+        <aside id="sfWorkspaceSidebar" class="hidden lg:flex flex-col w-full lg:w-60 shrink-0 rounded-3xl p-4 space-y-5 lg:sticky lg:top-20" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 10px 28px -18px rgba(15, 23, 42, 0.14);">
+          <div class="space-y-1">
+            <div class="px-2.5 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider" style="color: #64748b;">Overview</div>
+            <button type="button" data-sf-nav="home" onclick="switchSfView('home')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🏠 <span>Home</span></button>
+            <button type="button" data-sf-nav="analytics" onclick="switchSfView('analytics')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">📊 <span>Analytics</span></button>
+            <button type="button" data-sf-nav="ai-assistant" onclick="switchSfView('ai-assistant')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">✨ <span>AI Assistant</span></button>
+          </div>
+          <div class="space-y-1 pt-3" style="border-top: 1px solid #f1f5f9;">
+            <div class="px-2.5 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider" style="color: #64748b;">Store</div>
+            <button type="button" data-sf-nav="products" onclick="switchSfView('products')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">📦 <span>Products</span></button>
+            <button type="button" data-sf-nav="orders" onclick="switchSfView('orders')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🧾 <span>Orders</span></button>
+            <button type="button" data-sf-nav="customers" onclick="switchSfView('customers')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">👥 <span>Customers</span></button>
+            <button type="button" data-sf-nav="store-builder" onclick="switchSfView('store-builder')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🎨 <span>Store Builder</span></button>
+            <button type="button" data-sf-nav="integrations" onclick="switchSfView('integrations')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🔌 <span>Integrations</span></button>
+            <button type="button" data-sf-nav="account-settings" onclick="switchSfView('account-settings')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">⚙️ <span>Account Settings</span></button>
+          </div>
+          <div class="space-y-1 pt-3" style="border-top: 1px solid #f1f5f9;">
+            <div class="px-2.5 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider" style="color: #64748b;">Marketing</div>
+            <button type="button" data-sf-nav="discounts" onclick="switchSfView('discounts')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🏷️ <span>Discounts &amp; Coupons</span></button>
+            <button type="button" data-sf-nav="upsells" onclick="switchSfView('upsells')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">⚡ <span>Upsells &amp; Order Bumps</span></button>
+            <button type="button" data-sf-nav="cart-abandonment" onclick="switchSfView('cart-abandonment')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🛒 <span>Cart Abandonment</span></button>
+            <button type="button" data-sf-nav="email-marketing" onclick="switchSfView('email-marketing')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">✉️ <span>Email Marketing</span></button>
+            <button type="button" data-sf-nav="affiliates" onclick="switchSfView('affiliates')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🤝 <span>Affiliate Program</span></button>
+            <button type="button" data-sf-nav="referrals" onclick="switchSfView('referrals')" class="sf-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition">🎁 <span>Referrals</span></button>
+          </div>
+          <div class="pt-3" style="border-top: 1px solid #f1f5f9;">
+            <button type="button" onclick="switchDashboardTab('vault', true)" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold cursor-pointer transition" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;">
+              ← Back to Vault
+            </button>
+          </div>
+        </aside>
+
+        <!-- Right Main Workspace Column -->
+        <div id="sfWorkspaceMain" class="flex-1 min-w-0 w-full space-y-6">
+
+          <!-- VIEW: HOME (Sales & Traffic Chart + KPIs + Getting Started Checklist) -->
+          <div data-sf-view-panel="home" class="space-y-6">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #64748b;">Visits (Est.)</div>
+                <div id="sfHomeKpiVisits" class="text-2xl font-black font-mono" style="color: #0f172a;">0</div>
+                <div class="text-[10px]" style="color: #64748b;">Storefront traffic</div>
+              </div>
+              <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #64748b;">Purchases</div>
+                <div id="sfHomeKpiOrders" class="text-2xl font-black font-mono" style="color: #4f46e5;">0</div>
+                <div class="text-[10px]" style="color: #64748b;">Paid unlocks</div>
+              </div>
+              <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #64748b;">Revenue (USD)</div>
+                <div id="sfHomeKpiRevUsd" class="text-2xl font-black font-mono" style="color: #0f172a;">$0.00</div>
+                <div id="sfHomeKpiRevInr" class="text-[10px] font-mono" style="color: #0369a1;">₹0.00 INR</div>
+              </div>
+              <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #64748b;">Free Leads</div>
+                <div id="sfHomeKpiLeads" class="text-2xl font-black font-mono" style="color: #047857;">0</div>
+                <div class="text-[10px]" style="color: #64748b;">$0 email captures</div>
+              </div>
+            </div>
+
+            <!-- Sales & Traffic Chart Card -->
+            <div class="rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.12);">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-black" style="color: #0f172a;">Sales &amp; Activity</h3>
+                  <p class="text-xs" style="color: #475569;">Orders &amp; free lead unlocks across your creator store.</p>
+                </div>
+                <div class="inline-flex items-center p-1 rounded-xl text-[11px] font-bold" style="background: #f1f5f9; border: 1px solid #e2e8f0;">
+                  <button type="button" id="sfChartBtn7" onclick="renderSfSalesChart(7)" class="px-3 py-1 rounded-lg cursor-pointer transition" style="background: #4f46e5; color: #ffffff;">Last 7 days</button>
+                  <button type="button" id="sfChartBtn30" onclick="renderSfSalesChart(30)" class="px-3 py-1 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">Last 30 days</button>
+                </div>
+              </div>
+              <div id="sfSalesChartWrap" class="w-full h-48 flex items-end justify-between gap-1 pt-4 px-2 rounded-2xl" style="background: #f8fafc; border: 1px solid #e2e8f0;"></div>
+              <div id="sfSalesChartMeta" class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono" style="color: #64748b;">
+                <span>Orders (indigo) • Free Leads (emerald)</span>
+                <span id="sfSalesChartSummary">0 orders • 0 leads in range</span>
+              </div>
+            </div>
+
+            <!-- Getting Started / Store Essentials Checklist -->
+            <div id="sfChecklistCard" class="rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.12);">
+              <div class="flex flex-wrap items-start justify-between gap-3 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+                <div>
+                  <h3 class="text-base font-black flex items-center gap-2" style="color: #0f172a;">
+                    <span>🚀</span><span>Getting Started · Store Essentials</span>
+                  </h3>
+                  <p class="text-xs mt-0.5" style="color: #475569;"><span id="sfChecklistSummary">0 of 6 steps completed</span> — click any step to jump straight there.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="openSfOnboardingWizard()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Setup Wizard</button>
+                  <button type="button" onclick="dismissSfChecklist(true)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #475569;">Dismiss</button>
+                </div>
+              </div>
+              <div id="sfChecklistGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="text-xs py-4" style="color: #64748b;">Loading store checklist...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- VIEW: AI ASSISTANT (Zephyr Store Copilot) -->
+          <div data-sf-view-panel="ai-assistant" class="hidden rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+              <div>
+                <h3 class="text-base font-black flex items-center gap-2" style="color: #0f172a;"><span>✨</span><span>Zephyr AI Store Assistant</span></h3>
+                <p class="text-xs mt-0.5" style="color: #475569;">Pre-loaded with your storefront workflows, pricing, payouts &amp; growth prompts.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Powered by Zephyr Copilot</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="askSfAssistant('How do I price my digital product in INR and USD so both Cashfree and PayPal work smoothly?')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">💡 Price in INR &amp; USD</button>
+              <button type="button" onclick="askSfAssistant('Write a crisp, high-converting product description for a creator digital pack sold on Zephyr.')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">✍️ Write product copy</button>
+              <button type="button" onclick="askSfAssistant('How do I connect Cashfree (INR/UPI) and PayPal (Global) simultaneously for 0% fee payouts?')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">💳 Setup payouts</button>
+              <button type="button" onclick="askSfAssistant('Give me 3 launch promo code ideas and an affiliate commission % strategy for digital products.')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">🚀 Launch strategy</button>
+            </div>
+            <div id="sfAiChatLog" class="space-y-3 max-h-80 overflow-y-auto rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+              <div class="text-xs leading-relaxed" style="color: #475569;">Ask me anything about setting up your Zephyr storefront, video banners, promo codes, E-Sign licenses, taxes, shipping, or direct payouts.</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="sfAiChatInput" type="text" onkeydown="if(event.key==='Enter') askSfAssistant();" placeholder="Ask Zephyr AI about your store..." class="flex-1 rounded-xl px-4 py-2.5 text-xs focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <button type="button" id="sfAiSendBtn" onclick="askSfAssistant()" class="px-5 py-2.5 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Send</button>
+            </div>
+          </div>
+
+          <!-- VIEW: CUSTOMERS (Live deduplicated buyer directory from ledger) -->
+          <div data-sf-view-panel="customers" class="hidden rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+              <div>
+                <h3 class="text-base font-black" style="color: #0f172a;">Customers</h3>
+                <p class="text-xs mt-0.5" style="color: #475569;">Every buyer and $0 lead magnet subscriber captured across your store.</p>
+              </div>
+              <input id="sfCustomerSearch" type="text" oninput="renderSfCustomers()" placeholder="Filter by email..." class="rounded-xl px-3.5 py-2 text-xs focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr style="border-bottom: 1px solid #e2e8f0; color: #64748b;" class="font-mono text-[10px] uppercase">
+                    <th class="py-2.5 pr-3">Email</th>
+                    <th class="py-2.5 px-2">Orders</th>
+                    <th class="py-2.5 px-2">Total Spend</th>
+                    <th class="py-2.5 pl-2 text-right">Last Activity</th>
+                  </tr>
+                </thead>
+                <tbody id="sfCustomersTableBody">
+                  <tr><td colspan="4" class="py-6 text-center" style="color: #64748b;">No customers yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- VIEW: ACCOUNT SETTINGS (ALL 8 PAYHIP-STYLE TABS) -->
+          <div data-sf-view-panel="account-settings" class="hidden rounded-3xl p-6 space-y-5" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.12);">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+              <div>
+                <h3 class="text-lg font-black" style="color: #0f172a;">Account Settings</h3>
+                <p class="text-xs mt-0.5" style="color: #475569;">Manage store details, direct payouts, billing, taxes, shipping, checkout rules &amp; developer APIs.</p>
+              </div>
+              <span id="sfSetPlanBadge" class="px-3 py-1 rounded-full text-[11px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Plan: Free</span>
+            </div>
+
+            <!-- 8 Horizontal Scrollable Tabs -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-2" style="border-bottom: 1px solid #e2e8f0;">
+              <button type="button" data-sf-stab="store" onclick="switchSfSettingsTab('store')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer">Store</button>
+              <button type="button" data-sf-stab="payments" onclick="switchSfSettingsTab('payments')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer">Payment Details</button>
+              <button type="button" data-sf-stab="billing" onclick="switchSfSettingsTab('billing')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer">Billing &amp; Invoices</button>
+              <button type="button" data-sf-stab="taxes" onclick="switchSfSettingsTab('taxes')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1">Taxes <span id="sfSetLockTaxes" class="text-[9px] px-1.5 py-0.5 rounded-full font-mono" style="background:#fef3c7;color:#92400e;">🔒 Plus</span></button>
+              <button type="button" data-sf-stab="shipping" onclick="switchSfSettingsTab('shipping')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1">Shipping <span id="sfSetLockShipping" class="text-[9px] px-1.5 py-0.5 rounded-full font-mono" style="background:#fef3c7;color:#92400e;">🔒 Plus</span></button>
+              <button type="button" data-sf-stab="advanced" onclick="switchSfSettingsTab('advanced')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1">Advanced <span id="sfSetLockAdvanced" class="text-[9px] px-1.5 py-0.5 rounded-full font-mono" style="background:#fef3c7;color:#92400e;">🔒 Plus</span></button>
+              <button type="button" data-sf-stab="login" onclick="switchSfSettingsTab('login')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer">Login Settings</button>
+              <button type="button" data-sf-stab="developer" onclick="switchSfSettingsTab('developer')" class="sf-stab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1">Developer <span id="sfSetLockDev" class="text-[9px] px-1.5 py-0.5 rounded-full font-mono" style="background:#fef3c7;color:#92400e;">🔒 Pro</span></button>
+            </div>
+
+            <div id="sfSettingsToast" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
+
+            <!-- Tab 1: Store -->
+            <div data-sf-spanel="store" class="space-y-4 text-xs">
+              <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div>
+                  <div class="font-bold" style="color: #0f172a;">Store Identity &amp; Custom Domain</div>
+                  <div id="sfSetStoreSummary" class="mt-0.5" style="color: #475569;">Edit your @handle, display name, tagline, bio &amp; banner in Store Builder, or connect your custom domain in Integrations.</div>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="switchSfView('store-builder')" class="px-3.5 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Open Store Builder</button>
+                  <button type="button" onclick="switchSfView('integrations')" class="px-3.5 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Custom Domain</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Primary Handle</div>
+                  <div id="sfSetStoreHandle" class="text-sm font-black font-mono mt-1" style="color: #0f172a;">Not set yet</div>
+                </div>
+                <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Custom Domain</div>
+                  <div id="sfSetStoreDomain" class="text-sm font-black font-mono mt-1" style="color: #0f172a;">None linked</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 2: Payment Details (Dual-Rail: Cashfree + PayPal ONLY) -->
+            <div data-sf-spanel="payments" class="hidden space-y-4 text-xs">
+              <div class="rounded-2xl p-4" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;">
+                <strong>100% Direct Payouts · 0% Zephyr Fee:</strong> Connect Cashfree (INR · UPI/Bank) and PayPal (Global · USD &amp; 21 currencies) simultaneously.
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="flex items-center justify-between">
+                    <div class="font-black text-sm" style="color: #0f172a;">🇮🇳 Cashfree (INR · UPI / Bank)</div>
+                    <span id="sfSetCfBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background: #e2e8f0; color: #475569;">Checking...</span>
+                  </div>
+                  <p style="color: #475569;">Instant UPI, cards, and netbanking settlements directly to your Indian bank account.</p>
+                  <button type="button" onclick="openCountryModal('cashfree')" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Manage Cashfree</button>
+                </div>
+                <div class="rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="flex items-center justify-between">
+                    <div class="font-black text-sm" style="color: #0f172a;">🌐 PayPal (Global · 21 Currencies)</div>
+                    <span id="sfSetPpBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background: #e2e8f0; color: #475569;">Checking...</span>
+                  </div>
+                  <p style="color: #475569;">Accept USD, EUR, GBP, CAD, AUD &amp; 16 more currencies directly in your PayPal account.</p>
+                  <button type="button" onclick="openCountryModal('paypal')" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Manage PayPal</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 3: Billing & Invoices -->
+            <div data-sf-spanel="billing" class="hidden space-y-4 text-xs">
+              <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div>
+                  <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Current Zephyr Plan</div>
+                  <div id="sfSetBillingPlan" class="text-base font-black mt-0.5" style="color: #0f172a;">Free</div>
+                  <div style="color: #475569;">Automated Brevo PDF receipt bills are emailed after every storefront sale &amp; free unlock.</div>
+                </div>
+                <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade Plan</button>
+              </div>
+              <div>
+                <label class="block font-bold mb-1.5" style="color: #0f172a;">Custom Email Receipt Message</label>
+                <textarea id="sfSetReceiptMsg" rows="3" maxlength="1200" placeholder="Thank you for supporting our studio! Reply to this email if you need help accessing your files." class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+              </div>
+              <button type="button" onclick="saveSfAccountSettings('billing')" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Receipt Settings</button>
+            </div>
+
+            <!-- Tab 4: Taxes (Plus+) -->
+            <div data-sf-spanel="taxes" class="hidden space-y-4 text-xs">
+              <div id="sfSetTaxesLocked" class="hidden rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #475569;">
+                <span>Upgrade to <strong style="color: #0f172a;">Zephyr Plus</strong> to enable automated VAT/GST/Sales Tax calculation and collect buyer tax IDs at checkout.</span>
+                <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Plus</button>
+              </div>
+              <div id="sfSetTaxesControls" class="space-y-4">
+                <label class="flex items-center justify-between rounded-2xl p-4 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div>
+                    <div class="font-bold" style="color: #0f172a;">Enable Automated Tax Calculation</div>
+                    <div style="color: #475569;">Apply VAT, GST, or Sales Tax cleanly to storefront orders.</div>
+                  </div>
+                  <input id="sfSetTaxEnabled" type="checkbox" class="w-4 h-4 accent-indigo-600">
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-bold mb-1" style="color: #334155;">Primary Tax Region (e.g. India GST / EU VAT)</label>
+                    <input id="sfSetTaxRegion" type="text" placeholder="India GST / EU VAT / US Sales Tax" class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1" style="color: #334155;">Default Tax Rate (%)</label>
+                    <input id="sfSetTaxRate" type="number" min="0" max="50" step="0.1" value="0" class="w-full rounded-xl px-3.5 py-2.5 font-mono focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                </div>
+                <label class="flex items-center gap-2.5 cursor-pointer" style="color: #0f172a;"><input id="sfSetTaxInclusive" type="checkbox" class="w-4 h-4 accent-indigo-600"><span class="font-semibold">Prices are tax-inclusive</span></label>
+                <label class="flex items-center gap-2.5 cursor-pointer" style="color: #0f172a;"><input id="sfSetCollectTaxId" type="checkbox" class="w-4 h-4 accent-indigo-600"><span class="font-semibold">Collect buyer GSTIN / VAT ID at checkout</span></label>
+                <button type="button" onclick="saveSfAccountSettings('taxes')" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Tax Settings</button>
+              </div>
+            </div>
+
+            <!-- Tab 5: Shipping (Plus+) -->
+            <div data-sf-spanel="shipping" class="hidden space-y-4 text-xs">
+              <div class="rounded-2xl p-3.5 flex items-start gap-2.5" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
+                <span>ℹ️</span><span><strong>Heads up:</strong> You only need to add shipping details if you&apos;re selling physical products.</span>
+              </div>
+              <div id="sfSetShippingLocked" class="hidden rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #475569;">
+                <span>Upgrade to <strong style="color: #0f172a;">Zephyr Plus</strong> to configure shipping profiles and local pickup.</span>
+                <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Plus</button>
+              </div>
+              <div id="sfSetShippingControls" class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="font-black text-sm" style="color: #0f172a;">Shipping Profiles</div>
+                  <button type="button" onclick="openSfShippingModal(null)" class="px-3.5 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">+ Create new profile</button>
+                </div>
+                <div id="sfShippingProfilesList" class="space-y-2.5"></div>
+                <div class="rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <label class="flex items-center justify-between cursor-pointer">
+                    <div>
+                      <div class="font-bold" style="color: #0f172a;">Local Pickup</div>
+                      <div style="color: #475569;">Let local buyers pick up physical items directly.</div>
+                    </div>
+                    <input id="sfSetLocalPickup" type="checkbox" class="w-4 h-4 accent-indigo-600">
+                  </label>
+                  <input id="sfSetPickupAddress" type="text" placeholder="Pickup address (street, city, hours)" class="w-full rounded-xl px-3.5 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <textarea id="sfSetPickupInstructions" rows="2" placeholder="Pickup instructions for buyers..." class="w-full rounded-xl px-3.5 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+                  <button type="button" onclick="saveSfAccountSettings('shipping')" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Local Pickup</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 6: Advanced Settings (Plus+) -->
+            <div data-sf-spanel="advanced" class="hidden space-y-4 text-xs">
+              <div id="sfSetAdvancedLocked" class="hidden rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #475569;">
+                <span>Upgrade to <strong style="color: #0f172a;">Zephyr Plus</strong> to unlock PDF stamping, redirect URLs &amp; custom checkout questions.</span>
+                <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Plus</button>
+              </div>
+              <div id="sfSetAdvancedControls" class="space-y-4">
+                <label class="flex items-center justify-between rounded-2xl p-4 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div><div class="font-bold" style="color: #0f172a;">Protect PDF Files with Buyer Stamp</div><div style="color: #475569;">Stamp buyer email + purchase date onto delivered PDFs.</div></div>
+                  <input id="sfSetPdfStamp" type="checkbox" class="w-4 h-4 accent-indigo-600">
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label class="flex items-center justify-between rounded-2xl p-3.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><span class="font-semibold" style="color: #0f172a;">Email me on every sale</span><input id="sfSetNotifySale" type="checkbox" class="w-4 h-4 accent-indigo-600"></label>
+                  <label class="flex items-center justify-between rounded-2xl p-3.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><span class="font-semibold" style="color: #0f172a;">Low inventory alerts</span><input id="sfSetNotifyLow" type="checkbox" class="w-4 h-4 accent-indigo-600"></label>
+                  <div>
+                    <label class="block font-bold mb-1" style="color: #334155;">Global Default Download Limit (0 = ∞)</label>
+                    <input id="sfSetDefDlLimit" type="number" min="0" max="1000" value="0" class="w-full rounded-xl px-3.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1" style="color: #334155;">Weight Unit</label>
+                    <select id="sfSetWeightUnit" class="w-full rounded-xl px-3.5 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                      <option value="metric">Metric (kg / g)</option>
+                      <option value="imperial">Imperial (lb / oz)</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block font-bold mb-1" style="color: #334155;">Post-Checkout Redirect URL</label>
+                  <input id="sfSetRedirectUrl" type="url" placeholder="https://yoursite.com/thank-you" class="w-full rounded-xl px-3.5 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+                <div class="rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="flex items-center justify-between gap-2">
+                    <div><div class="font-bold" style="color: #0f172a;">Custom Checkout Questions</div><div style="color: #475569;">Ask buyers extra questions during checkout.</div></div>
+                    <button type="button" onclick="addSfCheckoutQuestion()" class="px-3 py-1.5 rounded-xl font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">+ Add Question</button>
+                  </div>
+                  <div id="sfCheckoutQuestionsList" class="space-y-2"></div>
+                </div>
+                <button type="button" onclick="saveSfAccountSettings('advanced')" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Advanced Settings</button>
+              </div>
+            </div>
+
+            <!-- Tab 7: Login Settings -->
+            <div data-sf-spanel="login" class="hidden space-y-4 text-xs">
+              <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div><div class="font-bold" style="color: #0f172a;">Password &amp; Recovery</div><div style="color: #475569;">Reset or update your creator account password securely via Supabase Auth.</div></div>
+                <a href="/auth" class="px-4 py-2 rounded-xl font-bold" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Change Password ↗</a>
+              </div>
+              <label class="flex items-center justify-between rounded-2xl p-4 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div><div class="font-bold" style="color: #0f172a;">Two-Factor Authentication (2FA) Preference</div><div style="color: #475569;">Require extra verification when managing payout &amp; developer keys.</div></div>
+                <input id="sfSetTwoFactor" type="checkbox" class="w-4 h-4 accent-indigo-600">
+              </label>
+              <div>
+                <label class="block font-bold mb-1" style="color: #334155;">Buyer Portal Login Preference</label>
+                <select id="sfSetBuyerLoginMode" class="w-full rounded-xl px-3.5 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <option value="email_magic">Email Magic Link (Recommended)</option>
+                  <option value="guest_only">Guest Checkout Only (Fastest)</option>
+                  <option value="password_optional">Optional Buyer Account</option>
+                </select>
+              </div>
+              <button type="button" onclick="saveSfAccountSettings('login')" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Login Settings</button>
+            </div>
+
+            <!-- Tab 8: Developer (Pro Only) -->
+            <div data-sf-spanel="developer" class="hidden space-y-4 text-xs">
+              <div id="sfSetDevLocked" class="hidden rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #475569;">
+                <span>Upgrade to <strong style="color: #0f172a;">Zephyr Pro</strong> to generate personal API keys, rotate webhook secrets &amp; connect MCP agents.</span>
+                <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Pro</button>
+              </div>
+              <div id="sfSetDevControls" class="space-y-4">
+                <div class="rounded-2xl p-4 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="font-bold" style="color: #0f172a;">Personal API Key</div>
+                  <div id="sfDevApiKeyStatus" class="font-mono text-[11px]" style="color: #475569;">No API key generated yet.</div>
+                  <div id="sfDevNewApiKeyBox" class="hidden rounded-xl p-2.5 font-mono text-[11px] break-all" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;"></div>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="generateSfApiKey()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Generate New API Key</button>
+                    <button type="button" onclick="revokeSfApiKey()" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Revoke Key</button>
+                  </div>
+                </div>
+                <div class="rounded-2xl p-4 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="font-bold" style="color: #0f172a;">Webhook Signing Secret</div>
+                  <div id="sfDevWebhookStatus" class="font-mono text-[11px]" style="color: #475569;">Not generated yet.</div>
+                  <div id="sfDevNewWebhookBox" class="hidden rounded-xl p-2.5 font-mono text-[11px] break-all" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;"></div>
+                  <button type="button" onclick="rotateSfWebhookSecret()" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Rotate Webhook Secret</button>
+                </div>
+                <div class="rounded-2xl p-4 space-y-1.5" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                  <div class="font-bold" style="color: #3730a3;">MCP Store Endpoint (Full wiring in Sprint 3)</div>
+                  <code id="sfDevMcpUrl" class="block font-mono text-[11px]" style="color: #312e81;">/api/mcp/store</code>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- VIEW: SPRINT 2 MARKETING PREVIEWS -->
+          <div data-sf-view-panel="upsells" class="hidden rounded-3xl p-8 text-center space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-3xl">⚡</div>
+            <h3 class="text-lg font-black" style="color: #0f172a;">Upsells &amp; Order Bumps</h3>
+            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Boost average order value with 1-click checkout order bumps and post-purchase upsells. Launching in Sprint 2.</p>
+            <button type="button" onclick="switchSfView('discounts')" class="px-4 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Use Promo Codes Now</button>
+          </div>
+          <div data-sf-view-panel="cart-abandonment" class="hidden rounded-3xl p-8 text-center space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-3xl">🛒</div>
+            <h3 class="text-lg font-black" style="color: #0f172a;">Cart Abandonment Recovery</h3>
+            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Automatically follow up with buyers who started checkout via Brevo recovery emails. Launching in Sprint 2.</p>
+          </div>
+          <div data-sf-view-panel="email-marketing" class="hidden rounded-3xl p-8 text-center space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-3xl">✉️</div>
+            <h3 class="text-lg font-black" style="color: #0f172a;">Email Marketing</h3>
+            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Broadcast new digital drops directly to your captured $0 lead magnet subscribers and past buyers. Launching in Sprint 2.</p>
+            <button type="button" onclick="switchSfView('customers')" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">View Captured Leads</button>
+          </div>
+          <div data-sf-view-panel="referrals" class="hidden rounded-3xl p-8 text-center space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-3xl">🎁</div>
+            <h3 class="text-lg font-black" style="color: #0f172a;">Buyer Referrals</h3>
+            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Turn happy customers into advocates with automated share-for-discount rewards. For partner commissions, use Affiliate Program today.</p>
+            <button type="button" onclick="switchSfView('affiliates')" class="px-4 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Open Affiliate Program</button>
+          </div>
+
+      <!-- KPI Strip (Analytics View) -->
+      <div data-sf-card="analytics" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="obsidian-card rounded-2xl p-4 space-y-1">
           <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Free Leads Captured</div>
           <div id="sfStatLeads" class="text-2xl font-black font-mono text-emerald-400">0</div>
@@ -1270,7 +1716,7 @@ body {
       </div>
 
       <!-- Store Profile & Branding Inheritance -->
-      <div class="obsidian-card rounded-3xl p-6 sm:p-8 space-y-5">
+      <div data-sf-card="store-builder" class="hidden obsidian-card rounded-3xl p-6 sm:p-8 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div>
             <h2 class="text-lg font-black text-white flex items-center gap-2">
@@ -1406,7 +1852,7 @@ body {
       </div>
 
       <!-- Vault Products Sync Table -->
-      <div class="obsidian-card rounded-3xl p-6 sm:p-8 space-y-4">
+      <div data-sf-card="products" class="hidden obsidian-card rounded-3xl p-6 sm:p-8 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
           <div>
             <h3 class="text-base font-black text-white">Products Synced From Your Vault</h3>
@@ -1433,10 +1879,10 @@ body {
       </div>
 
       <!-- Promo Codes & Sales Ledger Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div id="sfPromoLedgerWrap" class="space-y-6">
 
         <!-- Promo Codes Manager -->
-        <div class="lg:col-span-5 obsidian-card rounded-3xl p-6 space-y-4">
+        <div data-sf-card="discounts" class="hidden obsidian-card rounded-3xl p-6 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-base font-black text-white">Promo Codes</h3>
             <span id="sfCouponEditingBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-700 border border-indigo-300/70">Editing Mode</span>
@@ -1480,7 +1926,7 @@ body {
         </div>
 
         <!-- Live Sales & Leads Ledger -->
-        <div class="lg:col-span-7 obsidian-card rounded-3xl p-6 space-y-4">
+        <div data-sf-card="orders" class="hidden obsidian-card rounded-3xl p-6 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <div>
               <h3 class="text-base font-black text-white">Sales &amp; Leads Ledger</h3>
@@ -1512,10 +1958,10 @@ body {
       </div>
 
       <!-- Pro Suite: Affiliate & Referral Tracking + Custom Domain & Ad Pixels -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div id="sfProSuiteWrap" class="space-y-6">
 
         <!-- Affiliate & Referral Tracking (Pro Only) -->
-        <div class="rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
+        <div data-sf-card="affiliates" class="hidden rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
             <div>
               <h3 class="text-sm font-black flex items-center gap-2" style="color: #0f172a;">
@@ -1560,7 +2006,7 @@ body {
         </div>
 
         <!-- Custom Storefront Domain & Ad Conversion Pixels (Pro Only) -->
-        <div class="rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
+        <div data-sf-card="integrations" class="hidden rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
             <div>
               <h3 class="text-sm font-black flex items-center gap-2" style="color: #0f172a;">
@@ -1606,6 +2052,9 @@ body {
         </div>
 
       </div>
+
+        </div><!-- /#sfWorkspaceMain -->
+      </div><!-- /.flex sidebar shell -->
     </section>
 
     <!-- ========================================================================= -->
@@ -6796,6 +7245,9 @@ function switchDashboardTab(tab, shouldScroll = false) {
     storeSec.classList.remove('hidden');
     btnStore.className = activeCls;
     loadStorefrontManager();
+    if (typeof switchSfView === 'function') switchSfView(window._activeSfView || 'home');
+    if (typeof loadStoreOnboarding === 'function') loadStoreOnboarding();
+    if (typeof loadStoreAccountSettings === 'function') loadStoreAccountSettings();
   } else if (tab === 'transactions' && txSec && btnTx) {
     txSec.classList.remove('hidden');
     btnTx.className = activeCls;
@@ -8685,6 +9137,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const hash = (window.location.hash || '').toLowerCase();
     if (tab === 'storefront') {
       switchDashboardTab('storefront', true);
+      if (params.get('setup') === '1') {
+        setTimeout(() => { if (typeof openSfOnboardingWizard === 'function') openSfOnboardingWizard(); }, 350);
+      }
     } else if (tab === 'transactions') {
       switchDashboardTab('transactions', true);
     }
@@ -8701,7 +9156,795 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   } catch (e) {}
 });
+
+// =============================================================================
+// SPRINT 1: CREATOR STORE SUITE — SIDEBAR, ONBOARDING, CHART & 8 SETTINGS TABS
+// =============================================================================
+window._activeSfView = 'home';
+window._sfOnboardingState = null;
+window._sfSettingsState = null;
+window._sfShippingProfiles = [];
+window._sfCheckoutQuestions = [];
+window._sfWizardStep = 1;
+
+const SF_VIEW_LABELS = {
+  'home': 'Home',
+  'analytics': 'Analytics',
+  'ai-assistant': 'AI Assistant',
+  'products': 'Products',
+  'orders': 'Orders',
+  'customers': 'Customers',
+  'store-builder': 'Store Builder',
+  'integrations': 'Integrations',
+  'account-settings': 'Account Settings',
+  'discounts': 'Discounts & Coupons',
+  'upsells': 'Upsells & Order Bumps',
+  'cart-abandonment': 'Cart Abandonment',
+  'email-marketing': 'Email Marketing',
+  'affiliates': 'Affiliate Program',
+  'referrals': 'Referrals'
+};
+
+function toggleSfSidebarMobile() {
+  const sb = document.getElementById('sfWorkspaceSidebar');
+  if (!sb) return;
+  sb.classList.toggle('hidden');
+  sb.classList.toggle('flex');
+}
+
+function switchSfView(view) {
+  window._activeSfView = view || 'home';
+  document.querySelectorAll('.sf-nav-btn').forEach(btn => {
+    const active = btn.dataset.sfNav === window._activeSfView;
+    btn.style.background = active ? 'linear-gradient(135deg, #4f46e5, #7c3aed)' : 'transparent';
+    btn.style.color = active ? '#ffffff' : '#334155';
+  });
+  document.querySelectorAll('[data-sf-view-panel]').forEach(p => {
+    p.classList.toggle('hidden', p.dataset.sfViewPanel !== window._activeSfView);
+  });
+  document.querySelectorAll('[data-sf-card]').forEach(c => {
+    c.classList.toggle('hidden', c.dataset.sfCard !== window._activeSfView);
+  });
+  const promoWrap = document.getElementById('sfPromoLedgerWrap');
+  if (promoWrap) promoWrap.classList.toggle('hidden', !['discounts', 'orders'].includes(window._activeSfView));
+  const proWrap = document.getElementById('sfProSuiteWrap');
+  if (proWrap) proWrap.classList.toggle('hidden', !['affiliates', 'integrations'].includes(window._activeSfView));
+
+  const mobileLbl = document.getElementById('sfMobileViewLabel');
+  if (mobileLbl) mobileLbl.textContent = `Store Menu · ${SF_VIEW_LABELS[window._activeSfView] || 'Home'}`;
+  if (window.innerWidth < 1024) {
+    const sb = document.getElementById('sfWorkspaceSidebar');
+    if (sb) { sb.classList.add('hidden'); sb.classList.remove('flex'); }
+  }
+
+  if (window._activeSfView === 'home') {
+    syncSfHomeKpis();
+    renderSfSalesChart(window._sfChartDays || 7);
+  } else if (window._activeSfView === 'customers') {
+    renderSfCustomers();
+  } else if (window._activeSfView === 'account-settings') {
+    loadStoreAccountSettings();
+  } else if (window._activeSfView === 'affiliates' && (sfState.features || {}).affiliates) {
+    loadStorefrontAffiliates();
+  }
+}
+
+function syncSfHomeKpis() {
+  const s = sfState.stats || {};
+  const leads = Number(s.total_leads || 0);
+  const orders = Number(s.paid_orders || 0);
+  const revUsd = Number(s.revenue_usd || 0);
+  const revInr = Number(s.revenue_inr || 0);
+  const visits = Math.max(leads + orders, Math.round((leads + orders) * 4));
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('sfHomeKpiVisits', String(visits));
+  setTxt('sfHomeKpiOrders', String(orders));
+  setTxt('sfHomeKpiRevUsd', `$${revUsd.toFixed(2)}`);
+  setTxt('sfHomeKpiRevInr', `₹${revInr.toFixed(2)} INR`);
+  setTxt('sfHomeKpiLeads', String(leads));
+}
+
+async function loadStoreOnboarding() {
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  if (!uid) return;
+  try {
+    const res = await fetch(`/api/store/onboarding?user_id=${encodeURIComponent(uid)}`, {
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
+    const data = await _dashSafeJson(res, 'Could not load store setup progress');
+    window._sfOnboardingState = data;
+
+    const pct = Number(data.progress_pct || 0);
+    const banner = document.getElementById('sfOnboardingBanner');
+    const bar = document.getElementById('sfBannerBar');
+    const pctEl = document.getElementById('sfBannerPct');
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (bar) bar.style.width = `${pct}%`;
+    if (banner) banner.classList.toggle('hidden', data.checklist_dismissed && pct >= 100);
+
+    const card = document.getElementById('sfChecklistCard');
+    if (card) card.classList.toggle('hidden', Boolean(data.checklist_dismissed));
+
+    const sum = document.getElementById('sfChecklistSummary');
+    if (sum) sum.textContent = `${data.completed_count || 0} of ${data.total_count || 6} steps completed (${pct}%)`;
+
+    const grid = document.getElementById('sfChecklistGrid');
+    if (grid) {
+      grid.innerHTML = (data.checklist || []).map(item => `
+        <button type="button" onclick="handleSfChecklistAction('${sfEscape(item.action)}')" class="w-full text-left rounded-2xl p-3.5 flex items-start gap-3 transition cursor-pointer" style="background: ${item.completed ? '#f0fdf4' : '#f8fafc'}; border: 1px solid ${item.completed ? '#bbf7d0' : '#e2e8f0'};">
+          <div class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 mt-0.5" style="background: ${item.completed ? '#16a34a' : '#e2e8f0'}; color: ${item.completed ? '#ffffff' : '#475569'};">${item.completed ? '✓' : '•'}</div>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-extrabold" style="color: #0f172a;">${sfEscape(item.title)}</div>
+            <div class="text-[11px] mt-0.5 leading-snug" style="color: #475569;">${sfEscape(item.description)}</div>
+            <div class="text-[10px] font-bold mt-1.5" style="color: ${item.completed ? '#15803d' : '#4f46e5'};">${sfEscape(item.cta)} &rarr;</div>
+          </div>
+        </button>
+      `).join('');
+    }
+    syncSfHomeKpis();
+    renderSfSalesChart(window._sfChartDays || 7);
+  } catch (err) {
+    console.warn('Onboarding load notice:', err);
+  }
+}
+
+function handleSfChecklistAction(action) {
+  if (action === 'open-wizard') {
+    openSfOnboardingWizard();
+  } else if (action === 'settings-login') {
+    switchSfView('account-settings');
+    switchSfSettingsTab('login');
+  } else if (action === 'settings-payments') {
+    switchSfView('account-settings');
+    switchSfSettingsTab('payments');
+  } else if (action === 'launch-store') {
+    const url = window._sfOnboardingState?.store_url;
+    if (url) window.open(url, '_blank', 'noopener');
+    else switchSfView('store-builder');
+  } else {
+    switchSfView(action || 'store-builder');
+  }
+}
+
+async function dismissSfChecklist(dismissed) {
+  try {
+    await fetch('/api/store/onboarding/dismiss', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email'), dismissed: Boolean(dismissed) })
+    });
+    const card = document.getElementById('sfChecklistCard');
+    if (card) card.classList.toggle('hidden', Boolean(dismissed));
+  } catch (_) {}
+}
+
+function renderSfSalesChart(days) {
+  window._sfChartDays = days === 30 ? 30 : 7;
+  const b7 = document.getElementById('sfChartBtn7');
+  const b30 = document.getElementById('sfChartBtn30');
+  if (b7 && b30) {
+    b7.style.background = window._sfChartDays === 7 ? '#4f46e5' : 'transparent';
+    b7.style.color = window._sfChartDays === 7 ? '#ffffff' : '#334155';
+    b30.style.background = window._sfChartDays === 30 ? '#4f46e5' : 'transparent';
+    b30.style.color = window._sfChartDays === 30 ? '#ffffff' : '#334155';
+  }
+  const wrap = document.getElementById('sfSalesChartWrap');
+  if (!wrap) return;
+  const series = (window._sfOnboardingState?.daily_series || []).slice(-window._sfChartDays);
+  if (!series.length) {
+    wrap.innerHTML = `<div class="w-full h-full flex items-center justify-center text-xs" style="color: #64748b;">No storefront activity recorded yet.</div>`;
+    return;
+  }
+  const maxVal = Math.max(1, ...series.map(d => (d.orders || 0) + (d.leads || 0)));
+  const totalOrders = series.reduce((acc, d) => acc + (d.orders || 0), 0);
+  const totalLeads = series.reduce((acc, d) => acc + (d.leads || 0), 0);
+  wrap.innerHTML = series.map(d => {
+    const oH = Math.round(((d.orders || 0) / maxVal) * 120);
+    const lH = Math.round(((d.leads || 0) / maxVal) * 120);
+    const label = d.date ? d.date.slice(5) : '';
+    return `
+      <div class="flex-1 flex flex-col items-center justify-end h-full pb-1 min-w-[10px]" title="${sfEscape(d.date)}: ${d.orders} orders, ${d.leads} leads">
+        <div class="w-full max-w-[18px] flex flex-col items-stretch justify-end gap-0.5 flex-1">
+          ${lH > 0 ? `<div style="height:${Math.max(4, lH)}px; background:#10b981; border-radius:4px;"></div>` : ''}
+          ${oH > 0 ? `<div style="height:${Math.max(4, oH)}px; background:#4f46e5; border-radius:4px;"></div>` : ''}
+          ${oH === 0 && lH === 0 ? `<div style="height:3px; background:#e2e8f0; border-radius:4px;"></div>` : ''}
+        </div>
+        ${window._sfChartDays === 7 ? `<div class="text-[9px] font-mono mt-1" style="color:#64748b;">${sfEscape(label)}</div>` : ''}
+      </div>`;
+  }).join('');
+  const sum = document.getElementById('sfSalesChartSummary');
+  if (sum) sum.textContent = `${totalOrders} order${totalOrders === 1 ? '' : 's'} • ${totalLeads} lead${totalLeads === 1 ? '' : 's'} in last ${window._sfChartDays} days`;
+}
+
+// ----------------- 5-Step Onboarding Wizard -----------------
+function openSfOnboardingWizard() {
+  const ob = window._sfOnboardingState?.onboarding || {};
+  window._sfWizardStep = 1;
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+  setVal('sfObBusinessType', ob.business_type);
+  setVal('sfObBrandName', ob.brand_name || sfState.store?.display_name || '');
+  setVal('sfObCurrency', ob.primary_currency || 'USD');
+  setVal('sfObAudience', ob.audience_size);
+  setVal('sfObChannel', ob.primary_channel);
+  setVal('sfObGoal', ob.monthly_goal);
+  const savedCats = new Set(ob.product_categories || []);
+  document.querySelectorAll('.sf-ob-cat').forEach(chk => { chk.checked = savedCats.has(chk.value); });
+  renderSfWizardStep();
+  const modal = document.getElementById('sfOnboardingWizardModal');
+  if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); }
+}
+
+function closeSfOnboardingWizard() {
+  const modal = document.getElementById('sfOnboardingWizardModal');
+  if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+}
+
+function renderSfWizardStep() {
+  const step = window._sfWizardStep;
+  document.querySelectorAll('[data-sf-ob-step]').forEach(el => {
+    el.classList.toggle('hidden', Number(el.dataset.sfObStep) !== step);
+  });
+  const prog = document.getElementById('sfObStepLabel');
+  if (prog) prog.textContent = `Step ${step} of 5`;
+  const bar = document.getElementById('sfObStepBar');
+  if (bar) bar.style.width = `${(step / 5) * 100}%`;
+  const backBtn = document.getElementById('sfObBackBtn');
+  if (backBtn) backBtn.classList.toggle('hidden', step <= 1);
+  const nextBtn = document.getElementById('sfObNextBtn');
+  if (nextBtn) nextBtn.textContent = step >= 5 ? 'Save & Finish Setup' : 'Continue →';
+}
+
+function sfWizardStepNav(delta) {
+  if (delta > 0 && window._sfWizardStep >= 5) {
+    submitSfOnboardingWizard();
+    return;
+  }
+  window._sfWizardStep = Math.min(5, Math.max(1, window._sfWizardStep + delta));
+  renderSfWizardStep();
+}
+
+async function submitSfOnboardingWizard() {
+  const btn = document.getElementById('sfObNextBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  const cats = Array.from(document.querySelectorAll('.sf-ob-cat:checked')).map(c => c.value);
+  try {
+    const res = await fetch('/api/store/onboarding', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        user_id: currentUserId || localStorage.getItem('user_email'),
+        business_type: document.getElementById('sfObBusinessType')?.value || '',
+        product_categories: cats,
+        brand_name: (document.getElementById('sfObBrandName')?.value || '').trim(),
+        primary_currency: document.getElementById('sfObCurrency')?.value || 'USD',
+        audience_size: document.getElementById('sfObAudience')?.value || '',
+        primary_channel: document.getElementById('sfObChannel')?.value || '',
+        monthly_goal: document.getElementById('sfObGoal')?.value || ''
+      })
+    });
+    await _dashSafeJson(res, 'Could not save setup wizard');
+    closeSfOnboardingWizard();
+    await loadStoreOnboarding();
+    await loadStorefrontManager();
+  } catch (err) {
+    alert(err.message || 'Could not save setup answers.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save & Finish Setup'; }
+  }
+}
+
+// ----------------- Customers Directory -----------------
+function renderSfCustomers() {
+  const tbody = document.getElementById('sfCustomersTableBody');
+  if (!tbody) return;
+  const q = (document.getElementById('sfCustomerSearch')?.value || '').trim().toLowerCase();
+  const map = new Map();
+  (sfState.ledger || []).forEach(o => {
+    const em = String(o.buyer_email || '').trim().toLowerCase();
+    if (!em || (q && !em.includes(q))) return;
+    if (!map.has(em)) map.set(em, { email: em, count: 0, usd: 0, inr: 0, last: '' });
+    const entry = map.get(em);
+    entry.count += 1;
+    if (o.gateway !== 'free') {
+      if (o.currency === 'INR') entry.inr += Number(o.amount || 0);
+      else entry.usd += Number(o.amount || 0);
+    }
+    if ((o.created_at || '') > entry.last) entry.last = o.created_at || '';
+  });
+  const rows = Array.from(map.values()).sort((a, b) => b.last.localeCompare(a.last));
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center" style="color: #64748b;">No matching customers found.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map(r => {
+    const spend = [r.usd > 0 ? `$${r.usd.toFixed(2)}` : '', r.inr > 0 ? `₹${r.inr.toFixed(2)}` : ''].filter(Boolean).join(' + ') || '$0 FREE';
+    return `<tr style="border-bottom: 1px solid #f1f5f9;">
+      <td class="py-2.5 pr-3 font-semibold" style="color: #0f172a;">${sfEscape(r.email)}</td>
+      <td class="py-2.5 px-2 font-mono" style="color: #334155;">${r.count}</td>
+      <td class="py-2.5 px-2 font-mono font-bold" style="color: #047857;">${sfEscape(spend)}</td>
+      <td class="py-2.5 pl-2 text-right font-mono text-[11px]" style="color: #64748b;">${sfEscape(r.last)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ----------------- AI Store Assistant -----------------
+async function askSfAssistant(presetPrompt) {
+  const input = document.getElementById('sfAiChatInput');
+  const log = document.getElementById('sfAiChatLog');
+  const btn = document.getElementById('sfAiSendBtn');
+  const question = (presetPrompt || input?.value || '').trim();
+  if (!question || !log) return;
+  if (!presetPrompt && input) input.value = '';
+  log.insertAdjacentHTML('beforeend', `<div class="ml-auto max-w-[85%] rounded-2xl px-3.5 py-2 text-xs font-semibold keep-white" style="background: #4f46e5; color: #ffffff;">${sfEscape(question)}</div>`);
+  const waitId = `sfAiWait_${Date.now()}`;
+  log.insertAdjacentHTML('beforeend', `<div id="${waitId}" class="max-w-[85%] rounded-2xl px-3.5 py-2 text-xs" style="background: #ffffff; border: 1px solid #e2e8f0; color: #64748b;">Thinking...</div>`);
+  log.scrollTop = log.scrollHeight;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/support/chat', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message: question, page: '/dashboard?tab=storefront', user_email: localStorage.getItem('user_email') || '' })
+    });
+    const data = await res.json();
+    const reply = data.reply || data.response || data.answer || data.message || 'Sorry, I could not generate a response right now.';
+    const waitEl = document.getElementById(waitId);
+    if (waitEl) { waitEl.style.color = '#0f172a'; waitEl.innerHTML = sfEscape(reply).replace(/\n/g, '<br>'); }
+  } catch (err) {
+    const waitEl = document.getElementById(waitId);
+    if (waitEl) { waitEl.style.color = '#be123c'; waitEl.textContent = 'Could not reach Zephyr Copilot right now.'; }
+  } finally {
+    if (btn) btn.disabled = false;
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+// ----------------- 8-Tab Account Settings -----------------
+function switchSfSettingsTab(tab) {
+  document.querySelectorAll('.sf-stab-btn').forEach(b => {
+    const active = b.dataset.sfStab === tab;
+    b.style.background = active ? '#4f46e5' : '#f8fafc';
+    b.style.color = active ? '#ffffff' : '#334155';
+    b.style.border = active ? '1px solid #4f46e5' : '1px solid #e2e8f0';
+  });
+  document.querySelectorAll('[data-sf-spanel]').forEach(p => {
+    p.classList.toggle('hidden', p.dataset.sfSpanel !== tab);
+  });
+}
+
+function _sfSettingsToast(msg, isErr) {
+  const el = document.getElementById('sfSettingsToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.background = isErr ? '#ffe4e6' : '#dcfce7';
+  el.style.border = isErr ? '1px solid #fecdd3' : '1px solid #86efac';
+  el.style.color = isErr ? '#be123c' : '#166534';
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 4500);
+}
+
+async function loadStoreAccountSettings() {
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  if (!uid) return;
+  try {
+    const res = await fetch(`/api/store/settings/all?user_id=${encodeURIComponent(uid)}`, {
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
+    const data = await _dashSafeJson(res, 'Could not load account settings');
+    window._sfSettingsState = data;
+    window._sfShippingProfiles = data.shipping_profiles || [];
+    const s = data.settings || {};
+    const f = data.features || {};
+
+    const pBadge = document.getElementById('sfSetPlanBadge');
+    if (pBadge) pBadge.textContent = `Plan: ${data.plan_name || (data.tier || 'free').toUpperCase()}`;
+    const bPlan = document.getElementById('sfSetBillingPlan');
+    if (bPlan) bPlan.textContent = data.plan_name || (data.tier || 'free').toUpperCase();
+
+    const sHandle = document.getElementById('sfSetStoreHandle');
+    if (sHandle) sHandle.textContent = data.store?.handle ? `/store/@${data.store.handle}` : 'Not set yet';
+    const sDom = document.getElementById('sfSetStoreDomain');
+    if (sDom) sDom.textContent = data.store?.custom_domain || 'None linked';
+
+    // Dual-rail payout badges (Cashfree + PayPal ONLY)
+    const cfBadge = document.getElementById('sfSetCfBadge');
+    const ppBadge = document.getElementById('sfSetPpBadge');
+    const cfOn = Boolean(data.payout?.cashfree_active);
+    const ppOn = Boolean(data.payout?.paypal_active);
+    if (cfBadge) { cfBadge.textContent = cfOn ? '✓ Connected' : 'Not Connected'; cfBadge.style.background = cfOn ? '#dcfce7' : '#e2e8f0'; cfBadge.style.color = cfOn ? '#166534' : '#475569'; }
+    if (ppBadge) { ppBadge.textContent = ppOn ? '✓ Connected' : 'Not Connected'; ppBadge.style.background = ppOn ? '#dcfce7' : '#e2e8f0'; ppBadge.style.color = ppOn ? '#166534' : '#475569'; }
+
+    // Lock badges & panels
+    const lockToggle = (badgeId, lockedId, ctrlId, unlocked, label) => {
+      const b = document.getElementById(badgeId);
+      if (b) {
+        b.textContent = unlocked ? '✓' : label;
+        b.style.background = unlocked ? '#dcfce7' : '#fef3c7';
+        b.style.color = unlocked ? '#166534' : '#92400e';
+      }
+      const l = document.getElementById(lockedId);
+      const c = document.getElementById(ctrlId);
+      if (l) l.classList.toggle('hidden', unlocked);
+      if (c) c.classList.toggle('hidden', !unlocked);
+    };
+    lockToggle('sfSetLockTaxes', 'sfSetTaxesLocked', 'sfSetTaxesControls', Boolean(f.taxes), '🔒 Plus');
+    lockToggle('sfSetLockShipping', 'sfSetShippingLocked', 'sfSetShippingControls', Boolean(f.shipping_profiles), '🔒 Plus');
+    lockToggle('sfSetLockAdvanced', 'sfSetAdvancedLocked', 'sfSetAdvancedControls', Boolean(f.pdf_stamping), '🔒 Plus');
+    lockToggle('sfSetLockDev', 'sfSetDevLocked', 'sfSetDevControls', Boolean(f.developer_api), '🔒 Pro');
+
+    // Hydrate fields
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v == null ? '' : String(v); };
+    setVal('sfSetReceiptMsg', s.custom_receipt_message);
+    setChk('sfSetTaxEnabled', s.tax_enabled);
+    setVal('sfSetTaxRegion', s.tax_region);
+    setVal('sfSetTaxRate', s.default_tax_rate_pct ?? 0);
+    setChk('sfSetTaxInclusive', s.tax_inclusive);
+    setChk('sfSetCollectTaxId', s.collect_buyer_tax_id);
+    setChk('sfSetLocalPickup', s.local_pickup_enabled);
+    setVal('sfSetPickupAddress', s.local_pickup_address);
+    setVal('sfSetPickupInstructions', s.local_pickup_instructions);
+    setChk('sfSetPdfStamp', s.pdf_stamping_enabled);
+    setChk('sfSetNotifySale', s.notify_on_sale ?? true);
+    setChk('sfSetNotifyLow', s.notify_low_inventory);
+    setVal('sfSetDefDlLimit', s.default_download_limit ?? 0);
+    setVal('sfSetWeightUnit', s.weight_unit || 'metric');
+    setVal('sfSetRedirectUrl', s.post_checkout_redirect_url);
+    setChk('sfSetTwoFactor', s.two_factor_enabled);
+    setVal('sfSetBuyerLoginMode', s.buyer_portal_login_mode || 'email_magic');
+
+    window._sfCheckoutQuestions = Array.isArray(s.checkout_questions) ? s.checkout_questions : [];
+    renderSfCheckoutQuestions();
+    renderSfShippingProfiles();
+
+    const apiStat = document.getElementById('sfDevApiKeyStatus');
+    if (apiStat) apiStat.textContent = s.developer?.has_api_key ? `Active key: ${s.developer.api_key_prefix}••••••••••••` : 'No API key generated yet.';
+    const whStat = document.getElementById('sfDevWebhookStatus');
+    if (whStat) whStat.textContent = s.developer?.has_webhook_secret ? `Active secret: ${s.developer.webhook_secret_preview}` : 'Not generated yet.';
+    switchSfSettingsTab(window._activeSfSettingsTab || 'store');
+  } catch (err) {
+    console.warn('Settings load notice:', err);
+  }
+}
+
+async function saveSfAccountSettings(section) {
+  window._activeSfSettingsTab = section;
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const body = { user_id: uid };
+  if (section === 'billing') {
+    body.custom_receipt_message = document.getElementById('sfSetReceiptMsg')?.value || '';
+  } else if (section === 'taxes') {
+    body.tax_enabled = Boolean(document.getElementById('sfSetTaxEnabled')?.checked);
+    body.tax_region = document.getElementById('sfSetTaxRegion')?.value || '';
+    body.default_tax_rate_pct = Number(document.getElementById('sfSetTaxRate')?.value || 0);
+    body.tax_inclusive = Boolean(document.getElementById('sfSetTaxInclusive')?.checked);
+    body.collect_buyer_tax_id = Boolean(document.getElementById('sfSetCollectTaxId')?.checked);
+  } else if (section === 'shipping') {
+    body.local_pickup_enabled = Boolean(document.getElementById('sfSetLocalPickup')?.checked);
+    body.local_pickup_address = document.getElementById('sfSetPickupAddress')?.value || '';
+    body.local_pickup_instructions = document.getElementById('sfSetPickupInstructions')?.value || '';
+  } else if (section === 'advanced') {
+    body.pdf_stamping_enabled = Boolean(document.getElementById('sfSetPdfStamp')?.checked);
+    body.notify_on_sale = Boolean(document.getElementById('sfSetNotifySale')?.checked);
+    body.notify_low_inventory = Boolean(document.getElementById('sfSetNotifyLow')?.checked);
+    body.default_download_limit = Number(document.getElementById('sfSetDefDlLimit')?.value || 0);
+    body.weight_unit = document.getElementById('sfSetWeightUnit')?.value || 'metric';
+    body.post_checkout_redirect_url = (document.getElementById('sfSetRedirectUrl')?.value || '').trim();
+    body.checkout_questions = window._sfCheckoutQuestions;
+  } else if (section === 'login') {
+    body.two_factor_enabled = Boolean(document.getElementById('sfSetTwoFactor')?.checked);
+    body.buyer_portal_login_mode = document.getElementById('sfSetBuyerLoginMode')?.value || 'email_magic';
+  }
+  try {
+    const res = await fetch('/api/store/settings/save', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body)
+    });
+    await _dashSafeJson(res, 'Could not save settings');
+    _sfSettingsToast('✓ Settings saved successfully!', false);
+  } catch (err) {
+    _sfSettingsToast(err.message || 'Could not save settings', true);
+  }
+}
+
+function renderSfCheckoutQuestions() {
+  const list = document.getElementById('sfCheckoutQuestionsList');
+  if (!list) return;
+  if (!window._sfCheckoutQuestions.length) {
+    list.innerHTML = `<div class="text-[11px]" style="color: #64748b;">No custom checkout questions added yet.</div>`;
+    return;
+  }
+  list.innerHTML = window._sfCheckoutQuestions.map((q, idx) => `
+    <div class="rounded-xl p-2.5 flex flex-wrap items-center gap-2" style="background: #ffffff; border: 1px solid #e2e8f0;">
+      <input type="text" value="${sfEscape(q.label)}" oninput="window._sfCheckoutQuestions[${idx}].label=this.value" placeholder="Question prompt" class="flex-1 min-w-[140px] rounded-lg px-2.5 py-1.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+      <select onchange="window._sfCheckoutQuestions[${idx}].type=this.value; renderSfCheckoutQuestions();" class="rounded-lg px-2 py-1.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+        <option value="text" ${q.type==='text'?'selected':''}>Text</option>
+        <option value="dropdown" ${q.type==='dropdown'?'selected':''}>Dropdown</option>
+        <option value="checkbox" ${q.type==='checkbox'?'selected':''}>Checkbox</option>
+      </select>
+      ${q.type==='dropdown' ? `<input type="text" value="${sfEscape((q.options||[]).join(', '))}" oninput="window._sfCheckoutQuestions[${idx}].options=this.value.split(',').map(s=>s.trim()).filter(Boolean)" placeholder="Option A, Option B" class="w-40 rounded-lg px-2.5 py-1.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">` : ''}
+      <label class="flex items-center gap-1 text-[10px] font-bold" style="color: #334155;"><input type="checkbox" ${q.required?'checked':''} onchange="window._sfCheckoutQuestions[${idx}].required=this.checked" class="accent-indigo-600">Req</label>
+      <button type="button" onclick="window._sfCheckoutQuestions.splice(${idx},1); renderSfCheckoutQuestions();" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #ffe4e6; color: #be123c;">✕</button>
+    </div>
+  `).join('');
+}
+
+function addSfCheckoutQuestion() {
+  window._sfCheckoutQuestions.push({ id: `q_${Date.now()}`, label: '', type: 'text', required: false, options: [] });
+  renderSfCheckoutQuestions();
+}
+
+// ----------------- Shipping Profiles Modal & CRUD -----------------
+function renderSfShippingProfiles() {
+  const wrap = document.getElementById('sfShippingProfilesList');
+  if (!wrap) return;
+  const rows = window._sfShippingProfiles || [];
+  if (!rows.length) {
+    wrap.innerHTML = `<div class="rounded-2xl p-4 text-center text-[11px]" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #64748b;">No shipping profiles yet. Click &ldquo;+ Create new profile&rdquo; to add General or Product-Specific rates.</div>`;
+    return;
+  }
+  wrap.innerHTML = rows.map(p => `
+    <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+      <div>
+        <div class="font-bold flex items-center gap-2" style="color: #0f172a;">
+          <span>${sfEscape(p.name)}</span>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold" style="background: ${p.is_general?'#eef2ff':'#f1f5f9'}; color: ${p.is_general?'#4338ca':'#475569'};">${p.is_general?'General':'Product-Specific'}</span>
+        </div>
+        <div class="text-[11px] font-mono mt-0.5" style="color: #475569;">Base: $${Number(p.base_rate).toFixed(2)} · +Item: $${Number(p.additional_item_rate).toFixed(2)} · Free over: $${Number(p.free_shipping_threshold).toFixed(2)} · ${sfEscape(p.estimated_delivery)}</div>
+      </div>
+      <div class="flex gap-1.5">
+        <button type="button" onclick="openSfShippingModal(${Number(p.id)})" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Edit</button>
+        <button type="button" onclick="deleteSfShippingProfile(${Number(p.id)})" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Delete</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function openSfShippingModal(profileId) {
+  const p = profileId ? (window._sfShippingProfiles || []).find(x => Number(x.id) === Number(profileId)) : null;
+  document.getElementById('sfShipId').value = p ? String(p.id) : '';
+  document.getElementById('sfShipModalTitle').textContent = p ? 'Edit Shipping Profile' : 'Create Shipping Profile';
+  document.getElementById('sfShipName').value = p ? p.name : '';
+  document.getElementById('sfShipIsGeneral').checked = p ? Boolean(p.is_general) : true;
+  document.getElementById('sfShipCountries').value = p ? (p.countries || []).join(', ') : 'Worldwide';
+  document.getElementById('sfShipBaseRate').value = p ? String(p.base_rate) : '0';
+  document.getElementById('sfShipAddRate').value = p ? String(p.additional_item_rate) : '0';
+  document.getElementById('sfShipFreeThresh').value = p ? String(p.free_shipping_threshold) : '0';
+  document.getElementById('sfShipEst').value = p ? p.estimated_delivery : '5-7 business days';
+  const m = document.getElementById('sfShippingModal');
+  if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function closeSfShippingModal() {
+  const m = document.getElementById('sfShippingModal');
+  if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+async function saveSfShippingProfile() {
+  const id = document.getElementById('sfShipId').value;
+  const payload = {
+    user_id: currentUserId || localStorage.getItem('user_email'),
+    name: document.getElementById('sfShipName').value.trim(),
+    is_general: document.getElementById('sfShipIsGeneral').checked,
+    countries: document.getElementById('sfShipCountries').value.split(',').map(s => s.trim()).filter(Boolean),
+    base_rate: Number(document.getElementById('sfShipBaseRate').value || 0),
+    additional_item_rate: Number(document.getElementById('sfShipAddRate').value || 0),
+    free_shipping_threshold: Number(document.getElementById('sfShipFreeThresh').value || 0),
+    estimated_delivery: document.getElementById('sfShipEst').value.trim()
+  };
+  try {
+    const res = await fetch(id ? `/api/store/settings/shipping-profiles/${encodeURIComponent(id)}` : '/api/store/settings/shipping-profiles', {
+      method: id ? 'PUT' : 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    await _dashSafeJson(res, 'Could not save shipping profile');
+    closeSfShippingModal();
+    await loadStoreAccountSettings();
+    _sfSettingsToast('✓ Shipping profile saved!', false);
+  } catch (err) {
+    alert(err.message || 'Could not save shipping profile');
+  }
+}
+
+async function deleteSfShippingProfile(id) {
+  if (!confirm('Delete this shipping profile?')) return;
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  try {
+    const res = await fetch(`/api/store/settings/shipping-profiles/${encodeURIComponent(id)}?user_id=${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
+    await _dashSafeJson(res, 'Could not delete shipping profile');
+    await loadStoreAccountSettings();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ----------------- Developer API Key & Webhook Secret (Pro) -----------------
+async function generateSfApiKey() {
+  try {
+    const res = await fetch('/api/store/settings/developer/api-key', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') })
+    });
+    const data = await _dashSafeJson(res, 'Could not generate API key');
+    const box = document.getElementById('sfDevNewApiKeyBox');
+    if (box) { box.textContent = `Copy now (shown once): ${data.api_key}`; box.classList.remove('hidden'); }
+    const stat = document.getElementById('sfDevApiKeyStatus');
+    if (stat) stat.textContent = `Active key: ${data.api_key_prefix}••••••••••••`;
+  } catch (err) {
+    _sfSettingsToast(err.message, true);
+  }
+}
+
+async function revokeSfApiKey() {
+  if (!confirm('Revoke your active API key?')) return;
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  try {
+    const res = await fetch(`/api/store/settings/developer/api-key?user_id=${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
+    await _dashSafeJson(res, 'Could not revoke API key');
+    document.getElementById('sfDevNewApiKeyBox')?.classList.add('hidden');
+    const stat = document.getElementById('sfDevApiKeyStatus');
+    if (stat) stat.textContent = 'No API key generated yet.';
+    _sfSettingsToast('API key revoked.', false);
+  } catch (err) {
+    _sfSettingsToast(err.message, true);
+  }
+}
+
+async function rotateSfWebhookSecret() {
+  try {
+    const res = await fetch('/api/store/settings/developer/webhook-secret', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') })
+    });
+    const data = await _dashSafeJson(res, 'Could not rotate webhook secret');
+    const box = document.getElementById('sfDevNewWebhookBox');
+    if (box) { box.textContent = `Copy now: ${data.webhook_secret}`; box.classList.remove('hidden'); }
+    const stat = document.getElementById('sfDevWebhookStatus');
+    if (stat) stat.textContent = `Active secret: ${String(data.webhook_secret).slice(0, 12)}••••`;
+  } catch (err) {
+    _sfSettingsToast(err.message, true);
+  }
+}
 </script>
+
+<!-- Interactive 5-Step "Tell Us About Your Store" Onboarding Wizard Modal -->
+<div id="sfOnboardingWizardModal" class="hidden fixed inset-0 z-[70] items-center justify-center p-4" style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px);">
+  <div class="w-full max-w-lg rounded-3xl p-6 space-y-4 shadow-2xl" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+    <div class="flex items-start justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+      <div>
+        <div id="sfObStepLabel" class="text-[10px] font-mono font-bold uppercase tracking-wider" style="color: #4f46e5;">Step 1 of 5</div>
+        <h3 class="text-lg font-black mt-0.5" style="color: #0f172a;">Tell us about your store</h3>
+      </div>
+      <button type="button" onclick="closeSfOnboardingWizard()" class="w-8 h-8 rounded-full font-bold cursor-pointer flex items-center justify-center" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">✕</button>
+    </div>
+    <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: #e2e8f0;">
+      <div id="sfObStepBar" class="h-full transition-all duration-300" style="width: 20%; background: linear-gradient(90deg, #4f46e5, #7c3aed);"></div>
+    </div>
+
+    <div data-sf-ob-step="1" class="space-y-2 text-xs">
+      <label class="block font-bold" style="color: #0f172a;">What best describes your business?</label>
+      <select id="sfObBusinessType" class="w-full rounded-xl px-3.5 py-2.5" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+        <option value="Digital Creator">Digital Creator / Designer</option>
+        <option value="Indie Developer">Indie Software / Game Developer</option>
+        <option value="Coach / Educator">Coach / Course Educator</option>
+        <option value="Audio / Video Studio">Audio / Video Studio</option>
+        <option value="Agency / Freelancer">Agency / Freelancer</option>
+      </select>
+    </div>
+
+    <div data-sf-ob-step="2" class="hidden space-y-2 text-xs">
+      <label class="block font-bold" style="color: #0f172a;">What types of products will you sell?</label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><input type="checkbox" class="sf-ob-cat accent-indigo-600" value="Templates & UI"><span>Templates &amp; UI</span></label>
+        <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><input type="checkbox" class="sf-ob-cat accent-indigo-600" value="Software & Games"><span>Software &amp; Games</span></label>
+        <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><input type="checkbox" class="sf-ob-cat accent-indigo-600" value="Audio & SFX"><span>Audio &amp; SFX</span></label>
+        <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><input type="checkbox" class="sf-ob-cat accent-indigo-600" value="Video & LUTs"><span>Video &amp; LUTs</span></label>
+        <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><input type="checkbox" class="sf-ob-cat accent-indigo-600" value="Ebooks & PDFs"><span>Ebooks &amp; PDFs</span></label>
+        <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;"><input type="checkbox" class="sf-ob-cat accent-indigo-600" value="Memberships / Services"><span>Services</span></label>
+      </div>
+    </div>
+
+    <div data-sf-ob-step="3" class="hidden space-y-3 text-xs">
+      <div>
+        <label class="block font-bold mb-1" style="color: #0f172a;">Store / Brand Name</label>
+        <input id="sfObBrandName" type="text" placeholder="e.g. Lunar Studios" class="w-full rounded-xl px-3.5 py-2.5" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+      </div>
+      <div>
+        <label class="block font-bold mb-1" style="color: #0f172a;">Primary Currency</label>
+        <select id="sfObCurrency" class="w-full rounded-xl px-3.5 py-2.5" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+          <option value="USD">USD ($) — Global PayPal</option>
+          <option value="INR">INR (₹) — Cashfree UPI/Bank</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option>
+        </select>
+      </div>
+    </div>
+
+    <div data-sf-ob-step="4" class="hidden space-y-3 text-xs">
+      <div>
+        <label class="block font-bold mb-1" style="color: #0f172a;">Current Audience Size</label>
+        <select id="sfObAudience" class="w-full rounded-xl px-3.5 py-2.5" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+          <option value="Just starting">Just starting (0 – 500)</option>
+          <option value="Growing">Growing (500 – 5,000)</option>
+          <option value="Established">Established (5,000 – 50,000)</option>
+          <option value="Large">Large (50,000+)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block font-bold mb-1" style="color: #0f172a;">Primary Sales Channel</label>
+        <select id="sfObChannel" class="w-full rounded-xl px-3.5 py-2.5" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+          <option value="YouTube / Video">YouTube / Video</option>
+          <option value="Instagram / TikTok">Instagram / TikTok</option>
+          <option value="X / Twitter / LinkedIn">X / Twitter / LinkedIn</option>
+          <option value="Own Website / Newsletter">Own Website / Newsletter</option>
+        </select>
+      </div>
+    </div>
+
+    <div data-sf-ob-step="5" class="hidden space-y-2 text-xs">
+      <label class="block font-bold" style="color: #0f172a;">Monthly Revenue Goal</label>
+      <select id="sfObGoal" class="w-full rounded-xl px-3.5 py-2.5" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+        <option value="First sale">Make my first sale</option>
+        <option value="$500 / mo">$500 / month</option>
+        <option value="$2,000 / mo">$2,000 / month</option>
+        <option value="$10,000+ / mo">$10,000+ / month</option>
+      </select>
+      <p class="pt-1" style="color: #475569;">We&apos;ll save your brand name and currency automatically so you can launch fast with 0% platform fees.</p>
+    </div>
+
+    <div class="flex items-center justify-between pt-2" style="border-top: 1px solid #e2e8f0;">
+      <button type="button" id="sfObBackBtn" onclick="sfWizardStepNav(-1)" class="hidden px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">← Back</button>
+      <button type="button" id="sfObNextBtn" onclick="sfWizardStepNav(1)" class="ml-auto px-5 py-2.5 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Continue →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Shipping Profile Create/Edit Modal -->
+<div id="sfShippingModal" class="hidden fixed inset-0 z-[70] items-center justify-center p-4" style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px);">
+  <div class="w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+    <div class="flex items-center justify-between pb-2" style="border-bottom: 1px solid #e2e8f0;">
+      <h3 id="sfShipModalTitle" class="text-base font-black" style="color: #0f172a;">Create Shipping Profile</h3>
+      <button type="button" onclick="closeSfShippingModal()" class="w-8 h-8 rounded-full font-bold cursor-pointer flex items-center justify-center" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">✕</button>
+    </div>
+    <input id="sfShipId" type="hidden" value="">
+    <div class="space-y-3 text-xs">
+      <div><label class="block font-bold mb-1" style="color: #334155;">Profile Name</label><input id="sfShipName" type="text" placeholder="e.g. General Standard Shipping" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+      <label class="flex items-center gap-2 cursor-pointer" style="color: #0f172a;"><input id="sfShipIsGeneral" type="checkbox" class="accent-indigo-600"><span class="font-semibold">General store-wide rate</span></label>
+      <div><label class="block font-bold mb-1" style="color: #334155;">Countries (comma-separated)</label><input id="sfShipCountries" type="text" placeholder="India, US, UK, Worldwide" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+      <div class="grid grid-cols-3 gap-2">
+        <div><label class="block font-bold mb-1" style="color: #334155;">Base Rate</label><input id="sfShipBaseRate" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+        <div><label class="block font-bold mb-1" style="color: #334155;">+ Per Item</label><input id="sfShipAddRate" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+        <div><label class="block font-bold mb-1" style="color: #334155;">Free Over</label><input id="sfShipFreeThresh" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+      </div>
+      <div><label class="block font-bold mb-1" style="color: #334155;">Estimated Delivery</label><input id="sfShipEst" type="text" value="5-7 business days" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+    </div>
+    <div class="flex justify-end gap-2 pt-2" style="border-top: 1px solid #e2e8f0;">
+      <button type="button" onclick="closeSfShippingModal()" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">Cancel</button>
+      <button type="button" onclick="saveSfShippingProfile()" class="px-5 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Profile</button>
+    </div>
+  </div>
+</div>
 
 </body>
 </html>
