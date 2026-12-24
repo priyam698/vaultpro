@@ -502,19 +502,17 @@
     <section class="obsidian-panel rounded-3xl overflow-hidden">
       <div class="sf-hero-banner h-32 sm:h-44 relative cover-fallback overflow-hidden">
         {% if store.banner_media_type == 'video' and store.banner_video_url %}
-          <video id="sfHeroVideo" autoplay muted loop playsinline {% if store.banner_url %}poster="{{ store.banner_url }}"{% endif %} class="w-full h-full object-cover opacity-95" onerror="this.style.display='none'; var img=document.getElementById('sfHeroFallbackImg'); if(img) img.classList.remove('hidden');">
-            <source src="{{ store.banner_video_url }}">
-          </video>
+          <video id="sfHeroVideo" src="{{ store.banner_video_url }}" autoplay muted loop playsinline preload="auto" {% if store.banner_url %}poster="{{ store.banner_url }}"{% endif %} class="relative z-[2] w-full h-full object-cover opacity-95" onerror="this.style.display='none'; var img=document.getElementById('sfHeroFallbackImg'); if(img) img.classList.remove('hidden');"></video>
           {% if store.banner_url %}
-          <img id="sfHeroFallbackImg" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="hidden w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
+          <img id="sfHeroFallbackImg" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="hidden relative z-[2] w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
           {% endif %}
           <button type="button" id="sfHeroVideoMuteBtn" onclick="toggleHeroBannerVideoMute()" class="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full text-[11px] font-bold shadow-md cursor-pointer transition" style="background: rgba(255,255,255,0.92); color: #0f172a; border: 1px solid #cbd5e1;">
             🔇 Muted
           </button>
         {% elif store.banner_url %}
-          <img src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
+          <img src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="relative z-[2] w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
         {% endif %}
-        <div class="sf-banner-scrim absolute inset-0 bg-gradient-to-t from-[#090c16] via-[#090c16]/35 to-transparent"></div>
+        <div class="sf-banner-scrim absolute inset-0 z-[3] pointer-events-none bg-gradient-to-t from-[#090c16] via-[#090c16]/35 to-transparent"></div>
       </div>
       <div class="px-6 sm:px-8 pb-7 relative">
         <!-- Overlapping Avatar Only -->
@@ -1402,6 +1400,12 @@
     window.addEventListener('DOMContentLoaded', () => {
       captureAndTrackReferral();
       renderRegionToggle();
+      const hv = document.getElementById('sfHeroVideo');
+      if (hv) {
+        hv.muted = true;
+        hv.addEventListener('canplay', () => { hv.muted = true; hv.play().catch(() => {}); }, { once: true });
+        hv.play().catch(() => {});
+      }
       const targetProd = STORE_META.preselect_product || new URLSearchParams(window.location.search).get('product');
       if (targetProd) {
         setTimeout(() => openCheckoutModal(targetProd), 120);

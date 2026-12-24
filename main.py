@@ -152,9 +152,16 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Response-Time-ms"] = str(_dur_ms)
         response.headers["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/embed/"):
-            response.headers["Content-Security-Policy"] = "frame-ancestors *; img-src 'self' data: blob: https: http:"
+            response.headers["Content-Security-Policy"] = "frame-ancestors *; img-src 'self' data: blob: https: http:; media-src 'self' https: blob: data:;"
         else:
             response.headers["X-Frame-Options"] = "DENY"
+            existing_csp = response.headers.get("Content-Security-Policy", "")
+            if "media-src" not in existing_csp.lower():
+                media_directive = "media-src 'self' https: blob: data:"
+                response.headers["Content-Security-Policy"] = f"{existing_csp}; {media_directive}".strip("; ") if existing_csp else media_directive
+        coep = (response.headers.get("Cross-Origin-Embedder-Policy") or "").strip().lower()
+        if coep in ("require-corp", "credentialless"):
+            response.headers["Cross-Origin-Embedder-Policy"] = "unsafe-none"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
@@ -8659,6 +8666,7 @@ def _init_storefront_db():
             # Feature: Video Banner (Plus+) & Custom Domain / Conversion Pixels (Pro)
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS banner_media_type VARCHAR(16) DEFAULT 'image';",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS banner_video_url TEXT;",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS banner_video_key TEXT;",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS custom_domain VARCHAR(255);",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS meta_pixel_id VARCHAR(64);",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS ga4_measurement_id VARCHAR(64);",
@@ -8876,7 +8884,12 @@ def _sanitize_external_url(url: Optional[str]) -> str:
     if not val:
         return ""
     # Preserve permanent internal media proxy paths (never prepend https://)
-    if val.startswith("/api/media/public/") or val.startswith("/static/"):
+    if (
+        val.startswith("/api/media/public/")
+        or val.startswith("/api/storefront/banner-video/")
+        or val.startswith("/api/storefront/banner-video-file/")
+        or val.startswith("/static/")
+    ):
         return val
     # Normalize Google Images redirect links (extract & decode imgurl=...)
     if "imgurl=" in val:
@@ -10143,11 +10156,15 @@ async def save_store_profile(request: Request, payload: dict):
             banner_video_url = ""
     if banner_video_url and not (
         banner_video_url.startswith("/api/media/public/")
+        or banner_video_url.startswith("/api/storefront/banner-video/")
+        or banner_video_url.startswith("/api/storefront/banner-video-file/")
         or re.search(r"\.(mp4|webm)(\?.*)?$", banner_video_url, re.I)
         or "r2.dev" in banner_video_url.lower()
         or "cloudflarestorage.com" in banner_video_url.lower()
     ):
         raise HTTPException(status_code=400, detail="Banner video URL must be a direct .mp4, .webm, or Zephyr R2 video link.")
+
+    extracted_video_key = _extract_storefront_video_key(banner_video_url) if banner_video_url else ""
 
     conn = get_db()
     cursor = conn.cursor()
@@ -10160,18 +10177,27 @@ async def save_store_profile(request: Request, payload: dict):
         if cursor.fetchone():
             raise HTTPException(status_code=409, detail=f"@{handle} is already claimed by another creator.")
 
-        cursor.execute("SELECT handle FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1", (ident_keys,))
+        cursor.execute("SELECT handle, banner_video_key FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1", (ident_keys,))
         prev_row = cursor.fetchone()
-        if prev_row and prev_row.get("handle"):
-            old_handle = prev_row["handle"]
+        existing_video_key = ""
+        if prev_row:
+            if prev_row.get("handle"):
+                old_handle = prev_row["handle"]
+            existing_video_key = str(prev_row.get("banner_video_key") or "").strip()
+
+        final_video_key = extracted_video_key or (
+            existing_video_key if banner_video_url.startswith("/api/storefront/banner-video/") else ""
+        )
+        if banner_video_url and extracted_video_key:
+            banner_video_url = f"/api/storefront/banner-video/{handle}"
 
         cursor.execute("""
             INSERT INTO creator_stores (
                 user_id, handle, display_name, headline, bio,
-                banner_url, banner_media_type, banner_video_url,
+                banner_url, banner_media_type, banner_video_url, banner_video_key,
                 external_website_url, is_published, updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
             ON CONFLICT (user_id) DO UPDATE SET
                 handle = EXCLUDED.handle,
                 display_name = EXCLUDED.display_name,
@@ -10180,11 +10206,12 @@ async def save_store_profile(request: Request, payload: dict):
                 banner_url = EXCLUDED.banner_url,
                 banner_media_type = EXCLUDED.banner_media_type,
                 banner_video_url = EXCLUDED.banner_video_url,
+                banner_video_key = EXCLUDED.banner_video_key,
                 external_website_url = EXCLUDED.external_website_url,
                 is_published = EXCLUDED.is_published,
                 updated_at = CURRENT_TIMESTAMP
-            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id
-        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, external_website_url, is_published))
+            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id
+        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None, external_website_url, is_published))
         saved = cursor.fetchone()
         conn.commit()
     except HTTPException:
@@ -10916,6 +10943,21 @@ async def public_creator_storefront(request: Request, handle: str):
     ]
     categories = sorted({p["category"] for p in visible_products if p["category"]})
 
+    _banner_is_video = has_plan_tier(store, "plus") and str(store.get("banner_media_type") or "image").strip().lower() == "video"
+    _raw_vid_url = str(store.get("banner_video_url") or "").strip() if _banner_is_video else ""
+    _raw_vid_key = str(store.get("banner_video_key") or "").strip() if _banner_is_video else ""
+    if _banner_is_video:
+        if _raw_vid_key:
+            _resolved_vid_url = f"/api/storefront/banner-video/{urllib.parse.quote(str(store['handle']).lower())}"
+        else:
+            _extracted_k = _extract_storefront_video_key(_raw_vid_url)
+            if _extracted_k:
+                _resolved_vid_url = f"/api/storefront/banner-video-file/{_extracted_k}"
+            else:
+                _resolved_vid_url = _raw_vid_url
+    else:
+        _resolved_vid_url = ""
+
     return render_template("storefront.html", request, {
         "not_found": False,
         "requested_handle": clean_handle,
@@ -10925,8 +10967,8 @@ async def public_creator_storefront(request: Request, handle: str):
             "headline": store.get("headline") or "",
             "bio": store.get("bio") or "",
             "banner_url": store.get("banner_url") or store.get("brand_bg_url") or "",
-            "banner_media_type": str(store.get("banner_media_type") or "image").strip().lower() if has_plan_tier(store, "plus") else "image",
-            "banner_video_url": str(store.get("banner_video_url") or "").strip() if has_plan_tier(store, "plus") else "",
+            "banner_media_type": "video" if (_banner_is_video and _resolved_vid_url) else "image",
+            "banner_video_url": _resolved_vid_url,
             "logo_url": store.get("brand_logo_url") or "",
             "external_website_url": store.get("external_website_url") or "",
         },
@@ -11535,55 +11577,6 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
                 cursor.execute("""
                     SELECT payment_status FROM escrow_payment_sessions
                     WHERE tx_ref = %s AND file_id::text = %s::text AND payment_status = 'PAID'
-                    LIMIT 1
-                """, (tx_ref.strip(), file_id))
-                authorized = cursor.fetchone() is not None
-
-        if not authorized:
-            raise HTTPException(status_code=403, detail="Download not authorized. Please complete checkout first.")
-
-        cursor.execute(
-            """
-            SELECT filename, file_type, s3_key,
-                   COALESCE(max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
-                   COALESCE(download_link_expiry_hours, 168) AS download_link_expiry_hours,
-                   COALESCE(require_esign_before_download, FALSE) AS require_esign_before_download
-            FROM drive_files
-            WHERE id::text = %s::text
-            LIMIT 1
-            """,
-            (file_id,),
-        )
-        file_row = cursor.fetchone()
-        if not file_row:
-            raise HTTPException(status_code=404, detail="File no longer exists in the creator vault.")
-
-        # Anti-Piracy Download Guard & Commercial E-Sign Enforcement
-        if order_row:
-            if bool(file_row.get("require_esign_before_download")) and not order_row.get("esign_signed_at"):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Please sign the commercial license agreement on your storefront unlock banner before downloading this file.",
-                )
-            exp_at = order_row.get("download_expires_at")
-            if exp_at:
-                exp_naive = exp_at.astimezone(timezone.utc).replace(tzinfo=None) if getattr(exp_at, "tzinfo", None) else exp_at
-                if exp_naive < datetime.utcnow():
-                    raise HTTPException(
-                        status_code=403,
-                        detail="Your download link has expired. Please contact the creator to reset your download window.",
-                    )
-            max_dl = int(file_row.get("max_downloads_per_buyer") or 0)
-            if max_dl > 0:
-                cursor.execute(
-                    """
-                    UPDATE store_leads_orders
-                    SET download_count = COALESCE(download_count, 0) + 1
-                    WHERE id = %s AND COALESCE(download_count, 0) < %s
-                    RETURNING download_count
-                    """,
-                    (order_row["id"], max_dl),
-                )
                 if not cursor.fetchone():
                     conn.rollback()
                     raise HTTPException(
@@ -12176,9 +12169,15 @@ async def serve_public_storefront_media(object_key: str):
         raise HTTPException(status_code=403, detail="Access denied.")
 
     try:
+        params = {"Bucket": R2_BUCKET_NAME, "Key": clean_key}
+        lower_key = clean_key.lower()
+        if lower_key.endswith(".mp4"):
+            params["ResponseContentType"] = "video/mp4"
+        elif lower_key.endswith(".webm"):
+            params["ResponseContentType"] = "video/webm"
         presigned_url = s3_client.generate_presigned_url(
             "get_object",
-            Params={"Bucket": R2_BUCKET_NAME, "Key": clean_key},
+            Params=params,
             ExpiresIn=3600,
         )
     except Exception as e:
@@ -12195,16 +12194,223 @@ async def serve_public_storefront_media(object_key: str):
 # PAID-PLAN STOREFRONT FEATURES: VIDEO BANNER, E-SIGN LICENSE, AFFILIATES,
 # CUSTOM DOMAIN & CONVERSION PIXELS (SERVER-ENFORCED PLAN GATES)
 # ==============================================================================
+def _extract_storefront_video_key(raw_url: str) -> str:
+    """Extracts a storefront-media/... R2 object key from internal or R2 URLs; returns '' for external hosts."""
+    u = (raw_url or "").strip()
+    if not u:
+        return ""
+    for prefix in ("/api/storefront/banner-video-file/", "/api/media/public/"):
+        if u.startswith(prefix):
+            cand = urllib.parse.unquote(u[len(prefix):].split("?", 1)[0]).lstrip("/")
+            if cand.startswith("storefront-media/") and ".." not in cand:
+                return cand
+    m = re.search(r"(storefront-media/[A-Za-z0-9._\-/%]+?\.(?:mp4|webm))(?:\?|$)", u, re.I)
+    if m:
+        cand = urllib.parse.unquote(m.group(1)).lstrip("/")
+        if cand.startswith("storefront-media/") and ".." not in cand:
+            return cand
+    return ""
+
+
+def _video_mime_for_key(object_key: str) -> str:
+    return "video/webm" if (object_key or "").lower().endswith(".webm") else "video/mp4"
+
+
+def _presigned_video_redirect(object_key: str) -> RedirectResponse:
+    clean_key = (object_key or "").lstrip("/")
+    if not clean_key.startswith("storefront-media/") or ".." in clean_key:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    mime = _video_mime_for_key(clean_key)
+    try:
+        presigned_url = s3_client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": R2_BUCKET_NAME,
+                "Key": clean_key,
+                "ResponseContentType": mime,
+            },
+            ExpiresIn=3600,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"Banner video unavailable: {str(e)}")
+    return RedirectResponse(
+        url=presigned_url,
+        status_code=302,
+        headers={"Cache-Control": "public, max-age=600"},
+    )
+
+
+@app.get("/api/storefront/banner-video-file/{object_key:path}")
+async def serve_storefront_banner_video_by_key(object_key: str):
+    """Permanent public streaming redirect for an uploaded R2 storefront banner video key."""
+    return _presigned_video_redirect(object_key)
+
+
+@app.get("/api/storefront/banner-video/{handle}")
+async def serve_storefront_banner_video_by_handle(handle: str):
+    """Permanent public streaming route redirecting to a fresh 1-hour presigned R2 GET URL for a creator's video banner."""
+    clean_handle = (handle or "").strip().lstrip("@").lower()
+    if not clean_handle:
+        raise HTTPException(status_code=404, detail="Storefront handle missing.")
+
+    def _lookup():
+        conn = get_db()
+        cur = conn.cursor()
+        try:
+            cur.execute(
+                "SELECT banner_video_key, banner_video_url FROM creator_stores WHERE LOWER(handle) = %s LIMIT 1",
+                (clean_handle,),
+            )
+            return cur.fetchone()
+        finally:
+            conn.close()
+
+    row = await asyncio.to_thread(_lookup)
+    if not row:
+        raise HTTPException(status_code=404, detail="Storefront banner video not found.")
+
+    vid_key = str(row.get("banner_video_key") or "").strip()
+    vid_url = str(row.get("banner_video_url") or "").strip()
+    if not vid_key and vid_url:
+        vid_key = _extract_storefront_video_key(vid_url)
+    if vid_key:
+        return _presigned_video_redirect(vid_key)
+    if vid_url.startswith("https://") or vid_url.startswith("http://"):
+        return RedirectResponse(url=vid_url, status_code=302, headers={"Cache-Control": "public, max-age=600"})
+    raise HTTPException(status_code=404, detail="No banner video configured for this storefront.")
+
+
+def _save_creator_banner_video_ref(ident_keys: list, object_key: str) -> str:
+    """Persists banner_video_key & permanent playback URL onto creator_stores if row exists."""
+    fallback_url = f"/api/storefront/banner-video-file/{object_key}"
+    conn = get_db()
+    cur = conn.cursor()
+    handle = ""
+    try:
+        cur.execute(
+            "SELECT handle FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+            (ident_keys,),
+        )
+        row = cur.fetchone()
+        if row and row.get("handle"):
+            handle = str(row["handle"]).strip().lower()
+            perm_url = f"/api/storefront/banner-video/{handle}"
+            cur.execute(
+                """
+                UPDATE creator_stores
+                SET banner_media_type = 'video',
+                    banner_video_key = %s,
+                    banner_video_url = %s,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(user_id::text) = ANY(%s)
+                """,
+                (object_key, perm_url, ident_keys),
+            )
+            conn.commit()
+            _invalidate_store_cache_by_handle(handle)
+            return perm_url
+        return fallback_url
+    except Exception:
+        conn.rollback()
+        return fallback_url
+    finally:
+        conn.close()
+
+
+@app.post("/api/storefront/banner-video/init")
+async def init_storefront_banner_video_upload(request: Request, payload: dict):
+    """Issues a presigned direct-to-R2 PUT URL for .mp4/.webm banner videos up to 50 MB (Plus/Pro only)."""
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    require_plan_tier(user_dict, "plus", "Video Storefront Banners")
+    uid = str(user_dict["user_id"])
+
+    raw_name = str(payload.get("filename") or "banner.mp4").strip().lower()
+    ext = os.path.splitext(raw_name)[1]
+    ctype = str(payload.get("content_type") or "").split(";", 1)[0].strip().lower()
+    if ext not in (".mp4", ".webm") and ctype not in ("video/mp4", "video/webm"):
+        raise HTTPException(status_code=400, detail="Only .mp4 and .webm videos are allowed for storefront banners.")
+    final_ext = ".webm" if (ext == ".webm" or ctype == "video/webm") else ".mp4"
+    final_mime = "video/webm" if final_ext == ".webm" else "video/mp4"
+
+    max_bytes = 50 * 1024 * 1024
+    try:
+        size_bytes = int(payload.get("size_bytes") or 0)
+    except Exception:
+        size_bytes = 0
+    if size_bytes <= 0:
+        raise HTTPException(status_code=400, detail="Empty video file.")
+    if size_bytes > max_bytes:
+        raise HTTPException(status_code=413, detail="Banner video too large. Maximum allowed size is 50 MB.")
+
+    safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
+    object_key = f"storefront-media/{safe_uid}/banner_{uuid.uuid4().hex}{final_ext}"
+    try:
+        upload_url = s3_client.generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": R2_BUCKET_NAME,
+                "Key": object_key,
+                "ContentType": final_mime,
+            },
+            ExpiresIn=3600,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not initialize R2 upload: {str(e)}")
+
+    return {
+        "upload_url": upload_url,
+        "object_key": object_key,
+        "content_type": final_mime,
+        "playback_url": f"/api/storefront/banner-video-file/{object_key}",
+    }
+
+
+@app.post("/api/storefront/banner-video/complete")
+async def complete_storefront_banner_video_upload(request: Request, payload: dict):
+    """Confirms a direct-to-R2 banner video upload and saves its permanent playback URL."""
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    require_plan_tier(user_dict, "plus", "Video Storefront Banners")
+    uid = str(user_dict["user_id"])
+    ident_keys = _user_ident_keys(user_dict, str(payload.get("user_id") or ""))
+
+    object_key = str(payload.get("object_key") or "").lstrip("/")
+    safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
+    if not object_key.startswith(f"storefront-media/{safe_uid}/") or ".." in object_key:
+        raise HTTPException(status_code=403, detail="Invalid banner video object key.")
+    if not object_key.lower().endswith((".mp4", ".webm")):
+        raise HTTPException(status_code=400, detail="Only .mp4 and .webm videos are allowed.")
+
+    try:
+        head = await asyncio.to_thread(s3_client.head_object, Bucket=R2_BUCKET_NAME, Key=object_key)
+        content_len = int(head.get("ContentLength") or 0)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Uploaded video not found in storage: {str(e)}")
+    if content_len > 50 * 1024 * 1024:
+        try:
+            await asyncio.to_thread(s3_client.delete_object, Bucket=R2_BUCKET_NAME, Key=object_key)
+        except Exception:
+            pass
+        raise HTTPException(status_code=413, detail="Banner video exceeds 50 MB limit.")
+
+    perm_url = await asyncio.to_thread(_save_creator_banner_video_ref, ident_keys, object_key)
+    return {
+        "url": perm_url,
+        "object_key": object_key,
+        "content_type": _video_mime_for_key(object_key),
+    }
+
+
 @app.post("/api/storefront/upload-banner-video")
 async def upload_storefront_banner_video(
     request: Request,
     file: UploadFile = File(...),
     user_id: Optional[str] = Form(None),
 ):
-    """Uploads an MP4/WebM storefront banner video (<= 50 MB) to R2. Strictly Plus/Pro only."""
+    """Uploads an MP4/WebM storefront banner video (<= 50 MB) to R2 and returns a permanent playback URL. Strictly Plus/Pro only."""
     user_dict = _resolve_authenticated_store_user(request, user_id)
     require_plan_tier(user_dict, "plus", "Video Storefront Banners")
     uid = str(user_dict["user_id"])
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
 
     raw_name = (file.filename or "banner.mp4").strip().lower()
     ext = os.path.splitext(raw_name)[1]
@@ -12235,8 +12441,7 @@ async def upload_storefront_banner_video(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"R2 video upload failed: {str(e)}")
 
-    r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
-    public_url = f"{r2_pub}/{object_key}" if r2_pub else f"/api/media/public/{object_key}"
+    public_url = await asyncio.to_thread(_save_creator_banner_video_ref, ident_keys, object_key)
     return {"url": public_url, "object_key": object_key, "content_type": final_mime}
 
 

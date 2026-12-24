@@ -1363,15 +1363,20 @@ body {
             <!-- Video Banner Controls (Plus & Pro Only) -->
             <div id="sfBannerVideoPanel" class="hidden space-y-2 rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
               <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <input id="sfBannerVideoUrl" type="url" oninput="updateVideoBannerPreview()" placeholder="Direct .mp4 / .webm video URL or upload below (max 50 MB)" class="flex-1 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                <input id="sfBannerVideoUrl" type="text"
+                       oninput="updateVideoBannerPreview()"
+                       onchange="updateVideoBannerPreview()"
+                       onpaste="setTimeout(updateVideoBannerPreview, 30)"
+                       placeholder="Direct .mp4 / .webm video URL or upload below (max 50 MB)"
+                       class="flex-1 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
                 <input id="sfBannerVideoInput" type="file" accept="video/mp4,video/webm" class="hidden" onchange="uploadBannerVideoFile(this)">
                 <button type="button" id="sfBannerVideoUploadBtn" onclick="document.getElementById('sfBannerVideoInput').click()" class="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-bold keep-white cursor-pointer transition" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">
                   Upload Video Banner
                 </button>
               </div>
               <div id="sfBannerVideoPreviewWrap" class="hidden relative rounded-xl overflow-hidden" style="border: 1px solid #cbd5e1; background: #0f172a;">
-                <video id="sfBannerVideoPreview" autoplay muted loop playsinline class="w-full h-28 object-cover"></video>
-                <button type="button" id="sfBannerVideoMuteBtn" onclick="toggleDashboardBannerVideoMute()" class="absolute bottom-2 right-2 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer" style="background: rgba(255,255,255,0.92); color: #0f172a; border: 1px solid #cbd5e1;">
+                <video id="sfBannerVideoPreview" autoplay muted loop playsinline preload="auto" onerror="onDashboardBannerVideoError()" onloadeddata="onDashboardBannerVideoLoaded()" onplaying="onDashboardBannerVideoLoaded()" class="relative z-[2] w-full h-32 object-cover"></video>
+                <button type="button" id="sfBannerVideoMuteBtn" onclick="toggleDashboardBannerVideoMute()" class="absolute bottom-2 right-2 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer" style="background: rgba(255,255,255,0.92); color: #0f172a; border: 1px solid #cbd5e1;">
                   🔇 Muted
                 </button>
               </div>
@@ -7097,21 +7102,53 @@ function setBannerMediaMode(mode, silent) {
   }
 }
 
+function onDashboardBannerVideoError() {
+  const wrap = document.getElementById('sfBannerVideoPreviewWrap');
+  const statusEl = document.getElementById('sfBannerVideoStatus');
+  if (wrap) wrap.classList.add('hidden');
+  if (statusEl) {
+    statusEl.style.color = '#be123c';
+    statusEl.textContent = 'Could not load video — check URL or upload an .mp4 file';
+  }
+}
+
+function onDashboardBannerVideoLoaded() {
+  const wrap = document.getElementById('sfBannerVideoPreviewWrap');
+  const statusEl = document.getElementById('sfBannerVideoStatus');
+  if (wrap) wrap.classList.remove('hidden');
+  if (statusEl && statusEl.textContent.includes('Could not load video')) {
+    statusEl.style.color = '#047857';
+    statusEl.textContent = '✓ Video preview ready (autoplay muted & looped).';
+  }
+}
+
 function updateVideoBannerPreview() {
   const url = (document.getElementById('sfBannerVideoUrl')?.value || '').trim();
   const wrap = document.getElementById('sfBannerVideoPreviewWrap');
   const vid = document.getElementById('sfBannerVideoPreview');
+  const statusEl = document.getElementById('sfBannerVideoStatus');
   if (!wrap || !vid) return;
   if (!url || (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('/'))) {
     wrap.classList.add('hidden');
     vid.removeAttribute('src');
+    try { vid.load(); } catch (_) {}
+    if (statusEl && !url) {
+      statusEl.style.color = '#475569';
+      statusEl.textContent = 'Supports direct .mp4 / .webm videos up to 50 MB. Automatically plays muted and looped with image poster fallback.';
+    }
     return;
   }
-  if (vid.getAttribute('src') !== url) {
-    vid.setAttribute('src', url);
+  const cleanUrl = url;
+  wrap.classList.remove('hidden');
+  vid.muted = true;
+  if (vid.getAttribute('src') !== cleanUrl) {
+    vid.src = cleanUrl;
     try { vid.load(); } catch (_) {}
   }
-  wrap.classList.remove('hidden');
+  try {
+    const p = vid.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (_) {}
 }
 
 function toggleDashboardBannerVideoMute() {
@@ -7120,6 +7157,32 @@ function toggleDashboardBannerVideoMute() {
   if (!vid || !btn) return;
   vid.muted = !vid.muted;
   btn.textContent = vid.muted ? '🔇 Muted' : '🔊 Sound On';
+}
+
+function _xhrUploadWithProgress(method, url, body, headers, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    if (method === 'POST' && url.startsWith('/')) {
+      xhr.withCredentials = true;
+    }
+    Object.entries(headers || {}).forEach(([k, v]) => {
+      if (v != null && v !== '') xhr.setRequestHeader(k, v);
+    });
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && typeof onProgress === 'function') {
+        const pct = Math.min(99, Math.max(1, Math.round((evt.loaded / evt.total) * 100)));
+        onProgress(pct);
+      }
+    };
+    xhr.onload = () => {
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, responseText: xhr.responseText || '' });
+    };
+    xhr.onerror = () => reject(new Error('Network error during video upload. Check connection or R2 CORS settings.'));
+    xhr.ontimeout = () => reject(new Error('Video upload timed out. Try a smaller .mp4 file.'));
+    xhr.timeout = 180000;
+    xhr.send(body);
+  });
 }
 
 async function uploadBannerVideoFile(input) {
@@ -7132,33 +7195,103 @@ async function uploadBannerVideoFile(input) {
     input.value = '';
     return;
   }
+  const lowerName = (file.name || '').toLowerCase();
+  const isMp4 = lowerName.endsWith('.mp4') || file.type === 'video/mp4';
+  const isWebm = lowerName.endsWith('.webm') || file.type === 'video/webm';
+  if (!isMp4 && !isWebm) {
+    if (statusEl) { statusEl.style.color = '#be123c'; statusEl.textContent = 'Only .mp4 and .webm video files are supported.'; }
+    input.value = '';
+    return;
+  }
   if (file.size > 50 * 1024 * 1024) {
     if (statusEl) { statusEl.style.color = '#be123c'; statusEl.textContent = 'Video exceeds 50 MB limit. Compress to .mp4 or .webm and try again.'; }
     input.value = '';
     return;
   }
-  if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
-  if (statusEl) { statusEl.style.color = '#4338ca'; statusEl.textContent = 'Uploading video banner to Cloudflare R2...'; }
-  try {
-    const fd = new FormData();
-    fd.append('file', file);
-    if (currentUserId || localStorage.getItem('user_email')) {
-      fd.append('user_id', currentUserId || localStorage.getItem('user_email'));
+
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const mimeType = isWebm ? 'video/webm' : 'video/mp4';
+  const setProgress = (pct, label) => {
+    if (btn) btn.textContent = label || `Uploading... ${pct}%`;
+    if (statusEl) {
+      statusEl.style.color = '#4338ca';
+      statusEl.textContent = label || `Uploading video banner to Cloudflare R2... ${pct}%`;
     }
-    const res = await fetch('/api/storefront/upload-banner-video', {
-      method: 'POST',
-      credentials: 'include',
-      headers: _getDashAuthHeaders(),
-      body: fd
-    });
-    const data = await _dashSafeJson(res, 'Could not upload banner video');
+  };
+
+  if (btn) btn.disabled = true;
+  setProgress(0, 'Preparing upload...');
+
+  try {
+    let uploadedUrl = '';
+    if (file.size > 4 * 1024 * 1024) {
+      // Direct-to-R2 presigned PUT for videos > 4 MB (bypasses Render request limits & timeouts)
+      const initRes = await fetch('/api/storefront/banner-video/init', {
+        method: 'POST',
+        credentials: 'include',
+        headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ user_id: uid, filename: file.name, content_type: mimeType, size_bytes: file.size })
+      });
+      const initData = await _dashSafeJson(initRes, 'Could not initialize video upload');
+
+      const putRes = await _xhrUploadWithProgress(
+        'PUT',
+        initData.upload_url,
+        file,
+        { 'Content-Type': initData.content_type || mimeType },
+        (pct) => setProgress(pct)
+      );
+      if (!putRes.ok) {
+        throw new Error(`Direct R2 upload failed (HTTP ${putRes.status}).`);
+      }
+
+      setProgress(100, 'Finalizing video banner...');
+      const doneRes = await fetch('/api/storefront/banner-video/complete', {
+        method: 'POST',
+        credentials: 'include',
+        headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ user_id: uid, object_key: initData.object_key })
+      });
+      const doneData = await _dashSafeJson(doneRes, 'Could not finalize video banner');
+      uploadedUrl = doneData.url;
+    } else {
+      const fd = new FormData();
+      fd.append('file', file);
+      if (uid) fd.append('user_id', uid);
+      const res = await _xhrUploadWithProgress(
+        'POST',
+        '/api/storefront/upload-banner-video',
+        fd,
+        _getDashAuthHeaders(),
+        (pct) => setProgress(pct)
+      );
+      let data = {};
+      try { data = res.responseText ? JSON.parse(res.responseText) : {}; } catch (_) {}
+      if (!res.ok) {
+        throw new Error(data.detail || `Could not upload banner video (HTTP ${res.status})`);
+      }
+      uploadedUrl = data.url;
+    }
+
     const urlEl = document.getElementById('sfBannerVideoUrl');
-    if (urlEl) urlEl.value = data.url;
+    if (urlEl) urlEl.value = uploadedUrl;
+    if (sfState.store) {
+      sfState.store.banner_media_type = 'video';
+      sfState.store.banner_video_url = uploadedUrl;
+    }
     setBannerMediaMode('video', true);
     updateVideoBannerPreview();
-    if (statusEl) { statusEl.style.color = '#047857'; statusEl.textContent = '✓ Video uploaded! Click "Save Storefront Settings" to publish.'; }
+    if (statusEl) {
+      statusEl.style.color = '#047857';
+      statusEl.textContent = sfState.store
+        ? '✓ Video uploaded & saved! Playing live preview.'
+        : '✓ Video uploaded! Claim your @handle and click "Save Storefront Settings" to publish.';
+    }
   } catch (err) {
-    if (statusEl) { statusEl.style.color = '#be123c'; statusEl.textContent = err.message || 'Upload failed.'; }
+    if (statusEl) {
+      statusEl.style.color = '#be123c';
+      statusEl.textContent = err.message || 'Upload failed.';
+    }
   } finally {
     input.value = '';
     if (btn) { btn.disabled = false; btn.textContent = 'Upload Video Banner'; }
