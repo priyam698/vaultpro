@@ -593,7 +593,7 @@
       border-color: #bae6fd !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf13">
+  <link rel="stylesheet" href="/static/style.css?v=perf14">
   <script src="/static/js/zephyr-watchdog.js" defer></script>
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
@@ -3660,6 +3660,36 @@ function saveZephyrDraft() {
     }
 
     // --- 4. Live Action Runner (Executes URL links like /?action=escrow) ---
+    function isZephyrUserSignedIn() {
+      try {
+        const direct = (
+          localStorage.getItem('user_id') ||
+          localStorage.getItem('vp_user_id') ||
+          sessionStorage.getItem('user_id') ||
+          sessionStorage.getItem('vp_user_id') ||
+          localStorage.getItem('user_email') ||
+          localStorage.getItem('zephyr_user_email') ||
+          sessionStorage.getItem('user_email') ||
+          sessionStorage.getItem('zephyr_user_email') ||
+          ''
+        ).trim();
+        if (direct && direct !== 'null' && direct !== 'undefined') return true;
+        if (/(?:^|;\s*)(?:user_email|zephyr_user_email|auth_token)=([^;]+)/.test(document.cookie || '')) return true;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith('sb-') || k.includes('supabase')) && k.endsWith('-auth-token')) {
+            const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+            if (parsed?.user?.id || parsed?.access_token) return true;
+          }
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    window.openBrandingModal = function () {
+      window.location.href = isZephyrUserSignedIn() ? '/dashboard?open=branding' : '/branding';
+    };
+
     window.addEventListener('DOMContentLoaded', () => {
       const currentTier = localStorage.getItem("zephyr_user_tier") || sessionStorage.getItem("zephyr_user_tier") || "free";
       applyUserTierLimits(currentTier);
@@ -6846,48 +6876,48 @@ window.addEventListener('appinstalled', () => {
 
           const modal = document.createElement('div');
           modal.id = 'zephyrAnalyticsModal';
-          modal.style.cssText = 'display: none; position: fixed; inset: 0; z-index: 999999; background: rgba(0,0,0,0.86); align-items: center; justify-content: center; padding: 16px; overflow-y: auto;';
+          modal.style.cssText = 'display: none; position: fixed; inset: 0; z-index: 999999; background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 16px; overflow-y: auto;';
           modal.addEventListener('click', function(e) {
             if (e.target === modal) window.closeZephyrAnalytics();
           });
 
           modal.innerHTML = `
-            <div class="relative w-full max-w-6xl rounded-3xl bg-[#090d16] border border-white/15 shadow-2xl p-6 sm:p-8 my-auto text-slate-200 space-y-6 max-h-[92vh] overflow-y-auto" onclick="event.stopPropagation()">
+            <div class="zp-pulse-card relative w-full max-w-6xl rounded-3xl p-6 sm:p-8 my-auto space-y-6 max-h-[92vh] overflow-y-auto" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 28px 70px -20px rgba(15, 23, 42, 0.28); color: #0f172a;" onclick="event.stopPropagation()">
               
               <!-- Header -->
-              <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
+              <div class="flex flex-wrap items-center justify-between gap-4 pb-4" style="border-bottom: 1px solid #e2e8f0;">
                 <div class="flex items-center gap-3">
-                  <div class="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-[#86efac] flex items-center justify-center text-xl shadow-lg shadow-emerald-500/10">
+                  <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4f46e5;">
                     📊
                   </div>
                   <div>
                     <div class="flex flex-wrap items-center gap-2.5">
-                      <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Zephyr Pulse • Real-Time Telemetry</h2>
-                      <span class="px-2.5 py-0.5 rounded-full bg-[#86efac]/15 border border-[#86efac]/40 text-[#86efac] text-[10px] font-mono font-bold flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-[#86efac] animate-ping"></span>
+                      <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight" style="color: #0f172a;">Zephyr Pulse • Real-Time Telemetry</h2>
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold flex items-center gap-1.5" style="background: #d1fae5; border: 1px solid #a7f3d0; color: #065f46;">
+                        <span class="w-1.5 h-1.5 rounded-full animate-ping" style="background: #059669;"></span>
                         🔒 OWNER ONLY (${ZP_ADMIN_EMAIL}) • 100% REAL DATA
                       </span>
                     </div>
-                    <p class="text-xs text-slate-400 mt-0.5">Zero demo numbers — counts only real live sessions, storefront events, transfers & Google Analytics 4 (${ZP_DEFAULT_GA4})</p>
+                    <p class="text-xs mt-0.5" style="color: #475569;">Zero demo numbers — counts only real live sessions, storefront events, transfers &amp; Google Analytics 4 (${ZP_DEFAULT_GA4})</p>
                   </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                  <div class="flex items-center bg-white/5 p-1 rounded-xl border border-white/10 text-xs font-mono">
-                    <button type="button" onclick="setZpTimeframe('today', this)" class="zp-tf-btn px-3 py-1 rounded-lg bg-[#86efac] text-slate-950 font-extrabold cursor-pointer transition-all">Today</button>
-                    <button type="button" onclick="setZpTimeframe('7d', this)" class="zp-tf-btn px-3 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer transition-all">7 Days</button>
-                    <button type="button" onclick="setZpTimeframe('30d', this)" class="zp-tf-btn px-3 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer transition-all">30 Days</button>
+                  <div class="flex items-center p-1 rounded-xl text-xs font-mono" style="background: #f1f5f9; border: 1px solid #e2e8f0;">
+                    <button type="button" onclick="setZpTimeframe('today', this)" class="zp-tf-btn zp-tf-active px-3 py-1 rounded-lg font-extrabold cursor-pointer transition-all" style="background: #4f46e5; color: #ffffff;">Today</button>
+                    <button type="button" onclick="setZpTimeframe('7d', this)" class="zp-tf-btn px-3 py-1 rounded-lg font-semibold cursor-pointer transition-all" style="background: transparent; color: #334155;">7 Days</button>
+                    <button type="button" onclick="setZpTimeframe('30d', this)" class="zp-tf-btn px-3 py-1 rounded-lg font-semibold cursor-pointer transition-all" style="background: transparent; color: #334155;">30 Days</button>
                   </div>
 
-                  <a href="https://analytics.google.com/" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-xs font-bold text-sky-300 cursor-pointer transition-all">
+                  <a href="https://analytics.google.com/" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">
                     ↗ Open Google Analytics 4
                   </a>
 
-                  <button type="button" onclick="resetAllZephyrAnalytics()" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-bold text-rose-300 cursor-pointer transition-all">
+                  <button type="button" onclick="resetAllZephyrAnalytics()" class="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all" style="background: #fff1f2; border: 1px solid #fecdd3; color: #be123c;">
                     ↺ Reset to 0
                   </button>
 
-                  <button type="button" onclick="closeZephyrAnalytics()" class="w-9 h-9 rounded-full bg-white/10 hover:bg-rose-500/30 text-slate-300 hover:text-white flex items-center justify-center text-lg cursor-pointer transition-all">
+                  <button type="button" onclick="closeZephyrAnalytics()" class="zp-pulse-close w-9 h-9 rounded-full flex items-center justify-center text-base font-bold cursor-pointer transition-all" style="background: #f1f5f9; border: 1px solid #e2e8f0; color: #334155;">
                     ✕
                   </button>
                 </div>
@@ -6895,60 +6925,60 @@ window.addEventListener('appinstalled', () => {
 
               <!-- 4 Real KPI Cards -->
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-2">
-                  <div class="flex items-center justify-between text-xs text-slate-400 font-medium">
+                <div class="rounded-2xl p-5 space-y-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="flex items-center justify-between text-xs font-semibold" style="color: #475569;">
                     <span>Real Traffic (Sessions)</span>
-                    <span class="text-sky-400 text-sm">🌐</span>
+                    <span class="text-sm">🌐</span>
                   </div>
                   <div class="flex items-baseline gap-2">
-                    <span id="zpKpiTraffic" class="text-2xl sm:text-3xl font-extrabold text-white font-mono">0</span>
-                    <span class="text-[11px] font-mono font-bold text-[#86efac]">Live Count</span>
+                    <span id="zpKpiTraffic" class="text-2xl sm:text-3xl font-extrabold font-mono" style="color: #0f172a;">0</span>
+                    <span class="text-[11px] font-mono font-bold" style="color: #059669;">Live Count</span>
                   </div>
-                  <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono pt-1 border-t border-white/5">
+                  <div class="flex items-center justify-between text-[11px] font-mono pt-2" style="color: #64748b; border-top: 1px solid #e2e8f0;">
                     <span>GA4 Stream:</span>
-                    <span class="text-[#86efac] font-bold">${ZP_DEFAULT_GA4}</span>
+                    <span class="font-bold" style="color: #047857;">${ZP_DEFAULT_GA4}</span>
                   </div>
                 </div>
 
-                <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-2">
-                  <div class="flex items-center justify-between text-xs text-slate-400 font-medium">
+                <div class="rounded-2xl p-5 space-y-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="flex items-center justify-between text-xs font-semibold" style="color: #475569;">
                     <span>New Customers (1st Visit)</span>
-                    <span class="text-indigo-400 text-sm">✨</span>
+                    <span class="text-sm">✨</span>
                   </div>
                   <div class="flex items-baseline gap-2">
-                    <span id="zpKpiNewCust" class="text-2xl sm:text-3xl font-extrabold text-white font-mono">0</span>
-                    <span id="zpKpiNewPct" class="text-[11px] font-mono font-bold text-indigo-300">0% of total</span>
+                    <span id="zpKpiNewCust" class="text-2xl sm:text-3xl font-extrabold font-mono" style="color: #0f172a;">0</span>
+                    <span id="zpKpiNewPct" class="text-[11px] font-mono font-bold" style="color: #4f46e5;">0% of total</span>
                   </div>
-                  <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono pt-1 border-t border-white/5">
+                  <div class="flex items-center justify-between text-[11px] font-mono pt-2" style="color: #64748b; border-top: 1px solid #e2e8f0;">
                     <span>Storefront Events:</span>
-                    <span id="zpKpiAiCount" class="text-white font-bold">0</span>
+                    <span id="zpKpiAiCount" class="font-bold" style="color: #0f172a;">0</span>
                   </div>
                 </div>
 
-                <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-2">
-                  <div class="flex items-center justify-between text-xs text-slate-400 font-medium">
+                <div class="rounded-2xl p-5 space-y-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="flex items-center justify-between text-xs font-semibold" style="color: #475569;">
                     <span>Repeated Customers</span>
-                    <span class="text-purple-400 text-sm">🔁</span>
+                    <span class="text-sm">🔁</span>
                   </div>
                   <div class="flex items-baseline gap-2">
-                    <span id="zpKpiRepeatCust" class="text-2xl sm:text-3xl font-extrabold text-white font-mono">0</span>
-                    <span id="zpKpiRepeatPct" class="text-[11px] font-mono font-bold text-purple-300">0% retention</span>
+                    <span id="zpKpiRepeatCust" class="text-2xl sm:text-3xl font-extrabold font-mono" style="color: #0f172a;">0</span>
+                    <span id="zpKpiRepeatPct" class="text-[11px] font-mono font-bold" style="color: #7c3aed;">0% retention</span>
                   </div>
-                  <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono pt-1 border-t border-white/5">
+                  <div class="flex items-center justify-between text-[11px] font-mono pt-2" style="color: #64748b; border-top: 1px solid #e2e8f0;">
                     <span>Your Real Visits:</span>
-                    <span id="zpYourVisitCount" class="text-[#86efac] font-bold">#1</span>
+                    <span id="zpYourVisitCount" class="font-bold" style="color: #059669;">#1</span>
                   </div>
                 </div>
 
-                <div class="rounded-2xl bg-gradient-to-br from-emerald-500/10 via-white/[0.03] to-sky-500/10 border border-[#86efac]/30 p-5 space-y-2">
-                  <div class="flex items-center justify-between text-xs text-slate-300 font-semibold">
+                <div class="rounded-2xl p-5 space-y-2" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
+                  <div class="flex items-center justify-between text-xs font-semibold" style="color: #065f46;">
                     <span>Real Recorded Revenue</span>
-                    <span class="text-[#86efac] text-sm">💰</span>
+                    <span class="text-sm">💰</span>
                   </div>
                   <div class="flex items-baseline gap-2">
-                    <span id="zpKpiRevenue" class="text-2xl sm:text-3xl font-extrabold text-[#86efac] font-mono">$0.00</span>
+                    <span id="zpKpiRevenue" class="text-2xl sm:text-3xl font-extrabold font-mono" style="color: #059669;">$0.00</span>
                   </div>
-                  <div class="flex items-center justify-between text-[11px] text-slate-300 font-mono pt-1 border-t border-white/10">
+                  <div class="flex items-center justify-between text-[11px] font-mono pt-2" style="color: #047857; border-top: 1px solid #a7f3d0;">
                     <span>Escrow: <b id="zpEscrowRevSub">$0.00</b></span>
                     <span>PRO: <b id="zpProRevSub">$0.00</b></span>
                   </div>
@@ -6957,58 +6987,58 @@ window.addEventListener('appinstalled', () => {
 
               <!-- Middle Grid: 7-Day Real Chart + Live Stream -->
               <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div class="lg:col-span-7 rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-4 flex flex-col justify-between">
+                <div class="lg:col-span-7 rounded-2xl p-5 space-y-4 flex flex-col justify-between" style="background: #f8fafc; border: 1px solid #e2e8f0;">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 class="text-sm font-bold text-white">Last 7 Days (Actual Recorded Visits)</h3>
-                      <p class="text-[11px] text-slate-400">Shows exact daily sessions recorded on your server</p>
+                      <h3 class="text-sm font-bold" style="color: #0f172a;">Last 7 Days (Actual Recorded Visits)</h3>
+                      <p class="text-[11px]" style="color: #64748b;">Shows exact daily sessions recorded on your server</p>
                     </div>
-                    <div class="flex items-center gap-4 text-[11px] font-mono">
-                      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#86efac]"></span> Repeated</span>
-                      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500"></span> New</span>
+                    <div class="flex items-center gap-4 text-[11px] font-mono font-semibold" style="color: #334155;">
+                      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: #10b981;"></span> Repeated</span>
+                      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: #4f46e5;"></span> New</span>
                     </div>
                   </div>
 
-                  <div id="zpChartBarsContainer" class="h-48 pt-6 pb-2 px-2 grid grid-cols-7 gap-3 items-end border-b border-white/10"></div>
+                  <div id="zpChartBarsContainer" class="h-48 pt-6 pb-2 px-2 grid grid-cols-7 gap-3 items-end" style="border-bottom: 1px solid #cbd5e1;"></div>
 
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-                    <span>Data Source: <b id="zpDataSourceLabel" class="text-[#86efac]">Server-Wide Live DB + GA4 (${ZP_DEFAULT_GA4})</b></span>
-                    <button type="button" onclick="exportZpAnalyticsCsv()" class="underline hover:text-white cursor-pointer">⬇ Download CSV Report</button>
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono" style="color: #475569;">
+                    <span>Data Source: <b id="zpDataSourceLabel" style="color: #047857;">Server-Wide Live DB + GA4 (${ZP_DEFAULT_GA4})</b></span>
+                    <button type="button" onclick="exportZpAnalyticsCsv()" class="font-bold underline cursor-pointer" style="color: #4f46e5;">⬇ Download CSV Report</button>
                   </div>
                 </div>
 
-                <div class="lg:col-span-5 rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-4 flex flex-col justify-between">
+                <div class="lg:col-span-5 rounded-2xl p-5 space-y-4 flex flex-col justify-between" style="background: #f8fafc; border: 1px solid #e2e8f0;">
                   <div>
-                    <h3 class="text-sm font-bold text-white">Real-Time Activity Log</h3>
-                    <p class="text-[11px] text-slate-400">Live sessions, storefront events, and file transfers as they happen</p>
+                    <h3 class="text-sm font-bold" style="color: #0f172a;">Real-Time Activity Log</h3>
+                    <p class="text-[11px]" style="color: #64748b;">Live sessions, storefront events, and file transfers as they happen</p>
                   </div>
 
                   <div class="space-y-3 text-xs font-mono">
                     <div class="space-y-1">
                       <div class="flex justify-between">
-                        <span class="text-slate-300">Repeated Customer Ratio</span>
-                        <span id="zpFunnelRepeatPct" class="text-[#86efac] font-bold">0%</span>
+                        <span class="font-semibold" style="color: #334155;">Repeated Customer Ratio</span>
+                        <span id="zpFunnelRepeatPct" class="font-bold" style="color: #059669;">0%</span>
                       </div>
-                      <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-                        <div id="zpFunnelRepeatBar" class="h-full bg-[#86efac] rounded-full transition-all duration-300" style="width: 0%"></div>
+                      <div class="w-full h-2 rounded-full overflow-hidden" style="background: #e2e8f0;">
+                        <div id="zpFunnelRepeatBar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: #10b981;"></div>
                       </div>
                     </div>
 
                     <div class="space-y-1">
                       <div class="flex justify-between">
-                        <span class="text-slate-300">Creator Storefront Activity</span>
-                        <span id="zpFunnelAiPct" class="text-sky-400 font-bold">0%</span>
+                        <span class="font-semibold" style="color: #334155;">Creator Storefront Activity</span>
+                        <span id="zpFunnelAiPct" class="font-bold" style="color: #4f46e5;">0%</span>
                       </div>
-                      <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-                        <div id="zpFunnelAiBar" class="h-full bg-sky-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+                      <div class="w-full h-2 rounded-full overflow-hidden" style="background: #e2e8f0;">
+                        <div id="zpFunnelAiBar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: #4f46e5;"></div>
                       </div>
                     </div>
                   </div>
 
-                  <div class="space-y-2 pt-2 border-t border-white/10">
-                    <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                  <div class="space-y-2 pt-2" style="border-top: 1px solid #e2e8f0;">
+                    <div class="flex items-center justify-between text-[11px] font-mono font-bold" style="color: #475569;">
                       <span>LIVE EVENT FEED</span>
-                      <span class="text-[#86efac]">● Recording</span>
+                      <span style="color: #059669;">● Recording</span>
                     </div>
                     <div id="zpLiveEventFeed" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-[11px] font-mono"></div>
                   </div>
@@ -7105,15 +7135,15 @@ window.addEventListener('appinstalled', () => {
               const newShare = total > 0 ? (100 - repShare) : 0;
               return `
                 <div class="flex flex-col items-center h-full justify-end group relative">
-                  <div class="hidden group-hover:flex flex-col items-center absolute -top-14 z-20 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-white/20 shadow-xl text-[10px] font-mono whitespace-nowrap pointer-events-none">
-                    <span class="text-white font-bold">${d.label}: ${total} real visits ($${d.rev.toFixed(2)})</span>
-                    <span class="text-indigo-300">New: ${d.newC} • <span class="text-[#86efac]">Repeat: ${d.repC}</span></span>
+                  <div class="hidden group-hover:flex flex-col items-center absolute -top-14 z-20 px-2.5 py-1.5 rounded-xl shadow-lg text-[10px] font-mono whitespace-nowrap pointer-events-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                    <span class="font-bold" style="color: #0f172a;">${d.label}: ${total} real visits ($${d.rev.toFixed(2)})</span>
+                    <span style="color: #4f46e5;">New: ${d.newC} • <span style="color: #059669;">Repeat: ${d.repC}</span></span>
                   </div>
-                  <div class="w-full max-w-[38px] rounded-t-xl overflow-hidden flex flex-col justify-end bg-white/5 border border-white/10 transition-all" style="height: ${totalHeightPct}%">
-                    <div class="w-full bg-indigo-500" style="height: ${newShare}%"></div>
-                    <div class="w-full bg-[#86efac]" style="height: ${repShare}%"></div>
+                  <div class="w-full max-w-[38px] rounded-t-xl overflow-hidden flex flex-col justify-end transition-all" style="height: ${totalHeightPct}%; background: #e2e8f0; border: 1px solid #cbd5e1;">
+                    <div class="w-full" style="height: ${newShare}%; background: #4f46e5;"></div>
+                    <div class="w-full" style="height: ${repShare}%; background: #10b981;"></div>
                   </div>
-                  <span class="text-[10px] font-mono text-slate-400 mt-1.5 font-semibold">${d.label.split(',')[0]}</span>
+                  <span class="text-[10px] font-mono mt-1.5 font-semibold" style="color: #475569;">${d.label.split(',')[0]}</span>
                 </div>
               `;
             }).join('');
@@ -7122,17 +7152,17 @@ window.addEventListener('appinstalled', () => {
           const feedBox = document.getElementById('zpLiveEventFeed');
           if (feedBox) {
             if (!activeEvents.length) {
-              feedBox.innerHTML = `<div class="text-slate-500 py-2 text-center">No events recorded yet.</div>`;
+              feedBox.innerHTML = `<div class="py-2 text-center" style="color: #64748b;">No events recorded yet.</div>`;
             } else {
               feedBox.innerHTML = activeEvents.slice(0, 10).map(ev => {
-                const badgeColor = ev.type === 'rev' ? 'text-[#86efac]' : (ev.type === 'repeat' ? 'text-purple-300' : 'text-sky-300');
+                const badgeColor = ev.type === 'rev' ? '#059669' : (ev.type === 'repeat' ? '#7c3aed' : '#4f46e5');
                 return `
-                  <div class="flex items-center justify-between py-1 px-2.5 rounded-lg bg-white/[0.02] border border-white/5">
+                  <div class="flex items-center justify-between py-1.5 px-2.5 rounded-lg" style="background: #ffffff; border: 1px solid #e2e8f0;">
                     <div class="flex items-center gap-2 truncate pr-2">
-                      <span class="text-slate-500 text-[10px] shrink-0">${ev.time}</span>
-                      <span class="text-slate-200 truncate">${ev.text}</span>
+                      <span class="text-[10px] shrink-0" style="color: #64748b;">${ev.time}</span>
+                      <span class="truncate" style="color: #0f172a;">${ev.text}</span>
                     </div>
-                    <span class="font-bold ${badgeColor} shrink-0">${ev.amount}</span>
+                    <span class="font-bold shrink-0" style="color: ${badgeColor};">${ev.amount}</span>
                   </div>
                 `;
               }).join('');
@@ -7166,10 +7196,14 @@ window.addEventListener('appinstalled', () => {
         window.setZpTimeframe = function(tf, btnEl) {
           zpCurrentTimeframe = tf;
           document.querySelectorAll('.zp-tf-btn').forEach(b => {
-            b.className = 'zp-tf-btn px-3 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer transition-all';
+            b.className = 'zp-tf-btn px-3 py-1 rounded-lg font-semibold cursor-pointer transition-all';
+            b.style.background = 'transparent';
+            b.style.color = '#334155';
           });
           if (btnEl) {
-            btnEl.className = 'zp-tf-btn px-3 py-1 rounded-lg bg-[#86efac] text-slate-950 font-extrabold cursor-pointer transition-all';
+            btnEl.className = 'zp-tf-btn zp-tf-active px-3 py-1 rounded-lg font-extrabold cursor-pointer transition-all';
+            btnEl.style.background = '#4f46e5';
+            btnEl.style.color = '#ffffff';
           }
           renderZpDashboard();
         };

@@ -652,7 +652,7 @@ body {
       color: #0f172a !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=perf13">
+  <link rel="stylesheet" href="/static/style.css?v=perf14">
   <script src="/static/js/zephyr-watchdog.js" defer></script>
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
@@ -954,45 +954,45 @@ body {
 
       <!-- 3. Custom Studio Logo (Choose from device) -->
       <div>
-        <label class="block font-bold mb-1.5 text-slate-300">Custom Studio Logo (Image File)</label>
+        <label class="block font-bold mb-1.5" style="color: #0f172a;">Custom Studio Logo (Image File)</label>
         <input type="file" id="logoFileInput" accept="image/*" class="hidden" onchange="handleBrandingFile(event, 'logo')">
         <input type="hidden" id="brandLogoUrl">
         
         <div onclick="document.getElementById('logoFileInput').click()" 
-             class="border border-dashed border-white/20 hover:border-sky-400/60 rounded-2xl p-3.5 bg-[#0a0f1d]/80 flex items-center justify-between gap-3 cursor-pointer transition group">
+             class="branding-dropzone rounded-2xl p-3.5 flex items-center justify-between gap-3 cursor-pointer transition group">
           <div class="flex items-center gap-3">
-            <div id="logoPreviewBox" class="w-11 h-11 rounded-xl bg-black/50 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+            <div id="logoPreviewBox" class="branding-dropzone-icon w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden shrink-0">
               <span id="logoIconPlaceholder" class="text-lg">🖼️</span>
               <img id="logoPreviewImg" src="" class="hidden w-full h-full object-contain">
             </div>
             <div>
-              <span id="logoFileNameText" class="text-xs font-semibold text-slate-200 block group-hover:text-sky-300 transition">Click to choose Logo from files...</span>
-              <span class="text-[10px] text-slate-500 font-mono">PNG, JPG, SVG, WEBP</span>
+              <span id="logoFileNameText" class="branding-dropzone-title text-xs font-semibold block transition">Click to choose Logo from files...</span>
+              <span class="branding-dropzone-hint text-[10px] font-mono">PNG, JPG, SVG, WEBP</span>
             </div>
           </div>
-          <span class="px-3 py-1 rounded-lg bg-white/5 group-hover:bg-sky-500/20 text-slate-300 group-hover:text-sky-300 text-[11px] font-bold border border-white/10 transition">Browse</span>
+          <span class="branding-dropzone-btn px-3 py-1 rounded-lg text-[11px] font-bold transition shrink-0">Browse</span>
         </div>
       </div>
 
       <!-- 4. Custom Background Wallpaper (Choose from device) -->
       <div>
-        <label class="block font-bold mb-1.5 text-slate-300">Custom Background Wallpaper (Image File)</label>
+        <label class="block font-bold mb-1.5" style="color: #0f172a;">Custom Background Wallpaper (Image File)</label>
         <input type="file" id="bgFileInput" accept="image/*" class="hidden" onchange="handleBrandingFile(event, 'bg')">
         <input type="hidden" id="brandBgUrl">
         
         <div onclick="document.getElementById('bgFileInput').click()" 
-             class="border border-dashed border-white/20 hover:border-sky-400/60 rounded-2xl p-3.5 bg-[#0a0f1d]/80 flex items-center justify-between gap-3 cursor-pointer transition group">
+             class="branding-dropzone rounded-2xl p-3.5 flex items-center justify-between gap-3 cursor-pointer transition group">
           <div class="flex items-center gap-3">
-            <div id="bgPreviewBox" class="w-14 h-11 rounded-xl bg-black/50 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+            <div id="bgPreviewBox" class="branding-dropzone-icon w-14 h-11 rounded-xl flex items-center justify-center overflow-hidden shrink-0">
               <span id="bgIconPlaceholder" class="text-lg">🌄</span>
               <img id="bgPreviewImg" src="" class="hidden w-full h-full object-cover">
             </div>
             <div>
-              <span id="bgFileNameText" class="text-xs font-semibold text-slate-200 block group-hover:text-sky-300 transition">Click to choose Wallpaper from files...</span>
-              <span class="text-[10px] text-slate-500 font-mono">JPG, PNG, WEBP</span>
+              <span id="bgFileNameText" class="branding-dropzone-title text-xs font-semibold block transition">Click to choose Wallpaper from files...</span>
+              <span class="branding-dropzone-hint text-[10px] font-mono">JPG, PNG, WEBP</span>
             </div>
           </div>
-          <span class="px-3 py-1 rounded-lg bg-white/5 group-hover:bg-sky-500/20 text-slate-300 group-hover:text-sky-300 text-[11px] font-bold border border-white/10 transition">Browse</span>
+          <span class="branding-dropzone-btn px-3 py-1 rounded-lg text-[11px] font-bold transition shrink-0">Browse</span>
         </div>
       </div>
     </div>
@@ -8000,15 +8000,28 @@ function resendInvoiceFromModal() {
   }
 }
 
-// Auto-activate Storefront Manager or Transactions tab via URL query
+// Auto-activate Storefront Manager, Transactions tab, or Studio Branding modal via URL query
 window.addEventListener('DOMContentLoaded', () => {
   try {
     const params = new URLSearchParams(window.location.search);
     const tab = (params.get('tab') || '').toLowerCase();
+    const openParam = (params.get('open') || '').toLowerCase();
+    const hash = (window.location.hash || '').toLowerCase();
     if (tab === 'storefront') {
       switchDashboardTab('storefront', true);
     } else if (tab === 'transactions') {
       switchDashboardTab('transactions', true);
+    }
+    if (openParam === 'branding' || hash === '#branding') {
+      setTimeout(() => {
+        if (typeof openBrandingModal === 'function') openBrandingModal();
+        try {
+          params.delete('open');
+          const qs = params.toString();
+          const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + (hash === '#branding' ? '' : window.location.hash);
+          window.history.replaceState(null, '', cleanUrl);
+        } catch (_) {}
+      }, 150);
     }
   } catch (e) {}
 });
