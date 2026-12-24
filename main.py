@@ -1916,6 +1916,34 @@ async def site_favicon():
 
 @app.get("/", response_class=HTMLResponse)
 async def index_page(request: Request):
+    # Custom Storefront Domain Host Routing (Pro feature)
+    raw_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().lower()
+    host_only = raw_host.split(":")[0].strip(".")
+    if host_only and host_only not in ("zephyr-drive.onrender.com", "localhost", "127.0.0.1") and not host_only.endswith(".onrender.com"):
+        def _lookup_custom_domain_handle(h: str) -> Optional[str]:
+            cached = _ttl_cache_get(f"cdomain:{h}")
+            if cached is not None:
+                return cached or None
+            c = get_db()
+            try:
+                cur = c.cursor()
+                cur.execute(
+                    "SELECT handle FROM creator_stores WHERE LOWER(custom_domain) = LOWER(%s) AND is_published = TRUE LIMIT 1",
+                    (h,),
+                )
+                row = cur.fetchone()
+                found = str(row["handle"]).strip().lower() if row and row.get("handle") else ""
+                _ttl_cache_set(f"cdomain:{h}", found, ttl_seconds=60.0)
+                return found or None
+            except Exception:
+                return None
+            finally:
+                c.close()
+
+        matched_handle = await asyncio.to_thread(_lookup_custom_domain_handle, host_only)
+        if matched_handle:
+            return await public_creator_storefront(request, matched_handle)
+
     user_email = (
         request.cookies.get("user_email")
         or request.cookies.get("email")
@@ -8628,6 +8656,57 @@ def _init_storefront_db():
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS payment_provider VARCHAR(30);",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS receipt_sent BOOLEAN DEFAULT FALSE;",
             "CREATE INDEX IF NOT EXISTS idx_store_orders_buyer_email ON store_leads_orders (LOWER(buyer_email), created_at DESC);",
+            # Feature: Video Banner (Plus+) & Custom Domain / Conversion Pixels (Pro)
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS banner_media_type VARCHAR(16) DEFAULT 'image';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS banner_video_url TEXT;",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS custom_domain VARCHAR(255);",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS meta_pixel_id VARCHAR(64);",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS ga4_measurement_id VARCHAR(64);",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS tiktok_pixel_id VARCHAR(64);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_creator_stores_custom_domain ON creator_stores (LOWER(custom_domain)) WHERE custom_domain IS NOT NULL AND custom_domain <> '';",
+            # Feature: Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro)
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS max_downloads_per_buyer INT DEFAULT 0;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS download_link_expiry_hours INT DEFAULT 168;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS require_esign_before_download BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS esign_license_title TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS esign_license_body TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS download_count INT DEFAULT 0;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS download_expires_at TIMESTAMP;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS esign_signed_at TIMESTAMP;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS esign_signer_name TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS esign_signer_ip TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS ref_code VARCHAR(64);",
+            # Feature: Creator Affiliate & Referral Tracking (Pro)
+            """
+            CREATE TABLE IF NOT EXISTS storefront_affiliates (
+                id SERIAL PRIMARY KEY,
+                creator_id VARCHAR(120) NOT NULL,
+                affiliate_name VARCHAR(120) NOT NULL,
+                affiliate_email VARCHAR(255),
+                ref_code VARCHAR(64) NOT NULL,
+                commission_percent NUMERIC(5, 2) NOT NULL DEFAULT 10.00,
+                clicks INT NOT NULL DEFAULT 0,
+                conversions INT NOT NULL DEFAULT 0,
+                total_commission_owed NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+                active BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (creator_id, ref_code)
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS affiliate_conversions (
+                id SERIAL PRIMARY KEY,
+                affiliate_id INT NOT NULL,
+                creator_id VARCHAR(120) NOT NULL,
+                order_id VARCHAR(64),
+                sale_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+                commission_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+                status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_affiliates_creator ON storefront_affiliates (LOWER(creator_id));",
+            "CREATE INDEX IF NOT EXISTS idx_aff_conv_affiliate ON affiliate_conversions (affiliate_id);",
         ]
         for stmt in statements:
             try:
@@ -8649,6 +8728,132 @@ def _init_storefront_db():
 
 
 _init_storefront_db()
+
+
+# ==============================================================================
+# SHARED SERVER-SIDE PLAN-GATE HELPER (STRICT ENFORCEMENT)
+# ==============================================================================
+PLAN_TIER_RANK = {
+    "free": 0,
+    "micro": 1,
+    "lite": 2,
+    "plus": 3,
+    "pro": 4,
+}
+
+
+def get_user_tier_key(user_dict: Optional[dict]) -> str:
+    if not user_dict:
+        return "free"
+    try:
+        tier, _, _ = resolve_user_tier(user_dict)
+        t = str(tier or "free").strip().lower()
+    except Exception:
+        t = str(user_dict.get("tier") or "free").strip().lower()
+    return t if t in PLAN_TIER_RANK else "free"
+
+
+def has_plan_tier(user_dict: Optional[dict], min_tier: str) -> bool:
+    current = get_user_tier_key(user_dict)
+    req = str(min_tier or "free").strip().lower()
+    return PLAN_TIER_RANK.get(current, 0) >= PLAN_TIER_RANK.get(req, 99)
+
+
+def require_plan_tier(user_dict: Optional[dict], min_tier: str, feature_name: str = "this feature") -> str:
+    """Strictly enforces plan tier server-side; raises HTTP 403 when creator's plan is below min_tier."""
+    req = str(min_tier or "free").strip().lower()
+    current = get_user_tier_key(user_dict)
+    if PLAN_TIER_RANK.get(current, 0) < PLAN_TIER_RANK.get(req, 99):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Upgrade to Zephyr {req.title()} to unlock {feature_name}.",
+        )
+    return current
+
+
+def get_storefront_feature_flags(user_dict: Optional[dict]) -> dict:
+    return {
+        "video_banner": has_plan_tier(user_dict, "plus"),
+        "download_guard": has_plan_tier(user_dict, "micro"),
+        "commercial_esign": has_plan_tier(user_dict, "pro"),
+        "affiliates": has_plan_tier(user_dict, "pro"),
+        "custom_domain_pixels": has_plan_tier(user_dict, "pro"),
+    }
+
+
+def _normalize_custom_domain(raw_domain: Optional[str]) -> str:
+    val = str(raw_domain or "").strip().lower()
+    if not val:
+        return ""
+    val = re.sub(r"^https?://", "", val)
+    val = val.split("/", 1)[0].split("?", 1)[0].split(":", 1)[0].strip(".")
+    if not val:
+        return ""
+    if val in ("localhost", "127.0.0.1", "zephyr-drive.onrender.com") or val.endswith(".onrender.com"):
+        raise HTTPException(status_code=400, detail="System domains cannot be claimed as a custom storefront domain.")
+    if not re.match(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$", val):
+        raise HTTPException(status_code=400, detail="Enter a valid domain hostname (e.g. store.yourdomain.com).")
+    return val
+
+
+def _validate_pixel_ids(meta_id: str, ga4_id: str, tiktok_id: str) -> tuple:
+    m = str(meta_id or "").strip()
+    g = str(ga4_id or "").strip().upper()
+    t = str(tiktok_id or "").strip().upper()
+    if m and not re.match(r"^\d{6,24}$", m):
+        raise HTTPException(status_code=400, detail="Meta Pixel ID must be numeric (6–24 digits).")
+    if g and not re.match(r"^G-[A-Z0-9]{4,16}$", g):
+        raise HTTPException(status_code=400, detail="GA4 Measurement ID must look like G-XXXXXXXXXX.")
+    if t and not re.match(r"^[A-Z0-9]{8,28}$", t):
+        raise HTTPException(status_code=400, detail="TikTok Pixel ID must be 8–28 uppercase letters/numbers.")
+    return m, g, t
+
+
+def _record_affiliate_conversion_sync(cursor, order_row: dict, creator_uid: str):
+    """Idempotently records an affiliate conversion and updates commission owed on paid order completion."""
+    ref_code = str(order_row.get("ref_code") or "").strip().upper()
+    order_id = str(order_row.get("id") or order_row.get("tx_ref") or "").strip()
+    sale_amount = float(order_row.get("amount") or 0.0)
+    if not ref_code or sale_amount <= 0:
+        return
+    try:
+        cursor.execute(
+            "SELECT id FROM affiliate_conversions WHERE order_id = %s LIMIT 1",
+            (order_id,),
+        )
+        if cursor.fetchone():
+            return
+        cursor.execute(
+            """
+            SELECT id, commission_percent FROM storefront_affiliates
+            WHERE LOWER(creator_id) = LOWER(%s) AND UPPER(ref_code) = %s AND active = TRUE
+            LIMIT 1
+            """,
+            (creator_uid, ref_code),
+        )
+        aff = cursor.fetchone()
+        if not aff:
+            return
+        pct = max(0.0, min(90.0, float(aff.get("commission_percent") or 0.0)))
+        comm = round(sale_amount * (pct / 100.0), 2)
+        cursor.execute(
+            """
+            INSERT INTO affiliate_conversions (affiliate_id, creator_id, order_id, sale_amount, commission_amount, status)
+            VALUES (%s, %s, %s, %s, %s, 'pending')
+            """,
+            (aff["id"], creator_uid, order_id, round(sale_amount, 2), comm),
+        )
+        cursor.execute(
+            """
+            UPDATE storefront_affiliates
+            SET conversions = conversions + 1,
+                total_commission_owed = total_commission_owed + %s
+            WHERE id = %s
+            """,
+            (comm, aff["id"]),
+        )
+    except Exception as aff_err:
+        print(f"[AFFILIATE CONVERSION NOTICE]: {aff_err}", flush=True)
 
 
 def _validate_store_handle(raw_handle: str) -> str:
@@ -9782,7 +9987,12 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    version_label,
                    delivery_access_url,
                    delivery_notes,
-                   sha256_hash
+                   sha256_hash,
+                   COALESCE(max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
+                   COALESCE(download_link_expiry_hours, 168) AS download_link_expiry_hours,
+                   COALESCE(require_esign_before_download, FALSE) AS require_esign_before_download,
+                   esign_license_title,
+                   esign_license_body
             FROM drive_files
             WHERE LOWER(user_id::text) = ANY(%s)
             ORDER BY sort_order ASC, created_at DESC
@@ -9832,8 +10042,14 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
             "headline": store.get("headline") or "",
             "bio": store.get("bio") or "",
             "banner_url": store.get("banner_url") or "",
+            "banner_media_type": str(store.get("banner_media_type") or "image").strip().lower(),
+            "banner_video_url": store.get("banner_video_url") or "",
             "external_website_url": store.get("external_website_url") or "",
             "is_published": bool(store.get("is_published", False)),
+            "custom_domain": store.get("custom_domain") or "",
+            "meta_pixel_id": store.get("meta_pixel_id") or "",
+            "ga4_measurement_id": store.get("ga4_measurement_id") or "",
+            "tiktok_pixel_id": store.get("tiktok_pixel_id") or "",
             "updated_at": str(store.get("updated_at") or "")[:19],
         }
 
@@ -9841,6 +10057,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
         "user_id": uid,
         "tier": tier,
         "is_pro_whitelabel": tier == "pro",
+        "features": get_storefront_feature_flags(user_dict),
         "branding": {
             "brand_title": user_dict.get("brand_title") or "",
             "brand_logo_url": user_dict.get("brand_logo_url") or "",
@@ -9875,6 +10092,11 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                 "delivery_access_url": str(f.get("delivery_access_url") or "").strip(),
                 "delivery_notes": str(f.get("delivery_notes") or "").strip(),
                 "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
+                "max_downloads_per_buyer": int(f.get("max_downloads_per_buyer") or 0),
+                "download_link_expiry_hours": int(f.get("download_link_expiry_hours") or 168),
+                "require_esign_before_download": bool(f.get("require_esign_before_download", False)),
+                "esign_license_title": str(f.get("esign_license_title") or "").strip(),
+                "esign_license_body": str(f.get("esign_license_body") or "").strip(),
             }
             for f in files
         ],
@@ -9910,6 +10132,23 @@ async def save_store_profile(request: Request, payload: dict):
     external_website_url = _sanitize_external_url(payload.get("external_website_url"))
     is_published = bool(payload.get("is_published", False))
 
+    banner_media_type = str(payload.get("banner_media_type") or "image").strip().lower()
+    if banner_media_type not in ("image", "video"):
+        banner_media_type = "image"
+    banner_video_url = _sanitize_external_url(payload.get("banner_video_url"))
+    if banner_media_type == "video" or banner_video_url:
+        if banner_media_type == "video":
+            require_plan_tier(user_dict, "plus", "Video Storefront Banners")
+        elif banner_video_url and not has_plan_tier(user_dict, "plus"):
+            banner_video_url = ""
+    if banner_video_url and not (
+        banner_video_url.startswith("/api/media/public/")
+        or re.search(r"\.(mp4|webm)(\?.*)?$", banner_video_url, re.I)
+        or "r2.dev" in banner_video_url.lower()
+        or "cloudflarestorage.com" in banner_video_url.lower()
+    ):
+        raise HTTPException(status_code=400, detail="Banner video URL must be a direct .mp4, .webm, or Zephyr R2 video link.")
+
     conn = get_db()
     cursor = conn.cursor()
     old_handle = None
@@ -9929,20 +10168,23 @@ async def save_store_profile(request: Request, payload: dict):
         cursor.execute("""
             INSERT INTO creator_stores (
                 user_id, handle, display_name, headline, bio,
-                banner_url, external_website_url, is_published, updated_at
+                banner_url, banner_media_type, banner_video_url,
+                external_website_url, is_published, updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
             ON CONFLICT (user_id) DO UPDATE SET
                 handle = EXCLUDED.handle,
                 display_name = EXCLUDED.display_name,
                 headline = EXCLUDED.headline,
                 bio = EXCLUDED.bio,
                 banner_url = EXCLUDED.banner_url,
+                banner_media_type = EXCLUDED.banner_media_type,
+                banner_video_url = EXCLUDED.banner_video_url,
                 external_website_url = EXCLUDED.external_website_url,
                 is_published = EXCLUDED.is_published,
                 updated_at = CURRENT_TIMESTAMP
-            RETURNING handle, display_name, headline, bio, banner_url, external_website_url, is_published
-        """, (uid, handle, display_name, headline, bio, banner_url, external_website_url, is_published))
+            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id
+        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, external_website_url, is_published))
         saved = cursor.fetchone()
         conn.commit()
     except HTTPException:
@@ -9966,8 +10208,14 @@ async def save_store_profile(request: Request, payload: dict):
             "headline": saved.get("headline") or "",
             "bio": saved.get("bio") or "",
             "banner_url": saved.get("banner_url") or "",
+            "banner_media_type": saved.get("banner_media_type") or "image",
+            "banner_video_url": saved.get("banner_video_url") or "",
             "external_website_url": saved.get("external_website_url") or "",
             "is_published": bool(saved.get("is_published", False)),
+            "custom_domain": saved.get("custom_domain") or "",
+            "meta_pixel_id": saved.get("meta_pixel_id") or "",
+            "ga4_measurement_id": saved.get("ga4_measurement_id") or "",
+            "tiktok_pixel_id": saved.get("tiktok_pixel_id") or "",
         },
         "store_url": f"{base_url}/store/@{saved['handle']}",
     }
@@ -10023,6 +10271,24 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     if raw_sha256 and not re.fullmatch(r"[0-9a-f]{64}", raw_sha256):
         raise HTTPException(status_code=400, detail="SHA-256 hash must be exactly 64 hexadecimal characters (or leave blank).")
     sha256_hash = raw_sha256
+
+    # Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro)
+    try:
+        max_downloads_per_buyer = max(0, min(1000, int(payload.get("max_downloads_per_buyer") or 0)))
+    except Exception:
+        max_downloads_per_buyer = 0
+    try:
+        download_link_expiry_hours = max(0, min(8760, int(payload.get("download_link_expiry_hours") if payload.get("download_link_expiry_hours") not in (None, "") else 168)))
+    except Exception:
+        download_link_expiry_hours = 168
+    require_esign_before_download = bool(payload.get("require_esign_before_download", False))
+    esign_license_title = str(payload.get("esign_license_title") or "").strip()[:180]
+    esign_license_body = str(payload.get("esign_license_body") or "").strip()[:6000]
+
+    if max_downloads_per_buyer > 0:
+        require_plan_tier(user_dict, "micro", "Download Limit Anti-Piracy Guard")
+    if require_esign_before_download:
+        require_plan_tier(user_dict, "pro", "Commercial License E-Sign Gate")
 
     rates = await asyncio.to_thread(get_currency_rates_per_usd)
     if is_free or base_price <= 0.0:
@@ -10094,12 +10360,18 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 version_label = %s,
                 delivery_access_url = %s,
                 delivery_notes = %s,
-                sha256_hash = %s
+                sha256_hash = %s,
+                max_downloads_per_buyer = %s,
+                download_link_expiry_hours = %s,
+                require_esign_before_download = %s,
+                esign_license_title = %s,
+                esign_license_body = %s
             WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
             cover_image_url, price_usd, raw_currency, base_price, is_free, sort_order,
             product_type, platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
+            max_downloads_per_buyer, download_link_expiry_hours, require_esign_before_download, esign_license_title, esign_license_body,
             file_id, ident_keys
         ))
         conn.commit()
@@ -10135,6 +10407,11 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             "delivery_access_url": delivery_access_url,
             "delivery_notes": delivery_notes,
             "sha256_hash": sha256_hash,
+            "max_downloads_per_buyer": max_downloads_per_buyer,
+            "download_link_expiry_hours": download_link_expiry_hours,
+            "require_esign_before_download": require_esign_before_download,
+            "esign_license_title": esign_license_title,
+            "esign_license_body": esign_license_body,
         }
     }
 
@@ -10366,6 +10643,9 @@ async def get_store_ledger(request: Request, user_id: Optional[str] = None):
         cursor.execute("""
             SELECT o.id, o.file_id, o.buyer_email, o.gateway, o.amount, o.currency,
                    o.coupon_code, o.tx_ref, o.status, o.created_at,
+                   COALESCE(o.download_count, 0) AS download_count,
+                   o.download_expires_at, o.esign_signed_at, o.esign_signer_name, o.ref_code,
+                   COALESCE(df.max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
                    COALESCE(df.product_title, df.filename, 'Deleted File') AS product_title
             FROM store_leads_orders o
             LEFT JOIN drive_files df ON df.id::text = o.file_id::text
@@ -10392,6 +10672,12 @@ async def get_store_ledger(request: Request, user_id: Optional[str] = None):
                 "coupon_code": r.get("coupon_code") or "",
                 "tx_ref": r.get("tx_ref") or "",
                 "status": r.get("status") or "pending",
+                "download_count": int(r.get("download_count") or 0),
+                "max_downloads_per_buyer": int(r.get("max_downloads_per_buyer") or 0),
+                "download_expires_at": str(r.get("download_expires_at") or "")[:19],
+                "esign_signed_at": str(r.get("esign_signed_at") or "")[:19],
+                "esign_signer_name": str(r.get("esign_signer_name") or ""),
+                "ref_code": str(r.get("ref_code") or ""),
                 "created_at": str(r.get("created_at") or "")[:19],
             }
             for r in rows
@@ -10577,15 +10863,20 @@ async def public_creator_storefront(request: Request, handle: str):
             cursor = conn.cursor()
             try:
                 cursor.execute("""
-                    SELECT o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                    SELECT o.id, o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                           COALESCE(o.download_count, 0) AS download_count,
+                           o.download_expires_at, o.esign_signed_at, o.esign_signer_name,
                            COALESCE(df.product_title, df.filename, 'Your Download') AS product_title,
                            df.delivery_access_url, df.delivery_notes, df.sha256_hash,
-                           df.platform_tags, df.version_label, COALESCE(df.product_type, 'file') AS product_type
+                           df.platform_tags, df.version_label, COALESCE(df.product_type, 'file') AS product_type,
+                           COALESCE(df.max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
+                           COALESCE(df.require_esign_before_download, FALSE) AS require_esign_before_download,
+                           df.esign_license_title, df.esign_license_body
                     FROM store_leads_orders o
                     LEFT JOIN drive_files df ON df.id::text = o.file_id::text
-                    WHERE o.tx_ref = %s AND o.creator_user_id::text = %s::text AND o.status IN ('paid', 'completed')
+                    WHERE o.tx_ref = %s AND LOWER(o.creator_user_id::text) = ANY(%s) AND o.status IN ('paid', 'completed')
                     LIMIT 1
-                """, (tx_ref_val, creator_uid))
+                """, (tx_ref_val, _user_ident_keys(dict(store))))
                 return cursor.fetchone()
             finally:
                 conn.close()
@@ -10593,9 +10884,12 @@ async def public_creator_storefront(request: Request, handle: str):
         u_row = await asyncio.to_thread(_lookup_unlocked_tx, q_tx_ref, store["user_id"])
         if u_row:
             unlocked_tx = {
+                "order_id": u_row.get("id"),
                 "tx_ref": u_row["tx_ref"],
                 "file_id": u_row["file_id"] or q_file_id,
                 "product_title": u_row["product_title"],
+                "amount": round(float(u_row.get("amount") or 0.0), 2),
+                "currency": str(u_row.get("currency") or "USD").upper(),
                 "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
                 "delivery_access_url": str(u_row.get("delivery_access_url") or "").strip(),
                 "delivery_notes": str(u_row.get("delivery_notes") or "").strip(),
@@ -10603,6 +10897,14 @@ async def public_creator_storefront(request: Request, handle: str):
                 "platform_tags": str(u_row.get("platform_tags") or "").strip(),
                 "version_label": str(u_row.get("version_label") or "").strip(),
                 "product_type": str(u_row.get("product_type") or "file").strip().lower(),
+                "download_count": int(u_row.get("download_count") or 0),
+                "max_downloads_per_buyer": int(u_row.get("max_downloads_per_buyer") or 0),
+                "download_expires_at": str(u_row.get("download_expires_at") or "")[:19],
+                "require_esign_before_download": bool(u_row.get("require_esign_before_download", False)),
+                "esign_signed_at": str(u_row.get("esign_signed_at") or "")[:19],
+                "esign_signer_name": str(u_row.get("esign_signer_name") or "").strip(),
+                "esign_license_title": str(u_row.get("esign_license_title") or "Commercial Digital License Agreement").strip(),
+                "esign_license_body": str(u_row.get("esign_license_body") or "By signing below, you agree to use this digital asset strictly under the creator's commercial license terms. Redistribution or resale is prohibited.").strip(),
             }
 
     tier, _, _ = resolve_user_tier(store)
@@ -10623,8 +10925,15 @@ async def public_creator_storefront(request: Request, handle: str):
             "headline": store.get("headline") or "",
             "bio": store.get("bio") or "",
             "banner_url": store.get("banner_url") or store.get("brand_bg_url") or "",
+            "banner_media_type": str(store.get("banner_media_type") or "image").strip().lower() if has_plan_tier(store, "plus") else "image",
+            "banner_video_url": str(store.get("banner_video_url") or "").strip() if has_plan_tier(store, "plus") else "",
             "logo_url": store.get("brand_logo_url") or "",
             "external_website_url": store.get("external_website_url") or "",
+        },
+        "pixels": {
+            "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
+            "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
+            "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier == "pro" else "",
         },
         "products": visible_products,
         "categories": categories,
@@ -10816,6 +11125,9 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 cursor.execute("""
                     SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.price_currency, df.base_price, df.is_free_lead_magnet,
                            df.delivery_access_url, df.delivery_notes, df.sha256_hash,
+                           COALESCE(df.download_link_expiry_hours, 168) AS download_link_expiry_hours,
+                           COALESCE(df.require_esign_before_download, FALSE) AS require_esign_before_download,
+                           df.esign_license_title, df.esign_license_body,
                            cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title, u.email AS seller_email
                     FROM drive_files df
                     JOIN users u ON u.user_id::text = df.user_id::text
@@ -10851,18 +11163,22 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 prod_title_val = str(file_row.get("product_title") or file_row.get("filename") or "Digital Download")
                 seller_email_val = str(file_row.get("seller_email") or "").strip().lower() or None
 
+                exp_hours = int(file_row.get("download_link_expiry_hours") or 168)
+                dl_expires_at = (datetime.utcnow() + timedelta(hours=exp_hours)) if exp_hours > 0 else None
+
                 cursor.execute("""
                     INSERT INTO store_leads_orders (
                         creator_user_id, seller_id, seller_email, store_handle, store_name,
                         file_id, item_title, buyer_email, gateway, payment_provider,
-                        amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent
+                        amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
+                        download_expires_at
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE, %s)
                 """, (
                     creator_uid, creator_uid, seller_email_val,
                     store_handle_val or None, store_name_val,
                     str(file_id), prod_title_val, buyer_email, coupon_code_used or None,
-                    tx_ref, unlock_token, bool(coupon)
+                    tx_ref, unlock_token, bool(coupon), dl_expires_at
                 ))
                 conn.commit()
                 return {
@@ -10873,6 +11189,9 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                     "delivery_access_url": str(file_row.get("delivery_access_url") or "").strip(),
                     "delivery_notes": str(file_row.get("delivery_notes") or "").strip(),
                     "sha256_hash": str(file_row.get("sha256_hash") or "").strip().lower(),
+                    "require_esign_before_download": bool(file_row.get("require_esign_before_download", False)),
+                    "esign_license_title": str(file_row.get("esign_license_title") or "Commercial Digital License Agreement").strip(),
+                    "esign_license_body": str(file_row.get("esign_license_body") or "By signing below, you agree to use this digital asset strictly under the creator's commercial license terms. Redistribution or resale is prohibited.").strip(),
                 }
             except HTTPException:
                 conn.rollback()
@@ -10910,6 +11229,9 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
             "delivery_access_url": str(unlock_data.get("delivery_access_url") or ""),
             "delivery_notes": str(unlock_data.get("delivery_notes") or ""),
             "sha256_hash": str(unlock_data.get("sha256_hash") or ""),
+            "require_esign_before_download": bool(unlock_data.get("require_esign_before_download", False)),
+            "esign_license_title": str(unlock_data.get("esign_license_title") or ""),
+            "esign_license_body": str(unlock_data.get("esign_license_body") or ""),
         }
     except HTTPException as he:
         return JSONResponse(status_code=he.status_code, content={"detail": str(he.detail)})
@@ -11044,20 +11366,24 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     store_name_val = row_dict.get("store_name") or row_dict.get("brand_title") or "Zephyr Creator Store"
     store_handle_val = (row_dict.get("store_handle") or "").strip().lower() or None
     seller_email_val = (row_dict.get("creator_email") or "").strip().lower() or None
+    ref_code_val = str(payload.get("ref_code") or request.cookies.get("zephyr_ref") or "").strip().upper()[:64] or None
+    exp_hours = int(row_dict.get("download_link_expiry_hours") or 168)
+    dl_expires_at = (datetime.utcnow() + timedelta(hours=exp_hours)) if exp_hours > 0 else None
     try:
         cursor.execute("""
             INSERT INTO store_leads_orders (
                 creator_user_id, seller_id, seller_email, store_handle, store_name,
                 file_id, item_title, buyer_email, gateway, payment_provider,
-                amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent
+                amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
+                ref_code, download_expires_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s)
             ON CONFLICT (tx_ref) DO NOTHING
-        """, (
+        """.replace("'pending', FALSE, FALSE, %s, %s)", "%s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s)"), (
             row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
             file_id, prod_title, buyer_email, active_gateway, active_gateway,
             charge_amount, charge_currency, coupon["code"] if coupon else None,
-            tx_ref, unlock_token
+            tx_ref, unlock_token, ref_code_val, dl_expires_at
         ))
         conn.commit()
     except Exception:
@@ -11123,7 +11449,7 @@ async def storefront_paid_return_download(
                     UPDATE store_leads_orders
                     SET status = 'paid'
                     WHERE tx_ref = %s AND file_id::text = %s::text AND status = 'pending'
-                    RETURNING id, creator_user_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted
+                    RETURNING id, tx_ref, creator_user_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted, ref_code
                 """, (clean_tx, file_id))
                 newly_paid = cursor.fetchone()
                 if newly_paid:
@@ -11135,6 +11461,7 @@ async def storefront_paid_return_download(
                         c_row = cursor.fetchone()
                         if c_row and _increment_coupon_atomic(cursor, c_row["id"], newly_paid["creator_user_id"]):
                             cursor.execute("UPDATE store_leads_orders SET coupon_counted = TRUE WHERE id::text = %s::text", (newly_paid["id"],))
+                    _record_affiliate_conversion_sync(cursor, dict(newly_paid), str(newly_paid["creator_user_id"]))
                     conn.commit()
 
                     base_url = _get_public_base_url(request)
@@ -11183,26 +11510,31 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
     conn = get_db()
     cursor = conn.cursor()
     try:
+        order_row = None
         authorized = False
         if token:
             cursor.execute("""
-                SELECT id FROM store_leads_orders
+                SELECT id, tx_ref, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
+                FROM store_leads_orders
                 WHERE file_id::text = %s::text AND unlock_token = %s AND status IN ('paid', 'completed')
                 LIMIT 1
             """, (file_id, token.strip()))
-            authorized = cursor.fetchone() is not None
+            order_row = cursor.fetchone()
+            authorized = order_row is not None
         if not authorized and tx_ref:
             cursor.execute("""
-                SELECT payment_status FROM escrow_payment_sessions
-                WHERE tx_ref = %s AND file_id::text = %s::text AND payment_status = 'PAID'
+                SELECT id, tx_ref, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
+                FROM store_leads_orders
+                WHERE tx_ref = %s AND file_id::text = %s::text AND status IN ('paid', 'completed')
                 LIMIT 1
             """, (tx_ref.strip(), file_id))
-            if cursor.fetchone():
+            order_row = cursor.fetchone()
+            if order_row:
                 authorized = True
             else:
                 cursor.execute("""
-                    SELECT id FROM store_leads_orders
-                    WHERE tx_ref = %s AND file_id::text = %s::text AND status IN ('paid', 'completed')
+                    SELECT payment_status FROM escrow_payment_sessions
+                    WHERE tx_ref = %s AND file_id::text = %s::text AND payment_status = 'PAID'
                     LIMIT 1
                 """, (tx_ref.strip(), file_id))
                 authorized = cursor.fetchone() is not None
@@ -11210,484 +11542,88 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         if not authorized:
             raise HTTPException(status_code=403, detail="Download not authorized. Please complete checkout first.")
 
-        cursor.execute("SELECT filename, file_type, s3_key FROM drive_files WHERE id::text = %s::text LIMIT 1", (file_id,))
+        cursor.execute(
+            """
+            SELECT filename, file_type, s3_key,
+                   COALESCE(max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
+                   COALESCE(download_link_expiry_hours, 168) AS download_link_expiry_hours,
+                   COALESCE(require_esign_before_download, FALSE) AS require_esign_before_download
+            FROM drive_files
+            WHERE id::text = %s::text
+            LIMIT 1
+            """,
+            (file_id,),
+        )
         file_row = cursor.fetchone()
         if not file_row:
             raise HTTPException(status_code=404, detail="File no longer exists in the creator vault.")
-    finally:
-        conn.close()
 
-    try:
-        safe_ct = _resolve_safe_content_type(file_row["filename"], str(file_row.get("file_type") or ""))
-        presigned_url = s3_client.generate_presigned_url(
-            "get_object",
-            Params={
-                "Bucket": R2_BUCKET_NAME,
-                "Key": file_row["s3_key"],
-                "ResponseContentDisposition": _safe_download_disposition(file_row["filename"]),
-                "ResponseContentType": safe_ct,
-            },
-            ExpiresIn=3600,
-        )
-        return RedirectResponse(url=presigned_url)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Could not generate download link: {str(e)}")
-
-
-# ----------------- Unified Buyer & Seller Transactions APIs -----------------
-def _serialize_tx_row(row: dict, role: str) -> dict:
-    provider = str(row.get("payment_provider") or row.get("gateway") or "free").strip().lower()
-    handle = str(row.get("store_handle") or row.get("live_store_handle") or "").strip().lstrip("@")
-    store_name = row.get("store_name") or row.get("live_store_name") or row.get("brand_title") or (f"@{handle}" if handle else "Zephyr Creator Store")
-    item_title = row.get("item_title") or row.get("product_title") or row.get("filename") or "Digital Deliverable"
-    file_id = str(row.get("file_id") or "").strip()
-    tx_ref = str(row.get("tx_ref") or "").strip()
-    status = str(row.get("status") or "pending").strip().lower()
-    unlock_token = str(row.get("unlock_token") or "").strip()
-    download_url = ""
-    if role == "purchase" and status in ("paid", "completed", "unlocked") and file_id:
-        if provider == "free" and unlock_token:
-            download_url = f"/api/store/download/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(unlock_token)}"
-        elif tx_ref:
-            download_url = f"/api/store/download/{urllib.parse.quote(file_id)}?tx_ref={urllib.parse.quote(tx_ref)}"
-
-    ext = _extract_file_ext(row.get("filename") or "") if row.get("filename") else ""
-    size_label = _format_file_size(row.get("size_bytes") or 0) if row.get("size_bytes") else ""
-    item_meta = " • ".join([p for p in [ext, size_label] if p])
-
-    return {
-        "id": row.get("id"),
-        "tx_ref": tx_ref,
-        "role": role,
-        "buyer_email": str(row.get("buyer_email") or "").strip().lower(),
-        "seller_email": str(row.get("seller_email") or row.get("live_seller_email") or "").strip().lower(),
-        "store_handle": handle,
-        "store_name": store_name,
-        "file_id": file_id,
-        "item_title": item_title,
-        "item_meta": item_meta,
-        "amount": float(row.get("amount") or 0.0),
-        "currency": str(row.get("currency") or "USD").upper(),
-        "payment_provider": provider,
-        "coupon_code": row.get("coupon_code") or "",
-        "status": status,
-        "receipt_sent": bool(row.get("receipt_sent", False)),
-        "download_url": download_url,
-        "created_at": str(row.get("created_at") or "")[:19],
-    }
-
-
-@app.get("/api/transactions")
-async def get_user_transactions(request: Request, user_id: Optional[str] = None):
-    user_dict = _resolve_authenticated_store_user(request, user_id)
-    uid = str(user_dict.get("user_id") or "").strip()
-    email = str(user_dict.get("email") or "").strip().lower()
-    ident_keys = _user_ident_keys(user_dict, user_id or "")
-
-    def _fetch_transactions_sync(creator_uid: str, user_email: str, keys: List[str]):
-        base_select = """
-            SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.gateway, o.payment_provider,
-                   o.amount, o.currency, o.coupon_code, o.unlock_token, o.status,
-                   COALESCE(o.receipt_sent, FALSE) AS receipt_sent, o.created_at,
-                   o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
-                   df.filename, df.product_title, df.size_bytes,
-                   df.delivery_access_url, df.delivery_notes, df.sha256_hash,
-                   cs.handle AS live_store_handle, cs.display_name AS live_store_name,
-                   u.brand_title, u.email AS live_seller_email
-            FROM store_leads_orders o
-            LEFT JOIN drive_files df ON df.id::text = o.file_id::text
-            LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
-            LEFT JOIN creator_stores cs ON LOWER(cs.user_id::text) = LOWER(COALESCE(o.seller_id, o.creator_user_id)::text)
-        """
-        def _q_purchases():
-            if not user_email:
-                return []
-            c = get_db()
-            try:
-                cur = c.cursor()
-                cur.execute(
-                    base_select + " WHERE LOWER(o.buyer_email) = LOWER(%s) ORDER BY o.created_at DESC LIMIT 250",
-                    (user_email,),
+        # Anti-Piracy Download Guard & Commercial E-Sign Enforcement
+        if order_row:
+            if bool(file_row.get("require_esign_before_download")) and not order_row.get("esign_signed_at"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Please sign the commercial license agreement on your storefront unlock banner before downloading this file.",
                 )
-                return [dict(r) for r in cur.fetchall()]
-            finally:
-                c.close()
-
-        def _q_sales():
-            c = get_db()
-            try:
-                cur = c.cursor()
-                cur.execute(
-                    base_select + """
-                    WHERE LOWER(COALESCE(o.seller_id, o.creator_user_id)::text) = ANY(%s)
-                       OR LOWER(COALESCE(o.creator_user_id, '')::text) = ANY(%s)
-                       OR LOWER(COALESCE(o.seller_email, '')) = ANY(%s)
-                    ORDER BY o.created_at DESC
-                    LIMIT 250
+            exp_at = order_row.get("download_expires_at")
+            if exp_at:
+                exp_naive = exp_at.astimezone(timezone.utc).replace(tzinfo=None) if getattr(exp_at, "tzinfo", None) else exp_at
+                if exp_naive < datetime.utcnow():
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Your download link has expired. Please contact the creator to reset your download window.",
+                    )
+            max_dl = int(file_row.get("max_downloads_per_buyer") or 0)
+            if max_dl > 0:
+                cursor.execute(
+                    """
+                    UPDATE store_leads_orders
+                    SET download_count = COALESCE(download_count, 0) + 1
+                    WHERE id = %s AND COALESCE(download_count, 0) < %s
+                    RETURNING download_count
                     """,
-                    (keys, keys, keys),
+                    (order_row["id"], max_dl),
                 )
-                return [dict(r) for r in cur.fetchall()]
-            finally:
-                c.close()
-        return _q_purchases, _q_sales
+                if not cursor.fetchone():
+                    conn.rollback()
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"Download limit reached ({max_dl}/{max_dl} downloads used). Please contact the creator to reset your downloads.",
+                    )
+                conn.commit()
+            else:
+                cursor.execute(
+                    "UPDATE store_leads_orders SET download_count = COALESCE(download_count, 0) + 1 WHERE id = %s",
+                    (order_row["id"],),
+                )
+                conn.commit()
 
-    _q_purchases, _q_sales = _fetch_transactions_sync(uid, email, ident_keys)
-    purchases_raw, sales_raw = await asyncio.gather(
-        asyncio.to_thread(_q_purchases),
-        asyncio.to_thread(_q_sales),
-    )
-
-    purchases = [_serialize_tx_row(r, "purchase") for r in purchases_raw]
-    sales = [_serialize_tx_row(r, "sale") for r in sales_raw]
-    paid_statuses = {"paid", "completed", "unlocked"}
-    rev_inr = round(sum(s["amount"] for s in sales if s["currency"] == "INR" and s["status"] in paid_statuses), 2)
-    rev_usd = round(sum(s["amount"] for s in sales if s["currency"] == "USD" and s["status"] in paid_statuses), 2)
-    return {
-        "purchases": purchases,
-        "sales": sales,
-        "summary": {
-            "total_purchases_count": len(purchases),
-            "total_sales_count": len(sales),
-            "total_revenue_inr": rev_inr,
-            "total_revenue_usd": rev_usd,
-        },
-    }
-
-
-@app.post("/api/transactions/{tx_ref}/resend-bill")
-async def resend_transaction_bill(tx_ref: str, request: Request):
-    explicit_uid = request.query_params.get("user_id")
-    if not explicit_uid:
-        try:
-            body = await request.json()
-            if isinstance(body, dict):
-                explicit_uid = body.get("user_id")
-        except Exception:
-            explicit_uid = None
-    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
-    uid = str(user_dict.get("user_id") or "").strip()
-    email = str(user_dict.get("email") or "").strip().lower()
-    clean_tx = (tx_ref or "").strip()
-    if not clean_tx:
-        raise HTTPException(status_code=400, detail="Missing transaction reference.")
-
-    def _verify_owner_sync():
-        conn = get_db()
-        cursor = conn.cursor()
-        try:
-            cursor.execute("""
-                SELECT tx_ref, buyer_email, creator_user_id, seller_id, seller_email
-                FROM store_leads_orders
-                WHERE tx_ref = %s
-                LIMIT 1
-            """, (clean_tx,))
-            return cursor.fetchone()
-        finally:
-            conn.close()
-
-    row = await asyncio.to_thread(_verify_owner_sync)
-    if not row:
-        raise HTTPException(status_code=404, detail="Transaction not found.")
-
-    r = dict(row)
-    is_buyer = bool(email and str(r.get("buyer_email") or "").strip().lower() == email)
-    is_seller = (
-        str(r.get("seller_id") or r.get("creator_user_id") or "").strip() == uid
-        or bool(email and str(r.get("seller_email") or "").strip().lower() == email)
-    )
-    if not is_buyer and not is_seller:
-        raise HTTPException(status_code=403, detail="Not authorized to resend this invoice.")
-
-    base_url = _get_public_base_url(request)
-    sent = await asyncio.to_thread(_send_invoice_for_tx_sync, clean_tx, True, base_url)
-    if not sent:
-        raise HTTPException(status_code=502, detail="Could not send invoice email right now. Please try again.")
-    return {"status": "sent", "tx_ref": clean_tx}
-
-
-# ----------------- Direct Storefront Cover & Banner Upload (Permanent R2 URLs) -----------------
-_ALLOWED_STORE_IMG_MAGIC = {
-    "png": (b"\x89PNG\r\n\x1a\n", "image/png"),
-    "jpg": (b"\xff\xd8\xff", "image/jpeg"),
-    "webp": (b"RIFF", "image/webp"),
-}
-
-def _detect_valid_image_type(data: bytes, filename: str) -> tuple:
-    if len(data) < 12:
-        return "", ""
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png", "image/png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg", "image/jpeg"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-        return "webp", "image/webp"
-    if data.startswith((b"GIF87a", b"GIF89a")):
-        return "gif", "image/gif"
-    return "", ""
-
-def _is_zephyr_hosted_url(url: str) -> bool:
-    u = (url or "").strip()
-    if not u:
-        return False
-    if u.startswith("/api/media/public/") or u.startswith("/static/"):
-        return True
-    r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
-    if r2_pub and u.startswith(r2_pub + "/"):
-        return True
-    return False
-
-def _validate_public_http_url(url: str) -> str:
-    """Strict SSRF guard: allows only http/https URLs resolving strictly to public IPs."""
-    import socket
-    import ipaddress
-
-    raw = (url or "").strip()
-    if not raw:
-        raise ValueError("Empty URL.")
-    parsed = urllib.parse.urlparse(raw)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ValueError("Only http/https URLs are allowed.")
-    host = parsed.hostname.strip().lower().rstrip(".")
-    if host in ("localhost", "ip6-localhost", "metadata.google.internal") or host.endswith(".localhost") or host.endswith(".local"):
-        raise ValueError("Private/local hostnames are not allowed.")
-    try:
-        ip_literal = ipaddress.ip_address(host)
-        if not ip_literal.is_global:
-            raise ValueError("Private/reserved IP addresses are not allowed.")
-    except ValueError as ve:
-        if "not allowed" in str(ve):
-            raise
-        # Resolve DNS hostname and verify every returned IP is globally routable
-        try:
-            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
-        except Exception:
-            raise ValueError(f"Could not resolve host: {host}")
-        if not infos:
-            raise ValueError(f"Could not resolve host: {host}")
-        for info in infos:
-            addr = info[4][0]
-            ip_obj = ipaddress.ip_address(addr)
-            if not ip_obj.is_global:
-                raise ValueError("URL resolves to a private or reserved IP address.")
-    return raw
-
-def _extract_embedded_img_param(url: str) -> Optional[str]:
-    try:
-        parsed = urllib.parse.urlparse(url)
-        qs = urllib.parse.parse_qs(parsed.query)
-        for key in ("mediaurl", "imgurl", "url"):
-            vals = qs.get(key)
-            if vals and vals[0]:
-                candidate = urllib.parse.unquote(vals[0]).strip()
-                if candidate.startswith(("http://", "https://")):
-                    return candidate
-    except Exception:
-        pass
-    return None
-
-def _extract_image_candidates_from_html(html_text: str, base_url: str) -> List[str]:
-    import html as _html_lib
-    candidates: List[str] = []
-    seen = set()
-
-    def _add(raw_val: str):
-        if not raw_val:
-            return
-        val = _html_lib.unescape(raw_val).strip()
-        val = val.replace("\\/", "/").replace("\\u002f", "/").replace("\\u002F", "/").replace("\\u003a", ":").replace("\\u0026", "&")
-        if not val or val.startswith("data:") or val.startswith("javascript:"):
-            return
-        resolved = urllib.parse.urljoin(base_url, val)
-        if not resolved.startswith(("http://", "https://")):
-            return
-        low = resolved.lower().split("?")[0]
-        if low.endswith(".svg") or low.endswith(".ico"):
-            return
-        if resolved not in seen:
-            seen.add(resolved)
-            candidates.append(resolved)
-
-    # 1. Bing Images embedded JSON "murl":"https://..."
-    for m in re.finditer(r'["\']?murl["\']?\s*:\s*["\'](https?:[^"\']+)["\']', html_text, re.I):
-        _add(m.group(1))
-    # 2. og:image meta tags (both attribute orders)
-    for m in re.finditer(r'<meta[^>]+(?:property|name)=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I):
-        _add(m.group(1))
-    for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:image["\']', html_text, re.I):
-        _add(m.group(1))
-    # 3. twitter:image meta tags (both attribute orders)
-    for m in re.finditer(r'<meta[^>]+(?:name|property)=["\']twitter:image(?::src)?["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I):
-        _add(m.group(1))
-    for m in re.finditer(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:name|property)=["\']twitter:image(?::src)?["\']', html_text, re.I):
-        _add(m.group(1))
-    # 4. <link rel="image_src" href="...">
-    for m in re.finditer(r'<link[^>]+rel=["\']image_src["\'][^>]+href=["\']([^"\']+)["\']', html_text, re.I):
-        _add(m.group(1))
-    # 5. First valid non-icon/non-svg/non-tracker <img> src
-    skip_words = ("1x1", "pixel", "tracker", "spacer", "favicon", "sprite", "badge", "blank.", "transparent.")
-    for m in re.finditer(r'<img\b[^>]+src=["\']([^"\']+)["\']', html_text, re.I):
-        src_val = m.group(1)
-        if any(w in src_val.lower() for w in skip_words):
-            continue
-        _add(src_val)
-        if len(candidates) >= 12:
-            break
-    return candidates
-
-def _safe_http_get_with_redirects(requests_mod, url: str, headers: dict, max_redirects: int = 6, timeout: int = 10):
-    """Fetches a URL while validating every redirect hop against SSRF rules."""
-    cur_url = _validate_public_http_url(url)
-    visited = []
-    for _ in range(max_redirects + 1):
-        resp = requests_mod.get(cur_url, headers=headers, timeout=timeout, allow_redirects=False, stream=True)
-        if resp.status_code in (301, 302, 303, 307, 308):
-            loc = resp.headers.get("Location") or resp.headers.get("location")
-            resp.close()
-            if not loc:
-                raise ValueError("Redirect missing Location header.")
-            next_url = urllib.parse.urljoin(cur_url, loc.strip())
-            visited.append(cur_url)
-            cur_url = _validate_public_http_url(next_url)
-            continue
-        return resp, cur_url, visited
-    raise ValueError("Too many redirects.")
-
-def _read_capped_bytes(resp, max_bytes: int) -> bytes:
-    chunks = []
-    total = 0
-    try:
-        for chunk in resp.iter_content(chunk_size=65536):
-            if not chunk:
-                continue
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError("Remote file exceeds maximum allowed size.")
-            chunks.append(chunk)
-    finally:
-        resp.close()
-    return b"".join(chunks)
-
-def _try_fetch_image_bytes(requests_mod, target_url: str, base_headers: dict, referer: Optional[str] = None, max_bytes: int = 8 * 1024 * 1024):
-    """Attempts to download a validated image from target_url, retrying once with Origin Referer on 401/403."""
-    headers = dict(base_headers)
-    if referer:
-        headers["Referer"] = referer
-    resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, target_url, headers=headers, timeout=10)
-    if resp.status_code in (401, 403):
-        resp.close()
-        parsed_t = urllib.parse.urlparse(target_url)
-        retry_ref = f"{parsed_t.scheme}://{parsed_t.netloc}/"
-        if retry_ref != referer:
-            retry_headers = dict(base_headers)
-            retry_headers["Referer"] = retry_ref
-            resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, target_url, headers=retry_headers, timeout=10)
-    if resp.status_code < 200 or resp.status_code >= 300:
-        code = resp.status_code
-        resp.close()
-        return None, "", "", final_url, code
-
-    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-    if ctype.startswith("text/html"):
-        return None, ctype, "", final_url, resp.status_code  # caller handles HTML
-
-    data = _read_capped_bytes(resp, max_bytes=max_bytes)
-    ext, magic_mime = _detect_valid_image_type(data, final_url)
-    if ext and magic_mime:
-        return data, magic_mime, ext, final_url, 200
-    if ctype.startswith("image/") and len(data) > 64:
-        ext_map = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}
-        mapped_ext = ext_map.get(ctype)
-        if mapped_ext:
-            return data, ("image/jpeg" if mapped_ext == "jpg" else ctype), mapped_ext, final_url, 200
-    return None, ctype, "", final_url, 200
-
-def import_external_image_to_r2(user_id: str, raw_url: str) -> dict:
-    """
-    Safely resolves any external URL (direct image, hotlink-protected image, short link like
-    sl.bing.net, Google/Bing image redirect, or webpage with og:image), downloads the image,
-    and uploads a permanent copy to Cloudflare R2 under storefront-media/{user_id}/{uuid}.{ext}.
-    """
-    import requests as requests_mod
-
-    orig_url = (raw_url or "").strip()
-    if not orig_url:
-        raise ValueError("Missing image URL.")
-    if _is_zephyr_hosted_url(orig_url):
-        return {"url": orig_url, "source_url": orig_url}
-
-    normalized = _sanitize_external_url(orig_url)
-    if not normalized:
-        raise ValueError("Invalid URL.")
-    _validate_public_http_url(normalized)
-
-    browser_headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-    }
-    html_headers = {
-        "User-Agent": browser_headers["User-Agent"],
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-    }
-    max_img_bytes = 8 * 1024 * 1024
-    max_html_bytes = 512 * 1024
-
-    def _store_in_r2(img_bytes: bytes, mime_type: str, ext: str) -> dict:
-        safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", str(user_id or "creator"))[:80] or "creator"
-        object_key = f"storefront-media/{safe_uid}/{uuid.uuid4().hex}.{ext}"
-        s3_client.put_object(
-            Bucket=R2_BUCKET_NAME,
-            Key=object_key,
-            Body=img_bytes,
-            ContentType=mime_type,
-            CacheControl="public, max-age=31536000",
-        )
-        r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
-        pub_url = f"{r2_pub}/{object_key}" if r2_pub else f"/api/media/public/{object_key}"
-        return {"url": pub_url, "source_url": orig_url, "object_key": object_key, "content_type": mime_type}
-
-    # Step 1: If the initial URL already embeds mediaurl/imgurl/url, try that directly first
-    embedded_initial = _extract_embedded_img_param(normalized)
-    if embedded_initial:
-        try:
-            img_data, mime, ext, _, _ = _try_fetch_image_bytes(requests_mod, embedded_initial, browser_headers, referer=normalized, max_bytes=max_img_bytes)
-            if img_data:
-                return _store_in_r2(img_data, mime, ext)
-        except Exception:
-            pass
-
-    # Step 2: Follow redirects safely (with SSRF check per hop)
-    resp, final_url, _ = _safe_http_get_with_redirects(requests_mod, normalized, headers=html_headers, timeout=10)
-    if resp.status_code in (401, 403):
-        resp.close()
-        p_final = urllib.parse.urlparse(final_url)
-        img_data, mime, ext, _, _ = _try_fetch_image_bytes(
-            requests_mod, final_url, browser_headers, referer=f"{p_final.scheme}://{p_final.netloc}/", max_bytes=max_img_bytes
-        )
-        if img_data:
-            return _store_in_r2(img_data, mime, ext)
-        raise ValueError("Host blocked access to this image.")
-
-    # Check if the final redirected URL itself has mediaurl/imgurl/url (e.g. sl.bing.net -> bing.com/images?mediaurl=...)
-    embedded_final = _extract_embedded_img_param(final_url)
-    if embedded_final:
-        try:
-            img_data, mime, ext, _, _ = _try_fetch_image_bytes(requests_mod, embedded_final, browser_headers, referer=final_url, max_bytes=max_img_bytes)
-            if img_data:
-                resp.close()
-                return _store_in_r2(img_data, mime, ext)
-        except Exception:
-            pass
-
-    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-
-    # Case A: Direct image response
-    if ctype.startswith("image/"):
-        raw_bytes = _read_capped_bytes(resp, max_bytes=max_img_bytes)
-        ext, magic_mime = _detect_valid_image_type(raw_bytes, final_url)
-        if ext and magic_mime:
+        # Anti-Piracy Download Guard & Commercial E-Sign Enforcement
+        if order_row:
+            if bool(file_row.get("require_esign_before_download")) and not order_row.get("esign_signed_at"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Please sign the commercial license agreement on your storefront unlock banner before downloading this file.",
+                )
+            exp_at = order_row.get("download_expires_at")
+            if exp_at:
+                exp_naive = exp_at.astimezone(timezone.utc).replace(tzinfo=None) if getattr(exp_at, "tzinfo", None) else exp_at
+                if exp_naive < datetime.utcnow():
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Your download link has expired. Please contact the creator to reset your download window.",
+                    )
+            max_dl = int(file_row.get("max_downloads_per_buyer") or 0)
+            if max_dl > 0:
+                cursor.execute(
+                    """
+                    UPDATE store_leads_orders
+                    SET download_count = COALESCE(download_count, 0) + 1
+                    WHERE id = %s AND COALESCE(download_count, 0) < %s
+                    RETURNING download_count
+                    """,
+                    (order_row["id"], max_dl),
+                )
             return _store_in_r2(raw_bytes, magic_mime, ext)
         ext_map = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}
         if ctype in ext_map and len(raw_bytes) > 64:
@@ -11805,6 +11741,469 @@ async def serve_public_storefront_media(object_key: str):
         status_code=302,
         headers={"Cache-Control": "public, max-age=1800"},
     )
+
+
+# ==============================================================================
+# PAID-PLAN STOREFRONT FEATURES: VIDEO BANNER, E-SIGN LICENSE, AFFILIATES,
+# CUSTOM DOMAIN & CONVERSION PIXELS (SERVER-ENFORCED PLAN GATES)
+# ==============================================================================
+@app.post("/api/storefront/upload-banner-video")
+async def upload_storefront_banner_video(
+    request: Request,
+    file: UploadFile = File(...),
+    user_id: Optional[str] = Form(None),
+):
+    """Uploads an MP4/WebM storefront banner video (<= 50 MB) to R2. Strictly Plus/Pro only."""
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    require_plan_tier(user_dict, "plus", "Video Storefront Banners")
+    uid = str(user_dict["user_id"])
+
+    raw_name = (file.filename or "banner.mp4").strip().lower()
+    ext = os.path.splitext(raw_name)[1]
+    ctype = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if ext not in (".mp4", ".webm") and ctype not in ("video/mp4", "video/webm"):
+        raise HTTPException(status_code=400, detail="Only .mp4 and .webm videos are allowed for storefront banners.")
+    final_ext = ".webm" if (ext == ".webm" or ctype == "video/webm") else ".mp4"
+    final_mime = "video/webm" if final_ext == ".webm" else "video/mp4"
+
+    max_bytes = 50 * 1024 * 1024  # 50 MB hard cap
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty video file.")
+    if len(content) > max_bytes:
+        raise HTTPException(status_code=413, detail="Banner video too large. Maximum allowed size is 50 MB.")
+
+    safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
+    object_key = f"storefront-media/{safe_uid}/banner_{uuid.uuid4().hex}{final_ext}"
+    try:
+        await asyncio.to_thread(
+            s3_client.put_object,
+            Bucket=R2_BUCKET_NAME,
+            Key=object_key,
+            Body=content,
+            ContentType=final_mime,
+            CacheControl="public, max-age=31536000",
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"R2 video upload failed: {str(e)}")
+
+    r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or R2_PUBLIC_DOMAIN).rstrip("/")
+    public_url = f"{r2_pub}/{object_key}" if r2_pub else f"/api/media/public/{object_key}"
+    return {"url": public_url, "object_key": object_key, "content_type": final_mime}
+
+
+@app.post("/api/storefront/orders/{order_id}/reset-downloads")
+async def reset_buyer_order_downloads(order_id: int, request: Request):
+    """1-click creator action resetting a buyer's download counter and extending their link expiry window."""
+    explicit_uid = request.query_params.get("user_id")
+    if not explicit_uid:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                explicit_uid = body.get("user_id")
+        except Exception:
+            explicit_uid = None
+    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
+    ident_keys = _user_ident_keys(user_dict, explicit_uid or "")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT o.id, o.file_id, COALESCE(df.download_link_expiry_hours, 168) AS exp_hours
+            FROM store_leads_orders o
+            LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+            WHERE o.id = %s
+              AND (LOWER(o.creator_user_id::text) = ANY(%s)
+                   OR LOWER(COALESCE(o.seller_id, '')) = ANY(%s)
+                   OR LOWER(COALESCE(o.seller_email, '')) = ANY(%s))
+            LIMIT 1
+            """,
+            (order_id, ident_keys, ident_keys, ident_keys),
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Order not found or not owned by your account.")
+        exp_hours = int(row.get("exp_hours") or 168)
+        new_expiry = (datetime.utcnow() + timedelta(hours=exp_hours)) if exp_hours > 0 else None
+        cursor.execute(
+            "UPDATE store_leads_orders SET download_count = 0, download_expires_at = %s WHERE id = %s",
+            (new_expiry, order_id),
+        )
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return {"success": True, "order_id": order_id, "download_count": 0, "download_expires_at": str(new_expiry or "")[:19]}
+
+
+@app.post("/api/store/esign-license")
+async def sign_store_commercial_license(request: Request, payload: dict):
+    """Records a buyer's commercial license signature and immediately unlocks their download."""
+    tx_ref = str(payload.get("tx_ref") or "").strip()
+    token = str(payload.get("unlock_token") or payload.get("token") or "").strip()
+    file_id = str(payload.get("file_id") or "").strip()
+    signer_name = str(payload.get("signer_name") or "").strip()[:160]
+    agreed = bool(payload.get("agreed", False))
+
+    if not tx_ref and not token:
+        raise HTTPException(status_code=400, detail="Missing order reference or unlock token.")
+    if not agreed:
+        raise HTTPException(status_code=400, detail="You must check the agreement box to sign the commercial license.")
+    if len(signer_name) < 2:
+        raise HTTPException(status_code=400, detail="Please type your full legal name as your signature.")
+
+    client_ip = (
+        request.headers.get("cf-connecting-ip")
+        or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        or (request.client.host if request.client else "")
+    )[:64]
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        if token:
+            cursor.execute(
+                """
+                SELECT id, file_id, tx_ref, unlock_token FROM store_leads_orders
+                WHERE unlock_token = %s AND status IN ('paid', 'completed')
+                LIMIT 1
+                """,
+                (token,),
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT id, file_id, tx_ref, unlock_token FROM store_leads_orders
+                WHERE tx_ref = %s AND status IN ('paid', 'completed')
+                LIMIT 1
+                """,
+                (tx_ref,),
+            )
+        order_row = cursor.fetchone()
+        if not order_row:
+            raise HTTPException(status_code=404, detail="Verified order not found.")
+        signed_at = datetime.utcnow()
+        cursor.execute(
+            """
+            UPDATE store_leads_orders
+            SET esign_signed_at = %s, esign_signer_name = %s, esign_signer_ip = %s
+            WHERE id = %s
+            """,
+            (signed_at, signer_name, client_ip, order_row["id"]),
+        )
+        conn.commit()
+        resolved_fid = file_id or str(order_row.get("file_id") or "")
+        if token:
+            dl_url = f"/api/store/download/{urllib.parse.quote(resolved_fid)}?token={urllib.parse.quote(token)}"
+        else:
+            dl_url = f"/api/store/download/{urllib.parse.quote(resolved_fid)}?tx_ref={urllib.parse.quote(str(order_row.get('tx_ref') or tx_ref))}"
+    except HTTPException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "signed_at": signed_at.strftime("%Y-%m-%d %H:%M UTC"),
+        "signer_name": signer_name,
+        "download_url": dl_url,
+    }
+
+
+# ----------------- Creator Affiliate & Referral Tracking (Pro Only) -----------------
+@app.get("/api/storefront/affiliates")
+async def list_storefront_affiliates(request: Request, user_id: Optional[str] = None):
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT id, affiliate_name, affiliate_email, ref_code, commission_percent,
+                   clicks, conversions, total_commission_owed, active, created_at
+            FROM storefront_affiliates
+            WHERE LOWER(creator_id) = ANY(%s)
+            ORDER BY created_at DESC
+            """,
+            (ident_keys,),
+        )
+        rows = cursor.fetchall() or []
+    finally:
+        conn.close()
+
+    return {
+        "affiliates": [
+            {
+                "id": r["id"],
+                "affiliate_name": r["affiliate_name"],
+                "affiliate_email": r.get("affiliate_email") or "",
+                "ref_code": r["ref_code"],
+                "commission_percent": float(r.get("commission_percent") or 0.0),
+                "clicks": int(r.get("clicks") or 0),
+                "conversions": int(r.get("conversions") or 0),
+                "total_commission_owed": round(float(r.get("total_commission_owed") or 0.0), 2),
+                "active": bool(r.get("active", True)),
+                "created_at": str(r.get("created_at") or "")[:10],
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.post("/api/storefront/affiliates")
+async def create_storefront_affiliate(request: Request, payload: dict):
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    uid = str(user_dict["user_id"])
+
+    aff_name = str(payload.get("affiliate_name") or "").strip()[:120]
+    aff_email = str(payload.get("affiliate_email") or "").strip().lower()[:255]
+    ref_code = re.sub(r"[^A-Z0-9_-]", "", str(payload.get("ref_code") or "").strip().upper())[:40]
+    if not aff_name:
+        raise HTTPException(status_code=400, detail="Affiliate name is required.")
+    if not re.match(r"^[A-Z0-9_-]{3,40}$", ref_code):
+        raise HTTPException(status_code=400, detail="Referral code must be 3–40 letters, numbers, hyphens, or underscores.")
+    try:
+        comm_pct = round(max(1.0, min(90.0, float(payload.get("commission_percent") or 10.0))), 2)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid commission percent.")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            INSERT INTO storefront_affiliates (creator_id, affiliate_name, affiliate_email, ref_code, commission_percent, active)
+            VALUES (%s, %s, %s, %s, %s, TRUE)
+            RETURNING id, affiliate_name, affiliate_email, ref_code, commission_percent, clicks, conversions, total_commission_owed, active, created_at
+            """,
+            (uid, aff_name, aff_email or None, ref_code, comm_pct),
+        )
+        r = dict(cursor.fetchone())
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        if "unique" in str(e).lower():
+            raise HTTPException(status_code=409, detail=f"Referral code '{ref_code}' already exists on your store.")
+        raise HTTPException(status_code=500, detail=f"Could not create affiliate: {str(e)}")
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "affiliate": {
+            "id": r["id"],
+            "affiliate_name": r["affiliate_name"],
+            "affiliate_email": r.get("affiliate_email") or "",
+            "ref_code": r["ref_code"],
+            "commission_percent": float(r["commission_percent"]),
+            "clicks": 0,
+            "conversions": 0,
+            "total_commission_owed": 0.0,
+            "active": True,
+            "created_at": str(r.get("created_at") or "")[:10],
+        },
+    }
+
+
+@app.post("/api/storefront/affiliates/{aff_id}/mark-paid")
+async def mark_storefront_affiliate_paid(aff_id: int, request: Request):
+    explicit_uid = request.query_params.get("user_id")
+    if not explicit_uid:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                explicit_uid = body.get("user_id")
+        except Exception:
+            explicit_uid = None
+    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
+    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    ident_keys = _user_ident_keys(user_dict, explicit_uid or "")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            UPDATE storefront_affiliates
+            SET total_commission_owed = 0.00
+            WHERE id = %s AND LOWER(creator_id) = ANY(%s)
+            RETURNING id
+            """,
+            (aff_id, ident_keys),
+        )
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Affiliate not found.")
+        cursor.execute(
+            "UPDATE affiliate_conversions SET status = 'paid' WHERE affiliate_id = %s AND LOWER(creator_id) = ANY(%s)",
+            (aff_id, ident_keys),
+        )
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return {"success": True, "id": aff_id, "total_commission_owed": 0.0}
+
+
+@app.delete("/api/storefront/affiliates/{aff_id}")
+async def delete_storefront_affiliate(aff_id: int, request: Request, user_id: Optional[str] = None):
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    ident_keys = _user_ident_keys(user_dict, user_id or "")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "DELETE FROM storefront_affiliates WHERE id = %s AND LOWER(creator_id) = ANY(%s) RETURNING id",
+            (aff_id, ident_keys),
+        )
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Affiliate not found.")
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return {"success": True, "deleted_id": aff_id}
+
+
+@app.post("/api/storefront/ref-click")
+async def track_storefront_ref_click(payload: dict):
+    """Public referral click counter (invoked once per session from /store/@handle?ref=CODE)."""
+    handle = str(payload.get("handle") or "").strip().lstrip("@").lower()
+    ref_code = str(payload.get("ref_code") or "").strip().upper()[:40]
+    if not handle or not ref_code:
+        return {"tracked": False}
+
+    def _inc():
+        conn = get_db()
+        cur = conn.cursor()
+        try:
+            cur.execute(
+                """
+                SELECT cs.user_id, u.email FROM creator_stores cs
+                JOIN users u ON LOWER(u.user_id::text) = LOWER(cs.user_id::text)
+                WHERE LOWER(cs.handle) = %s AND cs.is_published = TRUE
+                LIMIT 1
+                """,
+                (handle,),
+            )
+            st = cur.fetchone()
+            if not st:
+                return False
+            ident_keys = _user_ident_keys(dict(st))
+            cur.execute(
+                """
+                UPDATE storefront_affiliates
+                SET clicks = clicks + 1
+                WHERE LOWER(creator_id) = ANY(%s) AND UPPER(ref_code) = %s AND active = TRUE
+                RETURNING id
+                """,
+                (ident_keys, ref_code),
+            )
+            updated = cur.fetchone() is not None
+            conn.commit()
+            return updated
+        except Exception:
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+
+    tracked = await asyncio.to_thread(_inc)
+    return {"tracked": tracked}
+
+
+# ----------------- Custom Storefront Domain & Conversion Pixels (Pro Only) -----------------
+@app.post("/api/storefront/domain-pixels")
+async def save_storefront_domain_and_pixels(request: Request, payload: dict):
+    """Saves custom domain and Meta/GA4/TikTok conversion pixels. Strictly Pro-only with hijack protection."""
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    require_plan_tier(user_dict, "pro", "Custom Storefront Domain & Ad Pixels")
+    uid = str(user_dict["user_id"])
+    ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
+
+    custom_domain = _normalize_custom_domain(payload.get("custom_domain"))
+    meta_id, ga4_id, tiktok_id = _validate_pixel_ids(
+        payload.get("meta_pixel_id") or "",
+        payload.get("ga4_measurement_id") or "",
+        payload.get("tiktok_pixel_id") or "",
+    )
+
+    conn = get_db()
+    cursor = conn.cursor()
+    old_domain = ""
+    store_handle = ""
+    try:
+        cursor.execute(
+            "SELECT handle, custom_domain FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+            (ident_keys,),
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            raise HTTPException(status_code=400, detail="Save your Storefront @handle first before linking a custom domain or pixels.")
+        store_handle = str(existing.get("handle") or "")
+        old_domain = str(existing.get("custom_domain") or "").strip().lower()
+
+        if custom_domain:
+            cursor.execute(
+                "SELECT user_id FROM creator_stores WHERE LOWER(custom_domain) = LOWER(%s) AND NOT (LOWER(user_id::text) = ANY(%s)) LIMIT 1",
+                (custom_domain, ident_keys),
+            )
+            if cursor.fetchone():
+                raise HTTPException(status_code=409, detail=f"'{custom_domain}' is already claimed by another Zephyr storefront.")
+
+        cursor.execute(
+            """
+            UPDATE creator_stores
+            SET custom_domain = %s,
+                meta_pixel_id = %s,
+                ga4_measurement_id = %s,
+                tiktok_pixel_id = %s,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE LOWER(user_id::text) = ANY(%s)
+            """,
+            (custom_domain or None, meta_id or None, ga4_id or None, tiktok_id or None, ident_keys),
+        )
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Could not save domain & pixels: {str(e)}")
+    finally:
+        conn.close()
+
+    _invalidate_store_cache_by_handle(store_handle)
+    if old_domain:
+        _ttl_cache_set(f"cdomain:{old_domain}", "", ttl_seconds=1.0)
+    if custom_domain:
+        _ttl_cache_set(f"cdomain:{custom_domain}", store_handle.lower(), ttl_seconds=60.0)
+
+    return {
+        "success": True,
+        "custom_domain": custom_domain,
+        "meta_pixel_id": meta_id,
+        "ga4_measurement_id": ga4_id,
+        "tiktok_pixel_id": tiktok_id,
+        "dns_target": "zephyr-drive.onrender.com",
+    }
 
 
 if __name__ == "__main__":

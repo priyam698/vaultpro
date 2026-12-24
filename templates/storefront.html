@@ -311,6 +311,63 @@
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf13">
   <script src="/static/js/zephyr-watchdog.js" defer></script>
+  {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
+  <!-- Pro Creator Conversion Pixels (Server-Validated & XSS-Safe) -->
+  {% if pixels.ga4_measurement_id %}
+  <script async src="https://www.googletagmanager.com/gtag/js?id={{ pixels.ga4_measurement_id | urlencode }}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', {{ pixels.ga4_measurement_id | tojson }});
+    {% if unlocked_tx %}
+    gtag('event', 'purchase', {
+      transaction_id: {{ unlocked_tx.tx_ref | tojson }},
+      value: {{ (unlocked_tx.amount or 0) | tojson }},
+      currency: {{ (unlocked_tx.currency or 'USD') | tojson }},
+      items: [{ item_id: {{ (unlocked_tx.file_id or '') | tojson }}, item_name: {{ (unlocked_tx.product_title or 'Digital Product') | tojson }} }]
+    });
+    {% else %}
+    gtag('event', 'view_item_list', { item_list_name: {{ (store.display_name or store.handle) | tojson }} });
+    {% endif %}
+  </script>
+  {% endif %}
+  {% if pixels.meta_pixel_id %}
+  <script>
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+    n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
+    document,'script','https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', {{ pixels.meta_pixel_id | tojson }});
+    fbq('track', 'PageView');
+    {% if unlocked_tx %}
+    fbq('track', 'Purchase', { value: {{ (unlocked_tx.amount or 0) | tojson }}, currency: {{ (unlocked_tx.currency or 'USD') | tojson }}, content_name: {{ (unlocked_tx.product_title or 'Digital Product') | tojson }} });
+    {% else %}
+    fbq('track', 'ViewContent', { content_name: {{ (store.display_name or store.handle) | tojson }} });
+    {% endif %}
+  </script>
+  {% endif %}
+  {% if pixels.tiktok_pixel_id %}
+  <script>
+    !function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];
+    ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];
+    ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};
+    for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);
+    ttq.load=function(e){var i="https://analytics.tiktok.com/i18n/pixel/events.js";
+    var o=d.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+encodeURIComponent(e)+"&lib="+t;
+    var a=d.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};
+    ttq.load({{ pixels.tiktok_pixel_id | tojson }});
+    ttq.page();
+    {% if unlocked_tx %}
+    ttq.track('CompletePayment', { value: {{ (unlocked_tx.amount or 0) | tojson }}, currency: {{ (unlocked_tx.currency or 'USD') | tojson }}, content_name: {{ (unlocked_tx.product_title or 'Digital Product') | tojson }} });
+    {% else %}
+    ttq.track('ViewContent', { content_name: {{ (store.display_name or store.handle) | tojson }} });
+    {% endif %}
+    }(window,document,'ttq');
+  </script>
+  {% endif %}
+  {% endif %}
 </head>
 <body class="min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white light-theme">
   {% include '_aurora_bg.html' %}
@@ -378,12 +435,32 @@
           <div>
             <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider">Payment Verified • Unlocked</div>
             <div class="text-sm font-black text-white mt-0.5">{{ unlocked_tx.product_title }}</div>
-            <div class="text-[11px] text-slate-300 mt-0.5 font-mono">Ref: {{ unlocked_tx.tx_ref }} • Download link also sent to your email</div>
+            <div class="text-[11px] text-slate-300 mt-0.5 font-mono">
+              Ref: {{ unlocked_tx.tx_ref }} • Download link also sent to your email
+              {% if unlocked_tx.max_downloads_per_buyer and unlocked_tx.max_downloads_per_buyer > 0 %}
+                • <span id="sfUnlockedDlCount">{{ unlocked_tx.download_count }}</span>/{{ unlocked_tx.max_downloads_per_buyer }} downloads used
+              {% endif %}
+              {% if unlocked_tx.download_expires_at %}
+                • Expires {{ unlocked_tx.download_expires_at[:10] }}
+              {% endif %}
+            </div>
+            {% if unlocked_tx.esign_signed_at %}
+            <div class="text-[10px] font-bold text-emerald-700 mt-0.5">✓ Commercial license signed by {{ unlocked_tx.esign_signer_name or 'Buyer' }} ({{ unlocked_tx.esign_signed_at[:16] }})</div>
+            {% endif %}
           </div>
         </div>
-        <a href="{{ unlocked_tx.download_url }}" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs text-center shadow-lg transition shrink-0">
+        {% if unlocked_tx.require_esign_before_download and not unlocked_tx.esign_signed_at %}
+        <button type="button" id="sfUnlockedEsignBtn" onclick="openUnlockedBannerEsign()" class="w-full sm:w-auto px-6 py-3 rounded-xl font-black text-xs text-center shadow-lg transition shrink-0 keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #ffffff;">
+          Sign License to Unlock Download ✍️
+        </button>
+        <a id="sfUnlockedDownloadBtn" href="{{ unlocked_tx.download_url }}" class="hidden w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs text-center shadow-lg transition shrink-0">
           Download Now ↓
         </a>
+        {% else %}
+        <a id="sfUnlockedDownloadBtn" href="{{ unlocked_tx.download_url }}" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs text-center shadow-lg transition shrink-0">
+          Download Now ↓
+        </a>
+        {% endif %}
       </div>
       {% if unlocked_tx.delivery_access_url or unlocked_tx.delivery_notes or unlocked_tx.sha256_hash %}
       <div class="rounded-2xl border border-emerald-400/30 bg-white/70 p-4 space-y-2.5 text-xs">
@@ -423,8 +500,18 @@
 
     <!-- Creator Profile Hero (ONLY avatar overlaps banner edge; all text sits cleanly below banner) -->
     <section class="obsidian-panel rounded-3xl overflow-hidden">
-      <div class="sf-hero-banner h-32 sm:h-40 relative cover-fallback overflow-hidden">
-        {% if store.banner_url %}
+      <div class="sf-hero-banner h-32 sm:h-44 relative cover-fallback overflow-hidden">
+        {% if store.banner_media_type == 'video' and store.banner_video_url %}
+          <video id="sfHeroVideo" autoplay muted loop playsinline {% if store.banner_url %}poster="{{ store.banner_url }}"{% endif %} class="w-full h-full object-cover opacity-95" onerror="this.style.display='none'; var img=document.getElementById('sfHeroFallbackImg'); if(img) img.classList.remove('hidden');">
+            <source src="{{ store.banner_video_url }}">
+          </video>
+          {% if store.banner_url %}
+          <img id="sfHeroFallbackImg" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="hidden w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
+          {% endif %}
+          <button type="button" id="sfHeroVideoMuteBtn" onclick="toggleHeroBannerVideoMute()" class="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full text-[11px] font-bold shadow-md cursor-pointer transition" style="background: rgba(255,255,255,0.92); color: #0f172a; border: 1px solid #cbd5e1;">
+            🔇 Muted
+          </button>
+        {% elif store.banner_url %}
           <img src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
         {% endif %}
         <div class="sf-banner-scrim absolute inset-0 bg-gradient-to-t from-[#090c16] via-[#090c16]/35 to-transparent"></div>
@@ -718,10 +805,37 @@
     </div>
   </div>
 
+  <!-- Commercial License E-Sign Gate Modal (Light Mode) -->
+  <div id="sfEsignModal" class="hidden fixed inset-0 z-[60] items-center justify-center p-4" style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px);">
+    <div class="w-full max-w-lg rounded-3xl p-6 space-y-4 shadow-2xl" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+      <div class="flex items-start justify-between gap-3 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+        <div>
+          <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #4f46e5;">Commercial License Required</div>
+          <h3 id="sfEsignTitle" class="text-lg font-black mt-0.5" style="color: #0f172a;">Commercial Digital License Agreement</h3>
+        </div>
+        <button type="button" onclick="closeEsignModal()" class="w-8 h-8 rounded-full font-bold cursor-pointer flex items-center justify-center" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">✕</button>
+      </div>
+      <div id="sfEsignBody" class="rounded-2xl p-4 text-xs leading-relaxed whitespace-pre-line max-h-52 overflow-y-auto" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;"></div>
+      <label class="flex items-start gap-2.5 text-xs cursor-pointer select-none" style="color: #0f172a;">
+        <input id="sfEsignAgree" type="checkbox" class="mt-0.5 w-4 h-4 accent-indigo-600 shrink-0">
+        <span>I have read and agree to the commercial license terms above.</span>
+      </label>
+      <div>
+        <label for="sfEsignSignerName" class="block text-xs font-bold mb-1" style="color: #334155;">Type Full Legal Name as Signature</label>
+        <input id="sfEsignSignerName" type="text" maxlength="160" placeholder="e.g. Alex Morgan" class="w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+      </div>
+      <div id="sfEsignError" class="hidden rounded-xl px-3 py-2 text-xs font-semibold" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;"></div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeEsignModal()" class="px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">Cancel</button>
+        <button type="button" id="sfEsignSubmitBtn" onclick="submitEsignLicense()" class="px-5 py-2.5 rounded-xl text-xs font-black keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #ffffff;">Sign &amp; Unlock Download ↓</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Server Data -->
   <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
   <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
-  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product} | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx} | tojson }}</script>
 
   <script>
     const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
@@ -1056,9 +1170,34 @@
           })
         });
         document.getElementById('cmFreeActions').classList.add('hidden');
-        document.getElementById('cmDownloadLink').href = data.download_url;
         document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
         _populateCmDeliveryExtras(data);
+        if (data.require_esign_before_download) {
+          const dlLink = document.getElementById('cmDownloadLink');
+          dlLink.dataset.pendingHref = data.download_url;
+          dlLink.href = '#';
+          dlLink.textContent = 'Sign Commercial License to Download ✍️';
+          dlLink.onclick = function(e) {
+            e.preventDefault();
+            openEsignModal({
+              tx_ref: data.tx_ref,
+              unlock_token: data.unlock_token || '',
+              file_id: activeProduct ? activeProduct.id : '',
+              title: data.esign_license_title || 'Commercial Digital License Agreement',
+              body: data.esign_license_body || 'By signing below, you agree to use this digital asset strictly under the creator\'s commercial license terms.',
+              onSigned: (dlUrl) => {
+                dlLink.href = dlUrl;
+                dlLink.textContent = 'Download File Now ↓';
+                dlLink.onclick = null;
+              }
+            });
+          };
+        } else {
+          const dlLink = document.getElementById('cmDownloadLink');
+          dlLink.href = data.download_url;
+          dlLink.textContent = 'Download File Now ↓';
+          dlLink.onclick = null;
+        }
         document.getElementById('cmUnlockedBox').classList.remove('hidden');
       } catch (err) {
         showCmError(err.message || 'Could not reach server. Please try again.');
@@ -1084,7 +1223,8 @@
             file_id: activeProduct.id,
             buyer_email: email,
             gateway,
-            coupon_code: appliedCoupon ? appliedCoupon.code : ''
+            coupon_code: appliedCoupon ? appliedCoupon.code : '',
+            ref_code: getStoredRefCode()
           })
         });
 
@@ -1131,8 +1271,136 @@
     }
     initStoreTheme();
 
+    // Video Banner Mute/Unmute Toggle
+    function toggleHeroBannerVideoMute() {
+      const vid = document.getElementById('sfHeroVideo');
+      const btn = document.getElementById('sfHeroVideoMuteBtn');
+      if (!vid || !btn) return;
+      vid.muted = !vid.muted;
+      btn.textContent = vid.muted ? '🔇 Muted' : '🔊 Sound On';
+    }
+
+    // 30-day Affiliate Referral Attribution (?ref=CODE)
+    function getStoredRefCode() {
+      try {
+        const m = document.cookie.match(/(?:^|;\s*)zephyr_ref=([^;]+)/);
+        if (m && m[1]) return decodeURIComponent(m[1]).trim().toUpperCase();
+        const ls = localStorage.getItem('zephyr_ref');
+        if (ls) return ls.trim().toUpperCase();
+      } catch (_) {}
+      return '';
+    }
+
+    function captureAndTrackReferral() {
+      try {
+        const refRaw = new URLSearchParams(window.location.search).get('ref') || '';
+        const refCode = refRaw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40);
+        if (!refCode) return;
+        const maxAge = 60 * 60 * 24 * 30;
+        document.cookie = `zephyr_ref=${encodeURIComponent(refCode)}; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
+        localStorage.setItem('zephyr_ref', refCode);
+        const ssKey = `zephyr_ref_tracked_${STORE_META.handle}_${refCode}`;
+        if (!sessionStorage.getItem(ssKey)) {
+          sessionStorage.setItem(ssKey, '1');
+          fetch('/api/storefront/ref-click', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ handle: STORE_META.handle, ref_code: refCode })
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    // Commercial License E-Sign Gate Modal
+    let _activeEsignCtx = null;
+    function openUnlockedBannerEsign() {
+      const tx = STORE_META.unlocked_tx;
+      if (!tx) return;
+      openEsignModal({
+        tx_ref: tx.tx_ref || '',
+        unlock_token: '',
+        file_id: tx.file_id || '',
+        title: tx.esign_license_title || 'Commercial Digital License Agreement',
+        body: tx.esign_license_body || 'By signing below, you agree to use this digital asset strictly under the creator\'s commercial license terms.',
+        onSigned: (dlUrl) => {
+          const signBtn = document.getElementById('sfUnlockedEsignBtn');
+          const dlBtn = document.getElementById('sfUnlockedDownloadBtn');
+          if (signBtn) signBtn.classList.add('hidden');
+          if (dlBtn) { dlBtn.href = dlUrl; dlBtn.classList.remove('hidden'); }
+        }
+      });
+    }
+
+    function openEsignModal(ctx) {
+      _activeEsignCtx = ctx;
+      document.getElementById('sfEsignTitle').textContent = ctx.title || 'Commercial Digital License Agreement';
+      document.getElementById('sfEsignBody').textContent = ctx.body || 'By signing below, you agree to the creator\'s license terms.';
+      document.getElementById('sfEsignAgree').checked = false;
+      document.getElementById('sfEsignSignerName').value = '';
+      const errEl = document.getElementById('sfEsignError');
+      errEl.classList.add('hidden');
+      errEl.textContent = '';
+      const modal = document.getElementById('sfEsignModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEsignModal() {
+      const modal = document.getElementById('sfEsignModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      _activeEsignCtx = null;
+    }
+
+    async function submitEsignLicense() {
+      if (!_activeEsignCtx) return;
+      const errEl = document.getElementById('sfEsignError');
+      const btn = document.getElementById('sfEsignSubmitBtn');
+      const agreed = document.getElementById('sfEsignAgree').checked;
+      const signerName = (document.getElementById('sfEsignSignerName').value || '').trim();
+      errEl.classList.add('hidden');
+      if (!agreed) {
+        errEl.textContent = 'Please check the box agreeing to the license terms.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (signerName.length < 2) {
+        errEl.textContent = 'Please type your full legal name as your signature.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Signing...';
+      try {
+        const data = await _sfSafeFetchJson('/api/store/esign-license', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tx_ref: _activeEsignCtx.tx_ref,
+            unlock_token: _activeEsignCtx.unlock_token,
+            file_id: _activeEsignCtx.file_id,
+            signer_name: signerName,
+            agreed: true
+          })
+        });
+        const cb = _activeEsignCtx.onSigned;
+        closeEsignModal();
+        if (typeof cb === 'function') cb(data.download_url);
+        if (data.download_url) {
+          window.location.href = data.download_url;
+        }
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not record signature. Please try again.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign & Unlock Download ↓';
+      }
+    }
+
     // Auto-open product modal when ?product={file_id} is in URL (Direct Buy Link)
     window.addEventListener('DOMContentLoaded', () => {
+      captureAndTrackReferral();
       renderRegionToggle();
       const targetProd = STORE_META.preselect_product || new URLSearchParams(window.location.search).get('product');
       if (targetProd) {

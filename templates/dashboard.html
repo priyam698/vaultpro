@@ -1325,24 +1325,58 @@ body {
             <label class="block font-bold text-slate-300 mb-1.5">External Main Store / Website URL</label>
             <input id="sfWebsiteUrl" type="url" placeholder="https://yourstore.com" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
           </div>
-          <div class="sm:col-span-2 space-y-2">
-            <label class="block font-bold text-slate-300">Banner Image URL (optional)</label>
-            <div class="flex items-center gap-2">
-              <input id="sfBannerUrl" type="text"
-                     oninput="onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')"
-                     onpaste="setTimeout(() => onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn', true), 40)"
-                     onblur="onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn', true)"
-                     placeholder="Paste any image, webpage, or short link — or upload from PC"
-                     class="flex-1 rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
-              <input id="sfBannerFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStorefrontMediaFile(this, 'sfBannerUrl', 'sfBannerUploadBtn', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')">
-              <button type="button" id="sfBannerUploadBtn" onclick="document.getElementById('sfBannerFileInput').click()" class="shrink-0 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white text-xs font-bold transition cursor-pointer">
-                Upload Banner
-              </button>
+          <div class="sm:col-span-2 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="block font-bold" style="color: #0f172a;">Storefront Banner Media</label>
+              <div class="inline-flex items-center p-1 rounded-xl text-[11px] font-bold" style="background: #f1f5f9; border: 1px solid #e2e8f0;">
+                <button type="button" id="sfBannerTabImage" onclick="setBannerMediaMode('image')" class="px-3 py-1 rounded-lg cursor-pointer transition" style="background: #4f46e5; color: #ffffff;">
+                  Image Banner
+                </button>
+                <button type="button" id="sfBannerTabVideo" onclick="setBannerMediaMode('video')" class="px-3 py-1 rounded-lg cursor-pointer transition flex items-center gap-1" style="background: transparent; color: #334155;">
+                  <span>Video Banner</span>
+                  <span id="sfVideoLockBadge" class="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold" style="background: #fef3c7; border: 1px solid #fde68a; color: #92400e;">🔒 Plus</span>
+                </button>
+              </div>
             </div>
-            <div id="sfBannerPreviewWrap" class="hidden rounded-xl overflow-hidden border border-indigo-400/25 bg-[#FBFAFF] p-1">
-              <img id="sfBannerPreviewImg" src="" alt="Banner preview" referrerpolicy="no-referrer" class="w-full h-24 object-cover rounded-lg">
+            <input type="hidden" id="sfBannerMediaType" value="image">
+
+            <!-- Image Banner Controls -->
+            <div id="sfBannerImagePanel" class="space-y-2">
+              <div class="flex items-center gap-2">
+                <input id="sfBannerUrl" type="text"
+                       oninput="onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')"
+                       onpaste="setTimeout(() => onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn', true), 40)"
+                       onblur="onStorefrontUrlInput('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn', true)"
+                       placeholder="Paste any image, webpage, or short link — or upload from PC"
+                       class="flex-1 rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+                <input id="sfBannerFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStorefrontMediaFile(this, 'sfBannerUrl', 'sfBannerUploadBtn', 'sfBannerPreviewImg', 'sfBannerPreviewWarn')">
+                <button type="button" id="sfBannerUploadBtn" onclick="document.getElementById('sfBannerFileInput').click()" class="shrink-0 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 keep-white text-white text-xs font-bold transition cursor-pointer">
+                  Upload Banner
+                </button>
+              </div>
+              <div id="sfBannerPreviewWrap" class="hidden rounded-xl overflow-hidden border border-indigo-400/25 bg-[#FBFAFF] p-1">
+                <img id="sfBannerPreviewImg" src="" alt="Banner preview" referrerpolicy="no-referrer" class="w-full h-24 object-cover rounded-lg">
+              </div>
+              <p id="sfBannerPreviewWarn" class="hidden text-[11px] font-semibold leading-snug"></p>
             </div>
-            <p id="sfBannerPreviewWarn" class="hidden text-[11px] font-semibold leading-snug"></p>
+
+            <!-- Video Banner Controls (Plus & Pro Only) -->
+            <div id="sfBannerVideoPanel" class="hidden space-y-2 rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input id="sfBannerVideoUrl" type="url" oninput="updateVideoBannerPreview()" placeholder="Direct .mp4 / .webm video URL or upload below (max 50 MB)" class="flex-1 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                <input id="sfBannerVideoInput" type="file" accept="video/mp4,video/webm" class="hidden" onchange="uploadBannerVideoFile(this)">
+                <button type="button" id="sfBannerVideoUploadBtn" onclick="document.getElementById('sfBannerVideoInput').click()" class="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-bold keep-white cursor-pointer transition" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">
+                  Upload Video Banner
+                </button>
+              </div>
+              <div id="sfBannerVideoPreviewWrap" class="hidden relative rounded-xl overflow-hidden" style="border: 1px solid #cbd5e1; background: #0f172a;">
+                <video id="sfBannerVideoPreview" autoplay muted loop playsinline class="w-full h-28 object-cover"></video>
+                <button type="button" id="sfBannerVideoMuteBtn" onclick="toggleDashboardBannerVideoMute()" class="absolute bottom-2 right-2 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer" style="background: rgba(255,255,255,0.92); color: #0f172a; border: 1px solid #cbd5e1;">
+                  🔇 Muted
+                </button>
+              </div>
+              <p id="sfBannerVideoStatus" class="text-[11px] font-medium" style="color: #475569;">Supports direct .mp4 / .webm videos up to 50 MB. Automatically plays muted and looped with image poster fallback.</p>
+            </div>
           </div>
           <div class="sm:col-span-2">
             <label class="block font-bold text-slate-300 mb-1.5">Bio</label>
@@ -1460,12 +1494,109 @@ body {
                   <th class="py-2 px-2">Gateway</th>
                   <th class="py-2 px-2">Amount</th>
                   <th class="py-2 px-2">Status</th>
+                  <th class="py-2 px-2 text-right">Downloads</th>
                 </tr>
               </thead>
               <tbody id="sfLedgerTableBody" class="divide-y divide-white/5">
-                <tr><td colspan="5" class="py-6 text-center text-slate-400">No orders or leads yet.</td></tr>
+                <tr><td colspan="6" class="py-6 text-center text-slate-400">No orders or leads yet.</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Pro Suite: Affiliate & Referral Tracking + Custom Domain & Ad Pixels -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- Affiliate & Referral Tracking (Pro Only) -->
+        <div class="rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+            <div>
+              <h3 class="text-sm font-black flex items-center gap-2" style="color: #0f172a;">
+                <span>🤝</span><span>Affiliate &amp; Referral Tracking</span>
+              </h3>
+              <p class="text-[11px] mt-0.5" style="color: #475569;">Track partner links (`?ref=CODE`), clicks, conversions &amp; commissions owed.</p>
+            </div>
+            <button type="button" id="sfAffLockBadge" onclick="openPlansModal()" class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold cursor-pointer" style="background: #fef3c7; border: 1px solid #fde68a; color: #92400e;">🔒 Pro</button>
+          </div>
+
+          <div id="sfAffLockedNote" class="hidden rounded-2xl p-4 text-xs flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #475569;">
+            <span>Upgrade to <strong style="color: #0f172a;">Zephyr Pro</strong> to recruit affiliates, generate `?ref=` links, and track commission payouts automatically.</span>
+            <button type="button" onclick="openPlansModal()" class="px-3.5 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Pro</button>
+          </div>
+
+          <div id="sfAffControls" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <input id="sfAffName" type="text" placeholder="Partner Name" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <input id="sfAffEmail" type="email" placeholder="Partner Email (optional)" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <input id="sfAffCode" type="text" placeholder="Code e.g. ALEX20" class="rounded-xl px-3 py-2 font-mono uppercase focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <input id="sfAffPct" type="number" min="1" max="90" step="0.5" value="20" placeholder="Commission %" class="rounded-xl px-3 py-2 font-mono focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+            <button type="button" id="sfAffAddBtn" onclick="createStorefrontAffiliate()" class="px-4 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">+ Add Affiliate Partner</button>
+            <p id="sfAffMsg" class="hidden text-[11px] font-semibold"></p>
+            <div class="overflow-x-auto max-h-60 overflow-y-auto">
+              <table class="w-full text-left text-[11px]">
+                <thead>
+                  <tr style="border-bottom: 1px solid #e2e8f0; color: #64748b;" class="font-mono text-[10px] uppercase">
+                    <th class="py-2 pr-2">Partner / Link</th>
+                    <th class="py-2 px-1">Clicks</th>
+                    <th class="py-2 px-1">Sales</th>
+                    <th class="py-2 px-1">Owed</th>
+                    <th class="py-2 pl-1 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="sfAffTableBody">
+                  <tr><td colspan="5" class="py-4 text-center" style="color: #64748b;">No affiliates added yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Custom Storefront Domain & Ad Conversion Pixels (Pro Only) -->
+        <div class="rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+            <div>
+              <h3 class="text-sm font-black flex items-center gap-2" style="color: #0f172a;">
+                <span>🌐</span><span>Custom Domain &amp; Ad Pixels</span>
+              </h3>
+              <p class="text-[11px] mt-0.5" style="color: #475569;">Serve your store on your own domain with Meta, GA4 &amp; TikTok conversion tracking.</p>
+            </div>
+            <button type="button" id="sfDomainLockBadge" onclick="openPlansModal()" class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold cursor-pointer" style="background: #fef3c7; border: 1px solid #fde68a; color: #92400e;">🔒 Pro</button>
+          </div>
+
+          <div id="sfDomainLockedNote" class="hidden rounded-2xl p-4 text-xs flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #475569;">
+            <span>Upgrade to <strong style="color: #0f172a;">Zephyr Pro</strong> to connect your custom domain and fire Meta, GA4 &amp; TikTok purchase pixels.</span>
+            <button type="button" onclick="openPlansModal()" class="px-3.5 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Pro</button>
+          </div>
+
+          <div id="sfDomainControls" class="space-y-3 text-xs">
+            <div class="rounded-xl p-3 text-[11px]" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
+              <strong>DNS Setup:</strong> Add a <code class="font-mono font-bold">CNAME</code> record pointing your subdomain (e.g. <code class="font-mono">store.yourdomain.com</code>) to <code class="font-mono font-bold">zephyr-drive.onrender.com</code>.
+            </div>
+            <div>
+              <label class="block font-bold mb-1" style="color: #334155;">Custom Storefront Domain</label>
+              <input id="sfCustomDomain" type="text" placeholder="store.yourdomain.com" class="w-full rounded-xl px-3.5 py-2 font-mono focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label class="block font-bold mb-1" style="color: #334155;">Meta Pixel ID</label>
+                <input id="sfMetaPixelId" type="text" placeholder="123456789012345" class="w-full rounded-xl px-3 py-2 font-mono focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              </div>
+              <div>
+                <label class="block font-bold mb-1" style="color: #334155;">GA4 ID</label>
+                <input id="sfGa4Id" type="text" placeholder="G-XXXXXXXXXX" class="w-full rounded-xl px-3 py-2 font-mono uppercase focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              </div>
+              <div>
+                <label class="block font-bold mb-1" style="color: #334155;">TikTok Pixel ID</label>
+                <input id="sfTiktokPixelId" type="text" placeholder="C123456789ABCD" class="w-full rounded-xl px-3 py-2 font-mono uppercase focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span id="sfDomainMsg" class="hidden text-[11px] font-semibold"></span>
+              <button type="button" id="sfDomainSaveBtn" onclick="saveStorefrontDomainPixels()" class="ml-auto px-4 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Domain &amp; Pixels</button>
+            </div>
           </div>
         </div>
 
@@ -6468,6 +6599,42 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
       </details>
 
+      <!-- Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro) -->
+      <details id="spLicenseGuardDetails" class="rounded-2xl p-3.5 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+        <summary class="cursor-pointer font-bold text-xs flex items-center justify-between gap-2 select-none" style="color: #0f172a;">
+          <span>🛡️ Download Limits &amp; E-Sign Commercial License</span>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded-full" style="background: #eef2ff; color: #4338ca;">Micro / Pro</span>
+        </summary>
+        <div class="pt-3 space-y-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="flex items-center justify-between font-bold mb-1" style="color: #334155;">
+                <span>Max Downloads / Buyer</span>
+                <span id="spDlGuardLock" class="text-[9px] font-mono px-1.5 py-0.5 rounded-full" style="background: #fef3c7; color: #92400e;">🔒 Micro</span>
+              </label>
+              <input id="spMaxDownloads" type="number" min="0" max="1000" value="0" placeholder="0 = Unlimited" class="w-full rounded-xl px-3 py-2 font-mono focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+            <div>
+              <label class="block font-bold mb-1" style="color: #334155;">Link Expiry (Hours)</label>
+              <input id="spExpiryHours" type="number" min="0" max="8760" value="168" placeholder="168 = 7 days (0 = never)" class="w-full rounded-xl px-3 py-2 font-mono focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+          </div>
+          <div class="rounded-xl p-3 space-y-2" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <label class="flex items-center justify-between cursor-pointer gap-2">
+              <span class="font-bold flex items-center gap-1.5" style="color: #0f172a;">
+                <span>Require E-Sign License Before Download</span>
+                <span id="spEsignLock" class="text-[9px] font-mono px-1.5 py-0.5 rounded-full" style="background: #fef3c7; color: #92400e;">🔒 Pro</span>
+              </span>
+              <input id="spRequireEsign" type="checkbox" onchange="toggleSpEsignFields()" class="accent-indigo-600 w-4 h-4">
+            </label>
+            <div id="spEsignFieldsWrap" class="hidden space-y-2 pt-2" style="border-top: 1px solid #e2e8f0;">
+              <input id="spLicenseTitle" type="text" maxlength="180" placeholder="Commercial Digital License Agreement" class="w-full rounded-xl px-3 py-2 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <textarea id="spLicenseBody" rows="3" maxlength="6000" placeholder="Enter your license terms (redistribution rules, allowed projects, seat count)..." class="w-full rounded-xl px-3 py-2 focus:outline-none resize-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+            </div>
+          </div>
+        </div>
+      </details>
+
       <div id="spErrorBox" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-rose-300 font-semibold"></div>
 
       <div class="flex flex-wrap gap-2 pt-1">
@@ -6703,7 +6870,7 @@ async function loadStorefrontManager() {
   } catch (ledErr) {
     sfState.ledger = [];
     if (lBody) {
-      lBody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-rose-500 font-semibold">Failed to load ledger: ${sfEscape(ledErr.message)}</td></tr>`;
+      lBody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-rose-500 font-semibold">Failed to load ledger: ${sfEscape(ledErr.message)}</td></tr>`;
     }
     console.warn('Storefront ledger load error:', ledErr);
   }
@@ -6746,6 +6913,42 @@ function renderStorefrontManager() {
     payoutHint.textContent = 'Free tier: $0 Lead Magnets active';
   }
 
+  // Feature flags & lock badges (server-enforced plan gates)
+  const feats = sfState.features || {};
+  const setBadgeUnlocked = (id, unlocked, lockedLabel) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (unlocked) {
+      el.textContent = '✓ Unlocked';
+      el.style.background = '#dcfce7';
+      el.style.border = '1px solid #86efac';
+      el.style.color = '#166534';
+    } else {
+      el.textContent = lockedLabel;
+      el.style.background = '#fef3c7';
+      el.style.border = '1px solid #fde68a';
+      el.style.color = '#92400e';
+    }
+  };
+  setBadgeUnlocked('sfVideoLockBadge', Boolean(feats.video_banner), '🔒 Plus');
+  setBadgeUnlocked('sfAffLockBadge', Boolean(feats.affiliates), '🔒 Pro');
+  setBadgeUnlocked('sfDomainLockBadge', Boolean(feats.custom_domain_pixels), '🔒 Pro');
+  setBadgeUnlocked('spDlGuardLock', Boolean(feats.download_guard), '🔒 Micro');
+  setBadgeUnlocked('spEsignLock', Boolean(feats.commercial_esign), '🔒 Pro');
+
+  const affLocked = document.getElementById('sfAffLockedNote');
+  const affControls = document.getElementById('sfAffControls');
+  if (affLocked && affControls) {
+    affLocked.classList.toggle('hidden', Boolean(feats.affiliates));
+    affControls.classList.toggle('hidden', !Boolean(feats.affiliates));
+  }
+  const domLocked = document.getElementById('sfDomainLockedNote');
+  const domControls = document.getElementById('sfDomainControls');
+  if (domLocked && domControls) {
+    domLocked.classList.toggle('hidden', Boolean(feats.custom_domain_pixels));
+    domControls.classList.toggle('hidden', !Boolean(feats.custom_domain_pixels));
+  }
+
   // Profile fields
   if (sfState.store) {
     document.getElementById('sfHandle').value = sfState.store.handle || '';
@@ -6757,12 +6960,35 @@ function renderStorefrontManager() {
     document.getElementById('sfBio').value = sfState.store.bio || '';
     document.getElementById('sfIsPublished').checked = Boolean(sfState.store.is_published);
 
+    const bTypeEl = document.getElementById('sfBannerMediaType');
+    const bVidEl = document.getElementById('sfBannerVideoUrl');
+    const desiredMode = (sfState.store.banner_media_type === 'video' && feats.video_banner) ? 'video' : 'image';
+    if (bTypeEl) bTypeEl.value = desiredMode;
+    if (bVidEl) bVidEl.value = sfState.store.banner_video_url || '';
+    setBannerMediaMode(desiredMode, true);
+    updateVideoBannerPreview();
+
+    const cdEl = document.getElementById('sfCustomDomain');
+    const mpEl = document.getElementById('sfMetaPixelId');
+    const gaEl = document.getElementById('sfGa4Id');
+    const ttEl = document.getElementById('sfTiktokPixelId');
+    if (cdEl) cdEl.value = sfState.store.custom_domain || '';
+    if (mpEl) mpEl.value = sfState.store.meta_pixel_id || '';
+    if (gaEl) gaEl.value = sfState.store.ga4_measurement_id || '';
+    if (ttEl) ttEl.value = sfState.store.tiktok_pixel_id || '';
+
     const storeUrl = `/store/@${encodeURIComponent(sfState.store.handle)}`;
     const liveBtn = document.getElementById('sfOpenLiveLink');
     liveBtn.href = storeUrl;
     liveBtn.classList.remove('hidden');
     document.getElementById('quickViewLiveStoreBtn').href = storeUrl;
     document.getElementById('quickStoreLinkBar').classList.remove('hidden');
+  } else {
+    setBannerMediaMode('image', true);
+  }
+
+  if (feats.affiliates) {
+    loadStorefrontAffiliates();
   }
 
   // Products table
@@ -6806,24 +7032,314 @@ function renderStorefrontManager() {
   const lBody = document.getElementById('sfLedgerTableBody');
   const orders = sfState.ledger || [];
   if (!orders.length) {
-    lBody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">No orders or leads captured yet.</td></tr>`;
+    lBody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">No orders or leads captured yet.</td></tr>`;
   } else {
     lBody.innerHTML = orders.map(o => {
       const sym = o.currency === 'INR' ? '₹' : '$';
       const amtText = o.gateway === 'free' ? '$0 FREE' : `${sym}${Number(o.amount || 0).toFixed(2)}`;
       const statusCls = (o.status === 'paid' || o.status === 'completed') ? 'text-emerald-300 bg-emerald-500/15' : 'text-amber-300 bg-amber-500/15';
+      const dlCount = Number(o.download_count || 0);
+      const dlMax = Number(o.max_downloads_per_buyer || 0);
+      const dlLabel = dlMax > 0 ? `${dlCount}/${dlMax}` : `${dlCount} DL`;
+      const dlAtLimit = dlMax > 0 && dlCount >= dlMax;
+      const esignPill = o.esign_signed_at ? `<div class="text-[9px] font-bold text-emerald-600" title="Signed by ${sfEscape(o.esign_signer_name || 'Buyer')}">✓ Signed</div>` : '';
+      const refPill = o.ref_code ? `<div class="text-[9px] font-mono text-indigo-600">ref: ${sfEscape(o.ref_code)}</div>` : '';
+      const resetBtn = (o.id && (o.status === 'paid' || o.status === 'completed'))
+        ? `<button type="button" onclick="resetBuyerDownloads(${Number(o.id)}, this)" class="px-2 py-0.5 rounded-md text-[9px] font-bold cursor-pointer transition" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;" title="Reset buyer download counter &amp; extend expiry">Reset DL</button>`
+        : '';
       return `
       <tr class="hover:bg-white/[0.02]">
         <td class="py-2 px-2">
           <div class="font-semibold text-white">${sfEscape(o.buyer_email)}</div>
           <div class="text-[9px] font-mono text-slate-500">${sfEscape(o.created_at)}</div>
+          ${refPill}
         </td>
         <td class="py-2 px-2 text-slate-300 truncate max-w-[140px]">${sfEscape(o.product_title)}</td>
         <td class="py-2 px-2 font-mono uppercase text-sky-300">${sfEscape(o.gateway)}</td>
         <td class="py-2 px-2 font-mono font-bold text-white">${amtText}${o.coupon_code ? ` <span class="text-[9px] text-indigo-300">(${sfEscape(o.coupon_code)})</span>` : ''}</td>
-        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded font-bold uppercase text-[9px] ${statusCls}">${sfEscape(o.status)}</span></td>
+        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded font-bold uppercase text-[9px] ${statusCls}">${sfEscape(o.status)}</span>${esignPill}</td>
+        <td class="py-2 px-2 text-right whitespace-nowrap space-y-1">
+          <div class="text-[10px] font-mono font-bold ${dlAtLimit ? 'text-rose-600' : 'text-slate-600'}">${dlLabel}</div>
+          ${resetBtn}
+        </td>
       </tr>`;
     }).join('');
+  }
+}
+
+function setBannerMediaMode(mode, silent) {
+  const feats = sfState.features || {};
+  if (mode === 'video' && !feats.video_banner && !silent) {
+    if (typeof openPlansModal === 'function') openPlansModal();
+    return;
+  }
+  const actual = (mode === 'video' && feats.video_banner) ? 'video' : 'image';
+  const hiddenEl = document.getElementById('sfBannerMediaType');
+  const imgPanel = document.getElementById('sfBannerImagePanel');
+  const vidPanel = document.getElementById('sfBannerVideoPanel');
+  const tabImg = document.getElementById('sfBannerTabImage');
+  const tabVid = document.getElementById('sfBannerTabVideo');
+  if (hiddenEl) hiddenEl.value = actual;
+  if (imgPanel) imgPanel.classList.toggle('hidden', actual === 'video');
+  if (vidPanel) vidPanel.classList.toggle('hidden', actual !== 'video');
+  if (tabImg && tabVid) {
+    if (actual === 'video') {
+      tabVid.style.background = '#4f46e5';
+      tabVid.style.color = '#ffffff';
+      tabImg.style.background = 'transparent';
+      tabImg.style.color = '#334155';
+    } else {
+      tabImg.style.background = '#4f46e5';
+      tabImg.style.color = '#ffffff';
+      tabVid.style.background = 'transparent';
+      tabVid.style.color = '#334155';
+    }
+  }
+}
+
+function updateVideoBannerPreview() {
+  const url = (document.getElementById('sfBannerVideoUrl')?.value || '').trim();
+  const wrap = document.getElementById('sfBannerVideoPreviewWrap');
+  const vid = document.getElementById('sfBannerVideoPreview');
+  if (!wrap || !vid) return;
+  if (!url || (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('/'))) {
+    wrap.classList.add('hidden');
+    vid.removeAttribute('src');
+    return;
+  }
+  if (vid.getAttribute('src') !== url) {
+    vid.setAttribute('src', url);
+    try { vid.load(); } catch (_) {}
+  }
+  wrap.classList.remove('hidden');
+}
+
+function toggleDashboardBannerVideoMute() {
+  const vid = document.getElementById('sfBannerVideoPreview');
+  const btn = document.getElementById('sfBannerVideoMuteBtn');
+  if (!vid || !btn) return;
+  vid.muted = !vid.muted;
+  btn.textContent = vid.muted ? '🔇 Muted' : '🔊 Sound On';
+}
+
+async function uploadBannerVideoFile(input) {
+  const file = input?.files?.[0];
+  const statusEl = document.getElementById('sfBannerVideoStatus');
+  const btn = document.getElementById('sfBannerVideoUploadBtn');
+  if (!file) return;
+  if (!(sfState.features || {}).video_banner) {
+    if (typeof openPlansModal === 'function') openPlansModal();
+    input.value = '';
+    return;
+  }
+  if (file.size > 50 * 1024 * 1024) {
+    if (statusEl) { statusEl.style.color = '#be123c'; statusEl.textContent = 'Video exceeds 50 MB limit. Compress to .mp4 or .webm and try again.'; }
+    input.value = '';
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
+  if (statusEl) { statusEl.style.color = '#4338ca'; statusEl.textContent = 'Uploading video banner to Cloudflare R2...'; }
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (currentUserId || localStorage.getItem('user_email')) {
+      fd.append('user_id', currentUserId || localStorage.getItem('user_email'));
+    }
+    const res = await fetch('/api/storefront/upload-banner-video', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders(),
+      body: fd
+    });
+    const data = await _dashSafeJson(res, 'Could not upload banner video');
+    const urlEl = document.getElementById('sfBannerVideoUrl');
+    if (urlEl) urlEl.value = data.url;
+    setBannerMediaMode('video', true);
+    updateVideoBannerPreview();
+    if (statusEl) { statusEl.style.color = '#047857'; statusEl.textContent = '✓ Video uploaded! Click "Save Storefront Settings" to publish.'; }
+  } catch (err) {
+    if (statusEl) { statusEl.style.color = '#be123c'; statusEl.textContent = err.message || 'Upload failed.'; }
+  } finally {
+    input.value = '';
+    if (btn) { btn.disabled = false; btn.textContent = 'Upload Video Banner'; }
+  }
+}
+
+function toggleSpEsignFields() {
+  const chk = document.getElementById('spRequireEsign');
+  const wrap = document.getElementById('spEsignFieldsWrap');
+  if (!chk || !wrap) return;
+  if (chk.checked && !(sfState.features || {}).commercial_esign) {
+    chk.checked = false;
+    if (typeof openPlansModal === 'function') openPlansModal();
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.toggle('hidden', !chk.checked);
+}
+
+async function resetBuyerDownloads(orderId, btn) {
+  if (!orderId) return;
+  const orig = btn ? btn.textContent : 'Reset DL';
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  try {
+    const res = await fetch(`/api/storefront/orders/${encodeURIComponent(orderId)}/reset-downloads`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') })
+    });
+    await _dashSafeJson(res, 'Could not reset downloads');
+    const ord = (sfState.ledger || []).find(o => Number(o.id) === Number(orderId));
+    if (ord) ord.download_count = 0;
+    renderStorefrontManager();
+  } catch (err) {
+    alert(err.message || 'Could not reset downloads');
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+}
+
+async function loadStorefrontAffiliates() {
+  const tbody = document.getElementById('sfAffTableBody');
+  if (!tbody || !(sfState.features || {}).affiliates) return;
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  try {
+    const res = await fetch(`/api/storefront/affiliates?user_id=${encodeURIComponent(uid)}`, {
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
+    const data = await _dashSafeJson(res, 'Could not load affiliates');
+    const rows = data.affiliates || [];
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center" style="color: #64748b;">No affiliates added yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map(a => `
+      <tr style="border-bottom: 1px solid #f1f5f9;">
+        <td class="py-2 pr-2">
+          <div class="font-bold" style="color: #0f172a;">${sfEscape(a.affiliate_name)} <span class="text-[10px] font-mono px-1.5 py-0.5 rounded" style="background: #eef2ff; color: #3730a3;">${sfEscape(a.commission_percent)}%</span></div>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <code class="text-[10px] font-mono" style="color: #475569;">?ref=${sfEscape(a.ref_code)}</code>
+            <button type="button" onclick="copyAffiliateLink('${sfEscape(a.ref_code)}')" class="text-[9px] font-bold cursor-pointer underline" style="color: #4f46e5;">Copy</button>
+          </div>
+        </td>
+        <td class="py-2 px-1 font-mono" style="color: #334155;">${Number(a.clicks || 0)}</td>
+        <td class="py-2 px-1 font-mono" style="color: #334155;">${Number(a.conversions || 0)}</td>
+        <td class="py-2 px-1 font-mono font-bold" style="color: ${Number(a.total_commission_owed || 0) > 0 ? '#047857' : '#64748b'};">$${Number(a.total_commission_owed || 0).toFixed(2)}</td>
+        <td class="py-2 pl-1 text-right whitespace-nowrap space-x-1">
+          ${Number(a.total_commission_owed || 0) > 0 ? `<button type="button" onclick="markAffiliatePaid(${Number(a.id)}, this)" class="px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;">Mark Paid</button>` : ''}
+          <button type="button" onclick="deleteStorefrontAffiliate(${Number(a.id)})" class="px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Del</button>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center" style="color: #be123c;">${sfEscape(err.message)}</td></tr>`;
+  }
+}
+
+function copyAffiliateLink(refCode) {
+  const handle = (sfState.store?.handle || document.getElementById('sfHandle')?.value || '').trim().replace(/^@/, '');
+  if (!handle) { alert('Save your @handle first.'); return; }
+  const url = `${window.location.origin}/store/@${handle}?ref=${encodeURIComponent(refCode)}`;
+  navigator.clipboard?.writeText(url).then(() => alert(`Affiliate link copied!\n${url}`)).catch(() => prompt('Affiliate link:', url));
+}
+
+async function createStorefrontAffiliate() {
+  const msgEl = document.getElementById('sfAffMsg');
+  const btn = document.getElementById('sfAffAddBtn');
+  if (msgEl) msgEl.classList.add('hidden');
+  const affiliate_name = (document.getElementById('sfAffName')?.value || '').trim();
+  const affiliate_email = (document.getElementById('sfAffEmail')?.value || '').trim();
+  const ref_code = (document.getElementById('sfAffCode')?.value || '').trim().toUpperCase();
+  const commission_percent = Number(document.getElementById('sfAffPct')?.value || 20);
+  if (!affiliate_name || !ref_code) {
+    if (msgEl) { msgEl.style.color = '#be123c'; msgEl.textContent = 'Enter both Partner Name and Referral Code.'; msgEl.classList.remove('hidden'); }
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Adding...'; }
+  try {
+    const res = await fetch('/api/storefront/affiliates', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email'), affiliate_name, affiliate_email, ref_code, commission_percent })
+    });
+    await _dashSafeJson(res, 'Could not add affiliate');
+    document.getElementById('sfAffName').value = '';
+    document.getElementById('sfAffEmail').value = '';
+    document.getElementById('sfAffCode').value = '';
+    if (msgEl) { msgEl.style.color = '#047857'; msgEl.textContent = `✓ Partner ${ref_code} added!`; msgEl.classList.remove('hidden'); }
+    await loadStorefrontAffiliates();
+  } catch (err) {
+    if (msgEl) { msgEl.style.color = '#be123c'; msgEl.textContent = err.message; msgEl.classList.remove('hidden'); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '+ Add Affiliate Partner'; }
+  }
+}
+
+async function markAffiliatePaid(affId, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  try {
+    const res = await fetch(`/api/storefront/affiliates/${encodeURIComponent(affId)}/mark-paid`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') })
+    });
+    await _dashSafeJson(res, 'Could not mark affiliate paid');
+    await loadStorefrontAffiliates();
+  } catch (err) {
+    alert(err.message);
+    if (btn) { btn.disabled = false; btn.textContent = 'Mark Paid'; }
+  }
+}
+
+async function deleteStorefrontAffiliate(affId) {
+  if (!confirm('Remove this affiliate partner?')) return;
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  try {
+    const res = await fetch(`/api/storefront/affiliates/${encodeURIComponent(affId)}?user_id=${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: _getDashAuthHeaders()
+    });
+    await _dashSafeJson(res, 'Could not delete affiliate');
+    await loadStorefrontAffiliates();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function saveStorefrontDomainPixels() {
+  const msgEl = document.getElementById('sfDomainMsg');
+  const btn = document.getElementById('sfDomainSaveBtn');
+  if (msgEl) msgEl.classList.add('hidden');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  try {
+    const res = await fetch('/api/storefront/domain-pixels', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        user_id: currentUserId || localStorage.getItem('user_email'),
+        custom_domain: (document.getElementById('sfCustomDomain')?.value || '').trim(),
+        meta_pixel_id: (document.getElementById('sfMetaPixelId')?.value || '').trim(),
+        ga4_measurement_id: (document.getElementById('sfGa4Id')?.value || '').trim().toUpperCase(),
+        tiktok_pixel_id: (document.getElementById('sfTiktokPixelId')?.value || '').trim().toUpperCase()
+      })
+    });
+    const data = await _dashSafeJson(res, 'Could not save domain & pixels');
+    if (sfState.store) {
+      sfState.store.custom_domain = data.custom_domain || '';
+      sfState.store.meta_pixel_id = data.meta_pixel_id || '';
+      sfState.store.ga4_measurement_id = data.ga4_measurement_id || '';
+      sfState.store.tiktok_pixel_id = data.tiktok_pixel_id || '';
+    }
+    if (msgEl) { msgEl.style.color = '#047857'; msgEl.textContent = '✓ Domain & pixels saved!'; msgEl.classList.remove('hidden'); }
+  } catch (err) {
+    if (msgEl) { msgEl.style.color = '#be123c'; msgEl.textContent = err.message; msgEl.classList.remove('hidden'); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Domain & Pixels'; }
   }
 }
 
@@ -6853,6 +7369,8 @@ async function saveStorefrontProfile() {
         headline: document.getElementById('sfHeadline').value,
         external_website_url: document.getElementById('sfWebsiteUrl').value,
         banner_url: document.getElementById('sfBannerUrl').value,
+        banner_media_type: document.getElementById('sfBannerMediaType')?.value || 'image',
+        banner_video_url: (document.getElementById('sfBannerVideoUrl')?.value || '').trim(),
         bio: document.getElementById('sfBio').value,
         is_published: document.getElementById('sfIsPublished').checked
       })
@@ -7247,6 +7765,26 @@ function openStoreProductModal(fileId) {
   if (detailsEl) {
     detailsEl.open = Boolean((file.product_type && file.product_type !== 'file') || file.platform_tags || file.version_label || file.sha256_hash || file.delivery_access_url || file.delivery_notes);
   }
+  const spMaxEl = document.getElementById('spMaxDownloads');
+  const spExpEl = document.getElementById('spExpiryHours');
+  const spEsignChk = document.getElementById('spRequireEsign');
+  const spLicTitle = document.getElementById('spLicenseTitle');
+  const spLicBody = document.getElementById('spLicenseBody');
+  const feats = sfState.features || {};
+  if (spMaxEl) {
+    spMaxEl.value = String(Number(file.max_downloads_per_buyer || 0));
+    spMaxEl.disabled = !Boolean(feats.download_guard);
+    spMaxEl.title = feats.download_guard ? '0 = Unlimited downloads' : 'Upgrade to Zephyr Micro+ to cap downloads per buyer';
+  }
+  if (spExpEl) spExpEl.value = String(file.download_link_expiry_hours ?? 168);
+  if (spEsignChk) spEsignChk.checked = Boolean(file.require_esign_before_download && feats.commercial_esign);
+  if (spLicTitle) spLicTitle.value = file.esign_license_title || 'Commercial Digital License Agreement';
+  if (spLicBody) spLicBody.value = file.esign_license_body || '';
+  toggleSpEsignFields();
+  const guardDetailsEl = document.getElementById('spLicenseGuardDetails');
+  if (guardDetailsEl) {
+    guardDetailsEl.open = Boolean(Number(file.max_downloads_per_buyer || 0) > 0 || file.require_esign_before_download);
+  }
   document.getElementById('spErrorBox').classList.add('hidden');
   onSpCurrencyChange();
   toggleSpPriceInput();
@@ -7319,7 +7857,12 @@ async function saveStoreProduct() {
         version_label: (document.getElementById('spVersionLabel')?.value || '').trim(),
         sha256_hash: (document.getElementById('spSha256Hash')?.value || '').trim(),
         delivery_access_url: (document.getElementById('spDeliveryAccessUrl')?.value || '').trim(),
-        delivery_notes: (document.getElementById('spDeliveryNotes')?.value || '').trim()
+        delivery_notes: (document.getElementById('spDeliveryNotes')?.value || '').trim(),
+        max_downloads_per_buyer: Number(document.getElementById('spMaxDownloads')?.value || 0),
+        download_link_expiry_hours: Number(document.getElementById('spExpiryHours')?.value ?? 168),
+        require_esign_before_download: Boolean(document.getElementById('spRequireEsign')?.checked),
+        esign_license_title: (document.getElementById('spLicenseTitle')?.value || '').trim(),
+        esign_license_body: (document.getElementById('spLicenseBody')?.value || '').trim()
       })
     });
     const data = await res.json();
