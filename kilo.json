@@ -1,0 +1,39 @@
+﻿{
+  "$schema": "https://app.kilo.ai/config.json",
+  "model": "kilo-auto/free",
+  "mcp": {
+    "chrome-devtools": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--isolated",
+        "--no-usage-statistics"
+      ],
+      "enabled": true
+    }
+  },
+  "permission": {
+    "read": {
+      "*": "allow",
+      ".env": "deny",
+      "*.env*": "deny",
+      "playwright_auth.json": "deny"
+    },
+    "edit": {
+      "*": "allow",
+      ".env*": "deny"
+    },
+    "chrome-devtools_*": "allow",
+    "bash": {
+      "*": "ask",
+      "python -m compileall*": "allow",
+      "python -c *": "allow",
+      "pytest*": "allow",
+      "git diff*": "allow",
+      "git status*": "allow",
+      "git push*": "deny"
+    }
+  }
+}
