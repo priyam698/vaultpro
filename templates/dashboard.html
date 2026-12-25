@@ -9260,6 +9260,55 @@ function renderCouponChecklist() {
         <span class="text-[11px] font-bold truncate" style="color: #0E0B2B;">${sfEscape(titleStr)}</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
+        <span class="text-[10px] font-mono font-bold" style="color: ${isFree ? '#047857' : '#4338CA'};">${priceStr}</span>
+        ${statusHtml}
+      </div>
+    </label>`;
+  }).join('');
+}
+
+function toggleCouponTargetItem(val) {
+  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
+  const key = String(val || '').trim();
+  if (!key) return;
+  if (scope === 'category') {
+    if (sfCouponSelectedCategories.has(key)) sfCouponSelectedCategories.delete(key);
+    else sfCouponSelectedCategories.add(key);
+  } else if (scope === 'product') {
+    if (sfCouponSelectedProducts.has(key)) sfCouponSelectedProducts.delete(key);
+    else sfCouponSelectedProducts.add(key);
+  }
+  renderCouponChecklist();
+}
+
+function selectAllCouponTargets() {
+  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
+  if (scope === 'category') {
+    _getAvailableCouponCategories().forEach(cat => sfCouponSelectedCategories.add(cat));
+  } else if (scope === 'product') {
+    (sfState.products || []).forEach(p => sfCouponSelectedProducts.add(String(p.id)));
+  }
+  renderCouponChecklist();
+}
+
+function clearAllCouponTargets() {
+  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
+  if (scope === 'category') sfCouponSelectedCategories.clear();
+  else if (scope === 'product') sfCouponSelectedProducts.clear();
+  renderCouponChecklist();
+}
+
+function openEditStoreCoupon(promoId) {
+  const coupon = (sfState.coupons || []).find(c => String(c.id) === String(promoId));
+  if (!coupon) return;
+  _sfSetCouponMsg('');
+
+  sfEditingPromoId = coupon.id;
+  const codeEl = document.getElementById('sfCouponCode');
+  const pctEl = document.getElementById('sfCouponPct');
+  const maxEl = document.getElementById('sfCouponMaxUses');
+  const expEl = document.getElementById('sfCouponExpiry');
+  const scopeEl = document.getElementById('sfCouponScope');
   const submitBtn = document.getElementById('sfCouponSubmitBtn');
   const cancelBtn = document.getElementById('sfCouponCancelBtn');
   const badge = document.getElementById('sfCouponEditingBadge');
