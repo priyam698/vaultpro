@@ -8440,7 +8440,7 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                 UPDATE store_leads_orders
                 SET status = 'paid'
                 WHERE tx_ref = %s AND status = 'pending'
-                RETURNING id, creator_user_id, file_id, coupon_code, coupon_counted
+                RETURNING id, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, coupon_counted, gateway, item_title
                 """,
                 (tx_ref,),
             )
@@ -8458,6 +8458,10 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                             (newly_paid["id"],),
                         )
                 promoted_store_tx = tx_ref
+                try:
+                    _wh_emit_order_paid(dict(newly_paid), tx_ref, provider_ref)
+                except Exception:
+                    pass
             elif sess_row:
                 promoted_store_tx = tx_ref
         conn.commit()
@@ -11650,14 +11654,16 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
 
     conn = get_db()
     cursor = conn.cursor()
+    was_listed_before = False
     try:
         cursor.execute(
-            "SELECT id, filename FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
+            "SELECT id, filename, COALESCE(is_listed, FALSE) AS is_listed FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
             (file_id, ident_keys)
         )
         existing = cursor.fetchone()
         if not existing:
             raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
+        was_listed_before = bool(existing.get("is_listed", False))
 
         final_title = product_title or existing["filename"]
         cursor.execute("""
@@ -11702,6 +11708,20 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
         conn.close()
 
     await asyncio.to_thread(_invalidate_store_cache_by_user, uid)
+    try:
+        _wh_ev = "product.created" if (is_listed and not was_listed_before) else "product.updated"
+        emit_webhook_event(get_db, uid, _wh_ev, {
+            "product_id": str(file_id),
+            "title": final_title,
+            "category": category,
+            "is_listed": is_listed,
+            "is_free": is_free,
+            "price": float(base_price),
+            "currency": raw_currency,
+            "product_type": product_type,
+        })
+    except Exception:
+        pass
 
     return {
         "success": True,
@@ -11745,30 +11765,6 @@ async def unpublish_storefront_product(file_id: str, request: Request):
             body = await request.json()
             if isinstance(body, dict):
                 explicit_uid = body.get("user_id")
-        except Exception:
-            explicit_uid = None
-
-    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
-    uid = str(user_dict["user_id"])
-    ident_keys = _user_ident_keys(user_dict, explicit_uid or "")
-
-    def _unpublish_sync():
-        conn = get_db()
-        cursor = conn.cursor()
-        try:
-            cursor.execute(
-                """
-                UPDATE drive_files
-                SET is_listed = FALSE
-                WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
-                RETURNING id
-                """,
-                (str(file_id), ident_keys),
-            )
-            row = cursor.fetchone()
-            if not row:
-                raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
-            conn.commit()
             return str(row["id"])
         except HTTPException:
             conn.rollback()
@@ -11781,6 +11777,14 @@ async def unpublish_storefront_product(file_id: str, request: Request):
 
     updated_id = await asyncio.to_thread(_unpublish_sync)
     await asyncio.to_thread(_invalidate_store_cache_by_user, uid)
+    try:
+        emit_webhook_event(get_db, uid, "product.updated", {
+            "product_id": str(updated_id),
+            "is_listed": False,
+            "action": "unpublished",
+        })
+    except Exception:
+        pass
     return {"status": "ok", "file_id": updated_id, "is_published": False}
 
 
@@ -12551,6 +12555,19 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
 
         # Non-blocking exception-safe invoice email via BackgroundTasks
         background_tasks.add_task(_bg_safe_send_invoice, tx_ref, base_url)
+        try:
+            emit_webhook_event(get_db, str(creator_uid), "order.paid", {
+                "tx_ref": tx_ref,
+                "file_id": str(file_id),
+                "product_title": prod_title,
+                "buyer_email": buyer_email,
+                "amount": 0.0,
+                "currency": "USD",
+                "gateway": "free",
+                "status": "completed",
+            })
+        except Exception:
+            pass
 
         return {
             "status": "ok",
@@ -12783,7 +12800,7 @@ async def storefront_paid_return_download(
                     UPDATE store_leads_orders
                     SET status = 'paid'
                     WHERE tx_ref = %s AND file_id::text = %s::text AND status = 'pending'
-                    RETURNING id, tx_ref, creator_user_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted, ref_code
+                    RETURNING id, tx_ref, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted, ref_code, gateway, item_title
                 """, (clean_tx, file_id))
                 newly_paid = cursor.fetchone()
                 if newly_paid:
@@ -12797,6 +12814,10 @@ async def storefront_paid_return_download(
                             cursor.execute("UPDATE store_leads_orders SET coupon_counted = TRUE WHERE id::text = %s::text", (newly_paid["id"],))
                     _record_affiliate_conversion_sync(cursor, dict(newly_paid), str(newly_paid["creator_user_id"]))
                     conn.commit()
+                    try:
+                        _wh_emit_order_paid(dict(newly_paid), clean_tx, "")
+                    except Exception:
+                        pass
 
                     base_url = _get_public_base_url(request)
                     email_job = (clean_tx, False, base_url)
@@ -12848,7 +12869,7 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         authorized = False
         if token:
             cursor.execute("""
-                SELECT id, tx_ref, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
+                SELECT id, tx_ref, creator_user_id, buyer_email, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
                 WHERE file_id::text = %s::text AND unlock_token = %s AND status IN ('paid', 'completed')
                 LIMIT 1
@@ -12857,7 +12878,7 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
             authorized = order_row is not None
         if not authorized and tx_ref:
             cursor.execute("""
-                SELECT id, tx_ref, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
+                SELECT id, tx_ref, creator_user_id, buyer_email, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
                 WHERE tx_ref = %s AND file_id::text = %s::text AND status IN ('paid', 'completed')
                 LIMIT 1
@@ -12931,6 +12952,17 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
                     (order_row["id"],),
                 )
                 conn.commit()
+            try:
+                emit_webhook_event(get_db, str(order_row.get("creator_user_id") or ""), "download.completed", {
+                    "order_id": order_row["id"],
+                    "tx_ref": str(order_row.get("tx_ref") or ""),
+                    "file_id": str(file_id),
+                    "filename": str(file_row.get("filename") or ""),
+                    "buyer_email": str(order_row.get("buyer_email") or ""),
+                    "download_count": int(order_row.get("download_count") or 0) + 1,
+                })
+            except Exception:
+                pass
 
     finally:
         conn.close()
@@ -14205,6 +14237,31 @@ async def save_storefront_domain_and_pixels(request: Request, payload: dict):
 # ==============================================================================
 from routers.store_onboarding import init_store_onboarding_db, create_store_onboarding_router
 from routers.store_settings import init_store_settings_db, create_store_settings_router
+from routers.public_api import create_public_api_router
+from services.webhook_dispatcher import emit_webhook_event
+
+
+def _wh_emit_order_paid(order_row: dict, tx_ref: str, provider_ref: str = "") -> None:
+    try:
+        creator_uid = str(order_row.get("creator_user_id") or "")
+        if not creator_uid:
+            return
+        emit_webhook_event(get_db, creator_uid, "order.paid", {
+            "order_id": order_row.get("id"),
+            "tx_ref": str(tx_ref or order_row.get("tx_ref") or ""),
+            "provider_ref": str(provider_ref or ""),
+            "file_id": str(order_row.get("file_id") or ""),
+            "product_title": str(order_row.get("item_title") or ""),
+            "buyer_email": str(order_row.get("buyer_email") or ""),
+            "amount": float(order_row.get("amount") or 0.0),
+            "currency": str(order_row.get("currency") or "USD").upper(),
+            "gateway": str(order_row.get("gateway") or ""),
+            "coupon_code": str(order_row.get("coupon_code") or ""),
+            "status": "paid",
+        })
+    except Exception:
+        pass
+
 
 init_store_onboarding_db(get_db)
 init_store_settings_db(get_db)
@@ -14225,6 +14282,7 @@ _STORE_ROUTER_DEPS = {
 
 app.include_router(create_store_onboarding_router(_STORE_ROUTER_DEPS))
 app.include_router(create_store_settings_router(_STORE_ROUTER_DEPS))
+app.include_router(create_public_api_router(_STORE_ROUTER_DEPS))
 
 
 @app.get("/store-setup", response_class=HTMLResponse)

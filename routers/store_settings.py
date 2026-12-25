@@ -11,6 +11,19 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
+from services.webhook_dispatcher import (
+    DEFAULT_WEBHOOK_EVENTS,
+    deliver_webhook_sync,
+    encrypt_webhook_secret,
+    generate_standard_webhook_secret,
+    init_webhook_db,
+    is_legacy_plaintext_secret,
+    mask_webhook_secret,
+    normalize_webhook_events,
+    resolve_usable_webhook_secret,
+    validate_webhook_url,
+)
+
 
 def init_store_settings_db(get_db_fn) -> None:
     """Idempotently creates/migrates store_account_settings & store_shipping_profiles."""
@@ -77,6 +90,7 @@ def init_store_settings_db(get_db_fn) -> None:
                 print(f"[STORE SETTINGS MIGRATION NOTICE]: {ex}", flush=True)
         cursor.close()
         print("[STORE SETTINGS DB]: Schema verified.", flush=True)
+        init_webhook_db(get_db_fn)
     except Exception as e:
         print(f"[STORE SETTINGS DB INIT NOTICE]: {e}", flush=True)
     finally:
@@ -147,8 +161,13 @@ def _serialize_settings_row(row: Optional[dict]) -> dict:
         "developer": {
             "has_api_key": bool(r.get("api_key_hash")),
             "api_key_prefix": str(r.get("api_key_prefix") or ""),
-            "has_webhook_secret": bool(r.get("webhook_secret")),
-            "webhook_secret_preview": (str(r.get("webhook_secret"))[:12] + "••••") if r.get("webhook_secret") else "",
+            "has_webhook_secret": bool(r.get("webhook_secret_enc") or r.get("webhook_secret")),
+            "webhook_secret_preview": mask_webhook_secret(str(r.get("webhook_secret") or "")) if r.get("webhook_secret") else ("whsec_••••••" if r.get("webhook_secret_enc") else ""),
+            "webhook_secret_encrypted": bool(r.get("webhook_secret_enc")),
+            "needs_secret_rotation": bool((not r.get("webhook_secret_enc")) and (is_legacy_plaintext_secret(r.get("webhook_secret")) or bool(r.get("webhook_secret")))),
+            "webhook_url": str(r.get("webhook_url") or ""),
+            "webhook_enabled": bool(r.get("webhook_enabled", False)),
+            "webhook_events": normalize_webhook_events(r.get("webhook_events")),
             "mcp_endpoint_url": "/api/mcp/store",
         },
         "updated_at": str(r.get("updated_at") or "")[:19],
@@ -628,21 +647,23 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
-        new_secret = f"whsec_{secrets.token_hex(24)}"
-        preview = f"{new_secret[:12]}••••"
+        new_secret = generate_standard_webhook_secret()
+        preview = mask_webhook_secret(new_secret)
+        encrypted_secret = encrypt_webhook_secret(new_secret)
         conn = get_db()
         cursor = conn.cursor()
         try:
             target_uid = _resolve_existing_settings_uid(cursor, ident_keys, uid)
             cursor.execute(
                 """
-                INSERT INTO store_account_settings (user_id, webhook_secret, updated_at)
-                VALUES (%s, %s, CURRENT_TIMESTAMP)
+                INSERT INTO store_account_settings (user_id, webhook_secret, webhook_secret_enc, updated_at)
+                VALUES (%s, %s, %s, CURRENT_TIMESTAMP)
                 ON CONFLICT (user_id) DO UPDATE SET
                     webhook_secret = EXCLUDED.webhook_secret,
+                    webhook_secret_enc = EXCLUDED.webhook_secret_enc,
                     updated_at = CURRENT_TIMESTAMP
                 """,
-                (target_uid, new_secret),
+                (target_uid, preview, encrypted_secret),
             )
             conn.commit()
         except Exception as e:
@@ -657,6 +678,129 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             "webhook_secret": new_secret,
             "has_webhook_secret": True,
             "webhook_secret_preview": preview,
+            "webhook_secret_encrypted": True,
+            "needs_secret_rotation": False,
         }
+
+    @router.post("/api/store/settings/developer/webhook")
+    async def save_developer_webhook_config(request: Request, user_id: Optional[str] = None):
+        payload = await _read_optional_dev_payload(request)
+        req_uid = payload.get("user_id") or user_id
+        user_dict = resolve_user(request, req_uid)
+        require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
+        uid = str(user_dict["user_id"])
+        ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
+
+        raw_url = str(payload.get("webhook_url") or "").strip()
+        webhook_enabled = bool(payload.get("webhook_enabled", False))
+        webhook_events = normalize_webhook_events(payload.get("webhook_events", DEFAULT_WEBHOOK_EVENTS))
+
+        if raw_url:
+            try:
+                raw_url = validate_webhook_url(raw_url)
+            except ValueError as ve:
+                raise HTTPException(status_code=400, detail=str(ve))
+        elif webhook_enabled:
+            raise HTTPException(status_code=400, detail="Enter a valid https:// webhook destination URL before enabling webhooks.")
+
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            target_uid = _resolve_existing_settings_uid(cursor, ident_keys, uid)
+            cursor.execute(
+                """
+                INSERT INTO store_account_settings (user_id, webhook_url, webhook_enabled, webhook_events, updated_at)
+                VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    webhook_url = EXCLUDED.webhook_url,
+                    webhook_enabled = EXCLUDED.webhook_enabled,
+                    webhook_events = EXCLUDED.webhook_events,
+                    updated_at = CURRENT_TIMESTAMP
+                RETURNING webhook_url, webhook_enabled, webhook_events, webhook_secret, webhook_secret_enc
+                """,
+                (target_uid, raw_url, webhook_enabled, json.dumps(webhook_events)),
+            )
+            saved = dict(cursor.fetchone() or {})
+            conn.commit()
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            print(f"[STORE SETTINGS DEV ERROR] save_webhook_config failed: {e}", flush=True)
+            raise HTTPException(status_code=500, detail=f"Could not save webhook settings: {str(e)}")
+        finally:
+            conn.close()
+
+        usable, needs_rot = resolve_usable_webhook_secret(saved)
+        return {
+            "success": True,
+            "webhook_url": str(saved.get("webhook_url") or ""),
+            "webhook_enabled": bool(saved.get("webhook_enabled", False)),
+            "webhook_events": normalize_webhook_events(saved.get("webhook_events")),
+            "has_webhook_secret": bool(usable or saved.get("webhook_secret")),
+            "needs_secret_rotation": needs_rot,
+        }
+
+    @router.get("/api/store/settings/developer/webhook-deliveries")
+    async def list_developer_webhook_deliveries(request: Request, user_id: Optional[str] = None):
+        user_dict = resolve_user(request, user_id)
+        require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
+        ident_keys = ident_keys_fn(user_dict, user_id or "")
+
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                SELECT id, event_type, webhook_id, target_url, status_code, success, response_snippet, created_at
+                FROM webhook_deliveries
+                WHERE LOWER(user_id) = ANY(%s)
+                ORDER BY created_at DESC, id DESC
+                LIMIT 15
+                """,
+                (ident_keys,),
+            )
+            rows = cursor.fetchall() or []
+        except Exception as e:
+            print(f"[STORE SETTINGS DEV ERROR] list_webhook_deliveries failed: {e}", flush=True)
+            raise HTTPException(status_code=500, detail=f"Could not load webhook deliveries: {str(e)}")
+        finally:
+            conn.close()
+
+        return {
+            "deliveries": [
+                {
+                    "id": r["id"],
+                    "event_type": str(r.get("event_type") or ""),
+                    "webhook_id": str(r.get("webhook_id") or ""),
+                    "target_url": str(r.get("target_url") or ""),
+                    "status_code": r.get("status_code"),
+                    "success": bool(r.get("success", False)),
+                    "response_snippet": str(r.get("response_snippet") or ""),
+                    "created_at": str(r.get("created_at") or "")[:19],
+                }
+                for r in rows
+            ]
+        }
+
+    @router.post("/api/store/settings/developer/webhook-test")
+    async def send_developer_test_webhook(request: Request, user_id: Optional[str] = None):
+        payload = await _read_optional_dev_payload(request)
+        req_uid = payload.get("user_id") or user_id
+        user_dict = resolve_user(request, req_uid)
+        require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
+        uid = str(user_dict["user_id"])
+
+        test_data = {
+            "message": "Hello from Zephyr! Your webhook endpoint is receiving Standard Webhooks v1.0.0 signed events.",
+            "user_id": uid,
+            "test": True,
+        }
+        import asyncio
+        result = await asyncio.to_thread(deliver_webhook_sync, get_db, uid, "webhook.test", test_data, True)
+        if not result.get("dispatched"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "Could not dispatch test webhook.")
+        return result
 
     return router

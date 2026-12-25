@@ -1863,11 +1863,145 @@ body {
                       <button type="button" onclick="window.copySfDevSecret('sfDevNewWebhookVal', this)" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #86efac; color: #166534;">Copy</button>
                     </div>
                   </div>
+                  <div id="sfDevWebhookRotateHint" class="hidden rounded-xl px-3 py-2 text-[11px] font-medium" style="background: #fef3c7; border: 1px solid #fde68a; color: #92400e;">
+                    Your existing secret predates encrypted-at-rest storage. Click <strong>Rotate Webhook Secret</strong> once to enable Standard Webhooks v1.0.0 outgoing signing.
+                  </div>
                   <button type="button" id="sfDevRotateWebhookBtn" onclick="window.rotateSfWebhookSecret(this)" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Rotate Webhook Secret</button>
+
+                  <div class="pt-3 mt-3 space-y-3" style="border-top: 1px solid #e2e8f0;">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="font-bold" style="color: #0f172a;">Outgoing Webhook Destination</div>
+                      <label class="inline-flex items-center gap-2 text-[11px] font-semibold cursor-pointer" style="color: #334155;">
+                        <input type="checkbox" id="sfDevWebhookEnabled" class="w-4 h-4 accent-indigo-600">
+                        <span>Enabled</span>
+                      </label>
+                    </div>
+                    <div>
+                      <label for="sfDevWebhookUrl" class="block text-[11px] font-semibold mb-1" style="color: #334155;">Destination URL (HTTPS required)</label>
+                      <input type="url" id="sfDevWebhookUrl" placeholder="https://hooks.zapier.com/hooks/catch/..." class="w-full rounded-xl px-3.5 py-2 text-xs font-mono" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                    </div>
+                    <div>
+                      <div class="text-[11px] font-semibold mb-1.5" style="color: #334155;">Subscribed Events</div>
+                      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        <label class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-mono cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #334155;"><input type="checkbox" class="sf-dev-wh-event accent-indigo-600" value="order.paid" checked><span>order.paid</span></label>
+                        <label class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-mono cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #334155;"><input type="checkbox" class="sf-dev-wh-event accent-indigo-600" value="order.refunded" checked><span>order.refunded</span></label>
+                        <label class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-mono cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #334155;"><input type="checkbox" class="sf-dev-wh-event accent-indigo-600" value="product.created" checked><span>product.created</span></label>
+                        <label class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-mono cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #334155;"><input type="checkbox" class="sf-dev-wh-event accent-indigo-600" value="product.updated" checked><span>product.updated</span></label>
+                        <label class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-mono cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #334155;"><input type="checkbox" class="sf-dev-wh-event accent-indigo-600" value="download.completed" checked><span>download.completed</span></label>
+                      </div>
+                    </div>
+                    <div id="sfDevWebhookFeedback" class="hidden rounded-xl px-3 py-2 text-[11px] font-semibold"></div>
+                    <div class="flex flex-wrap gap-2">
+                      <button type="button" id="sfDevSaveWebhookBtn" onclick="window.saveSfWebhookConfig(this)" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Webhook</button>
+                      <button type="button" id="sfDevTestWebhookBtn" onclick="window.sendSfTestWebhook(this)" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Send Test Event</button>
+                    </div>
+                    <div class="pt-2 space-y-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="text-[11px] font-bold" style="color: #0f172a;">Recent Deliveries</div>
+                        <button type="button" id="sfDevRefreshDelivBtn" onclick="window.loadSfWebhookDeliveries(this)" class="px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+                      </div>
+                      <div class="overflow-x-auto rounded-xl" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                        <table class="w-full text-left text-[11px]">
+                          <thead>
+                            <tr style="background: #f1f5f9; color: #475569; border-bottom: 1px solid #e2e8f0;">
+                              <th class="px-3 py-2 font-bold">Event</th>
+                              <th class="px-3 py-2 font-bold">HTTP</th>
+                              <th class="px-3 py-2 font-bold">Status</th>
+                              <th class="px-3 py-2 font-bold">Time (UTC)</th>
+                            </tr>
+                          </thead>
+                          <tbody id="sfDevDeliveriesBody">
+                            <tr><td colspan="4" class="px-3 py-3 text-center" style="color: #64748b;">No deliveries yet. Save a webhook URL and click Send Test Event.</td></tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div class="rounded-2xl p-4 space-y-1.5" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-                  <div class="font-bold" style="color: #3730a3;">MCP Store Endpoint (Full wiring in Sprint 3)</div>
-                  <code id="sfDevMcpUrl" class="block font-mono text-[11px]" style="color: #312e81;">/api/mcp/store</code>
+
+                <!-- MCP Store Endpoint (Live Streamable HTTP) -->
+                <div class="rounded-2xl p-4 space-y-2.5" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <div class="font-bold" style="color: #3730a3;">MCP Store Endpoint</div>
+                      <span class="text-[11px] font-semibold" style="color: #4338ca;">AI assistants connecting to the store</span>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;">Live · 2026-07-28</span>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2" style="background: #ffffff; border: 1px solid #c7d2fe;">
+                    <code id="sfDevMcpUrl" class="font-mono text-[11px] break-all select-all" style="color: #312e81;">/api/mcp/store</code>
+                    <button type="button" onclick="window.copySfDevText('sfDevMcpUrl', this)" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Copy</button>
+                  </div>
+                  <div class="text-[11px]" style="color: #4338ca;">Stateless Streamable HTTP (JSON-RPC 2.0) — authenticate with your Personal API Key (<code>Authorization: Bearer zph_live_...</code>). Exposes 5 read-only tools scoped to your store.</div>
+                </div>
+
+                <!-- Connect Any Platform (Quick Start) -->
+                <div class="rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div class="font-bold" style="color: #0f172a;">Connect Any Platform (Quick Start)</div>
+                      <div class="text-[11px]" style="color: #475569;">Copy-ready setup for Zapier, Make, n8n, AI assistants, and custom apps.</div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      <a href="/docs" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg text-[10px] font-bold" style="background: #ffffff; border: 1px solid #cbd5e1; color: #312e81;">Swagger /docs ↗</a>
+                      <a href="/openapi.json" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg text-[10px] font-bold" style="background: #ffffff; border: 1px solid #cbd5e1; color: #312e81;">OpenAPI JSON ↗</a>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 pb-2" style="border-bottom: 1px solid #e2e8f0;">
+                    <button type="button" data-sf-devguide="nocode" onclick="window.switchSfDevGuideTab('nocode')" class="sf-devguide-tab px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #4f46e5; border: 1px solid #4f46e5; color: #ffffff;">Zapier / Make / n8n</button>
+                    <button type="button" data-sf-devguide="mcp" onclick="window.switchSfDevGuideTab('mcp')" class="sf-devguide-tab px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155;">AI Assistants (MCP)</button>
+                    <button type="button" data-sf-devguide="code" onclick="window.switchSfDevGuideTab('code')" class="sf-devguide-tab px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155;">Code / Docs</button>
+                  </div>
+
+                  <!-- Panel: Zapier / Make / n8n -->
+                  <div data-sf-devguide-panel="nocode" class="space-y-2.5 text-[11px]">
+                    <div class="rounded-xl p-2.5 flex items-center justify-between gap-2" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                      <div class="min-w-0"><div class="text-[10px] font-bold uppercase" style="color: #64748b;">API Base URL</div><code id="sfDevGuideBaseUrl" class="font-mono break-all" style="color: #0f172a;">/api/v1</code></div>
+                      <button type="button" onclick="window.copySfDevText('sfDevGuideBaseUrl', this)" class="shrink-0 px-2.5 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy</button>
+                    </div>
+                    <div class="rounded-xl p-2.5 flex items-center justify-between gap-2" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                      <div class="min-w-0"><div class="text-[10px] font-bold uppercase" style="color: #64748b;">Auth Header</div><code id="sfDevGuideAuthHdr" class="font-mono break-all" style="color: #0f172a;">Authorization: Bearer YOUR_API_KEY</code></div>
+                      <button type="button" onclick="window.copySfDevText('sfDevGuideAuthHdr', this)" class="shrink-0 px-2.5 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div class="rounded-xl p-2.5 flex items-center justify-between gap-2" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                        <div class="min-w-0"><div class="text-[10px] font-bold uppercase" style="color: #64748b;">Test URL</div><code id="sfDevGuideMeUrl" class="font-mono break-all" style="color: #0f172a;">/api/v1/me</code></div>
+                        <button type="button" onclick="window.copySfDevText('sfDevGuideMeUrl', this)" class="shrink-0 px-2 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy</button>
+                      </div>
+                      <div class="rounded-xl p-2.5 flex items-center justify-between gap-2" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                        <div class="min-w-0"><div class="text-[10px] font-bold uppercase" style="color: #64748b;">Orders Polling URL</div><code id="sfDevGuideOrdersUrl" class="font-mono break-all" style="color: #0f172a;">/api/v1/orders</code></div>
+                        <button type="button" onclick="window.copySfDevText('sfDevGuideOrdersUrl', this)" class="shrink-0 px-2 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy</button>
+                      </div>
+                    </div>
+                    <div class="rounded-xl px-3 py-2" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">
+                      <strong>Instant triggers tip:</strong> Create a <em>Catch Webhook</em> trigger in Zapier / Make / n8n, paste its HTTPS URL into <strong>Outgoing Webhook Destination</strong> above, and click <strong>Send Test Event</strong>.
+                    </div>
+                  </div>
+
+                  <!-- Panel: AI Assistants (MCP) -->
+                  <div data-sf-devguide-panel="mcp" class="hidden space-y-2 text-[11px]">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="font-semibold" style="color: #334155;">Claude Desktop / Cursor / MCP Client Config</div>
+                      <button type="button" onclick="window.copySfDevText('sfDevGuideMcpJson', this)" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy JSON</button>
+                    </div>
+                    <pre id="sfDevGuideMcpJson" class="rounded-xl p-3 font-mono text-[10.5px] overflow-x-auto leading-relaxed" style="background: #0f172a; color: #e2e8f0;"></pre>
+                  </div>
+
+                  <!-- Panel: Code / Docs -->
+                  <div data-sf-devguide-panel="code" class="hidden space-y-3 text-[11px]">
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between"><span class="font-semibold" style="color: #334155;">cURL Connection Test</span><button type="button" onclick="window.copySfDevText('sfDevGuideCurl', this)" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy</button></div>
+                      <pre id="sfDevGuideCurl" class="rounded-xl p-3 font-mono text-[10.5px] overflow-x-auto leading-relaxed" style="background: #0f172a; color: #e2e8f0;"></pre>
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between"><span class="font-semibold" style="color: #334155;">Python Webhook Signature Verification (Standard Webhooks v1.0.0)</span><button type="button" onclick="window.copySfDevText('sfDevGuidePyVerify', this)" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy</button></div>
+                      <pre id="sfDevGuidePyVerify" class="rounded-xl p-3 font-mono text-[10.5px] overflow-x-auto leading-relaxed" style="background: #0f172a; color: #e2e8f0;"></pre>
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between"><span class="font-semibold" style="color: #334155;">Node.js Webhook Signature Verification (Standard Webhooks v1.0.0)</span><button type="button" onclick="window.copySfDevText('sfDevGuideNodeVerify', this)" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a;">Copy</button></div>
+                      <pre id="sfDevGuideNodeVerify" class="rounded-xl p-3 font-mono text-[10.5px] overflow-x-auto leading-relaxed" style="background: #0f172a; color: #e2e8f0;"></pre>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -11245,7 +11379,9 @@ async function rotateSfWebhookSecret() {
       if (window._sfSettingsState && window._sfSettingsState.settings) {
         window._sfSettingsState.settings.developer = Object.assign({}, window._sfSettingsState.settings.developer, {
           has_webhook_secret: true,
-          webhook_secret_preview: preview
+          webhook_secret_preview: preview,
+          webhook_secret_encrypted: Boolean(data.webhook_secret_encrypted !== false),
+          needs_secret_rotation: Boolean(data.needs_secret_rotation)
         });
       }
       showDevFeedback('✓ Webhook signing secret rotated. Copy it now — the full secret is shown once.', false);
@@ -11259,6 +11395,308 @@ async function rotateSfWebhookSecret() {
       }
     }
   };
+})();
+</script>
+<script>
+// Isolated Integrations / Webhooks / Quick Start helpers (zero top-level const/let)
+(function() {
+  function escHtml(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showWhFeedback(msg, isErr) {
+    var el = document.getElementById('sfDevWebhookFeedback');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.background = isErr ? '#ffe4e6' : '#dcfce7';
+    el.style.border = isErr ? '1px solid #fecdd3' : '1px solid #86efac';
+    el.style.color = isErr ? '#be123c' : '#166534';
+    el.classList.toggle('hidden', !msg);
+  }
+
+  function copyFallback(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  window.copySfDevText = async function(elId, btn) {
+    var el = document.getElementById(elId);
+    var text = (el && el.textContent ? el.textContent : '').trim();
+    if (!text) return;
+    var copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      try { copied = copyFallback(text); } catch (_) {}
+    }
+    if (btn && copied) {
+      var orig = btn.textContent;
+      btn.textContent = '✓ Copied!';
+      setTimeout(function() { btn.textContent = orig || 'Copy'; }, 1600);
+    }
+  };
+
+  window.switchSfDevGuideTab = function(tab) {
+    var next = String(tab || 'nocode');
+    var tabs = document.querySelectorAll('.sf-devguide-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      var b = tabs[i];
+      var active = b.getAttribute('data-sf-devguide') === next;
+      b.style.background = active ? '#4f46e5' : '#ffffff';
+      b.style.border = active ? '1px solid #4f46e5' : '1px solid #cbd5e1';
+      b.style.color = active ? '#ffffff' : '#334155';
+    }
+    var panels = document.querySelectorAll('[data-sf-devguide-panel]');
+    for (var j = 0; j < panels.length; j++) {
+      var p = panels[j];
+      p.classList.toggle('hidden', p.getAttribute('data-sf-devguide-panel') !== next);
+    }
+  };
+
+  function populateDynamicUrlsAndSnippets() {
+    var origin = (window.location && window.location.origin) ? window.location.origin : '';
+    var apiBase = origin + '/api/v1';
+    var mcpUrl = origin + '/api/mcp/store';
+
+    var setText = function(id, val) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setText('sfDevMcpUrl', mcpUrl);
+    setText('sfDevGuideBaseUrl', apiBase);
+    setText('sfDevGuideMeUrl', apiBase + '/me');
+    setText('sfDevGuideOrdersUrl', apiBase + '/orders');
+
+    setText('sfDevGuideMcpJson', JSON.stringify({
+      mcpServers: {
+        'zephyr-store': {
+          url: mcpUrl,
+          headers: {
+            Authorization: 'Bearer YOUR_API_KEY'
+          }
+        }
+      }
+    }, null, 2));
+
+    setText('sfDevGuideCurl',
+      'curl -sS "' + apiBase + '/me" \\\n' +
+      '  -H "Authorization: Bearer YOUR_API_KEY"'
+    );
+
+    setText('sfDevGuidePyVerify', [
+      'import base64, hashlib, hmac',
+      '',
+      'def verify_zephyr_webhook(secret: str, webhook_id: str, timestamp: str, raw_body: bytes, sig_header: str) -> bool:',
+      '    body = secret[6:] if secret.startswith("whsec_") else secret',
+      '    is_hex48 = len(body) == 48 and all(c in "0123456789abcdefABCDEF" for c in body)',
+      '    try:',
+      '        key = base64.b64decode(body.encode("ascii"), validate=True) if (secret.startswith("whsec_") and not is_hex48) else body.encode("utf-8")',
+      '    except Exception:',
+      '        key = body.encode("utf-8")',
+      '    signed = f"{webhook_id}.{timestamp}.".encode("utf-8") + raw_body',
+      '    expected = "v1," + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode("ascii")',
+      '    return any(hmac.compare_digest(p.strip(), expected) for p in sig_header.split(" ") if p.strip())'
+    ].join('\n'));
+
+    setText('sfDevGuideNodeVerify', [
+      'const crypto = require("crypto");',
+      '',
+      'function verifyZephyrWebhook(secret, webhookId, timestamp, rawBody, sigHeader) {',
+      '  const body = secret.startsWith("whsec_") ? secret.slice(6) : secret;',
+      '  const isHex48 = /^[0-9a-fA-F]{48}$/.test(body);',
+      '  const key = (secret.startsWith("whsec_") && !isHex48) ? Buffer.from(body, "base64") : Buffer.from(body, "utf8");',
+      '  const signed = Buffer.concat([Buffer.from(`${webhookId}.${timestamp}.`, "utf8"), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody, "utf8")]);',
+      '  const expected = "v1," + crypto.createHmac("sha256", key).update(signed).digest("base64");',
+      '  return String(sigHeader || "").split(" ").some((p) => {',
+      '    const cand = p.trim();',
+      '    return cand.length === expected.length && crypto.timingSafeEqual(Buffer.from(cand), Buffer.from(expected));',
+      '  });',
+      '}'
+    ].join('\n'));
+  }
+
+  window.hydrateSfDevPanel = function(devCfg) {
+    populateDynamicUrlsAndSnippets();
+    var d = devCfg || (window._sfSettingsState && window._sfSettingsState.settings && window._sfSettingsState.settings.developer) || {};
+    var urlEl = document.getElementById('sfDevWebhookUrl');
+    if (urlEl && typeof d.webhook_url === 'string') urlEl.value = d.webhook_url;
+    var enEl = document.getElementById('sfDevWebhookEnabled');
+    if (enEl && typeof d.webhook_enabled === 'boolean') enEl.checked = d.webhook_enabled;
+    var hintEl = document.getElementById('sfDevWebhookRotateHint');
+    if (hintEl) hintEl.classList.toggle('hidden', !d.needs_secret_rotation);
+    if (Array.isArray(d.webhook_events)) {
+      var boxes = document.querySelectorAll('.sf-dev-wh-event');
+      for (var i = 0; i < boxes.length; i++) {
+        boxes[i].checked = d.webhook_events.indexOf(boxes[i].value) !== -1;
+      }
+    }
+  };
+
+  window.saveSfWebhookConfig = async function(btn) {
+    var targetBtn = btn || document.getElementById('sfDevSaveWebhookBtn');
+    var orig = targetBtn ? targetBtn.textContent : 'Save Webhook';
+    if (targetBtn) { targetBtn.disabled = true; targetBtn.textContent = 'Saving...'; targetBtn.style.opacity = '0.7'; }
+    showWhFeedback('', false);
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      if (!uid) throw new Error('Please sign in again before saving webhook settings.');
+      var urlVal = (document.getElementById('sfDevWebhookUrl')?.value || '').trim();
+      var enabledVal = Boolean(document.getElementById('sfDevWebhookEnabled')?.checked);
+      var events = [];
+      var boxes = document.querySelectorAll('.sf-dev-wh-event');
+      for (var i = 0; i < boxes.length; i++) {
+        if (boxes[i].checked) events.push(boxes[i].value);
+      }
+      var res = await fetch('/api/store/settings/developer/webhook', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid, webhook_url: urlVal, webhook_enabled: enabledVal, webhook_events: events })
+      });
+      var data = await _dashSafeJson(res, 'Could not save webhook settings');
+      if (window._sfSettingsState && window._sfSettingsState.settings) {
+        window._sfSettingsState.settings.developer = Object.assign({}, window._sfSettingsState.settings.developer, {
+          webhook_url: data.webhook_url,
+          webhook_enabled: data.webhook_enabled,
+          webhook_events: data.webhook_events,
+          needs_secret_rotation: data.needs_secret_rotation
+        });
+      }
+      var hintEl = document.getElementById('sfDevWebhookRotateHint');
+      if (hintEl) hintEl.classList.toggle('hidden', !data.needs_secret_rotation);
+      showWhFeedback('✓ Webhook configuration saved!', false);
+    } catch (err) {
+      showWhFeedback(err && err.message ? err.message : 'Could not save webhook settings.', true);
+    } finally {
+      if (targetBtn) { targetBtn.disabled = false; targetBtn.textContent = orig || 'Save Webhook'; targetBtn.style.opacity = ''; }
+    }
+  };
+
+  window.sendSfTestWebhook = async function(btn) {
+    var targetBtn = btn || document.getElementById('sfDevTestWebhookBtn');
+    var orig = targetBtn ? targetBtn.textContent : 'Send Test Event';
+    if (targetBtn) { targetBtn.disabled = true; targetBtn.textContent = 'Sending...'; targetBtn.style.opacity = '0.7'; }
+    showWhFeedback('', false);
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      if (!uid) throw new Error('Please sign in again before sending a test webhook.');
+      var res = await fetch('/api/store/settings/developer/webhook-test', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid })
+      });
+      var data = await _dashSafeJson(res, 'Could not send test webhook');
+      if (data.success) {
+        showWhFeedback('✓ Test webhook delivered (HTTP ' + (data.status_code || 200) + ', id ' + (data.webhook_id || '') + ').', false);
+      } else {
+        showWhFeedback('Test webhook returned HTTP ' + (data.status_code || 'ERR') + ': ' + (data.response_snippet || 'Failed'), true);
+      }
+      await window.loadSfWebhookDeliveries();
+    } catch (err) {
+      showWhFeedback(err && err.message ? err.message : 'Could not send test webhook.', true);
+    } finally {
+      if (targetBtn) { targetBtn.disabled = false; targetBtn.textContent = orig || 'Send Test Event'; targetBtn.style.opacity = ''; }
+    }
+  };
+
+  window.loadSfWebhookDeliveries = async function(btn) {
+    var tbody = document.getElementById('sfDevDeliveriesBody');
+    if (!tbody) return;
+    var orig = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Loading...'; }
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      if (!uid) return;
+      var res = await fetch('/api/store/settings/developer/webhook-deliveries?user_id=' + encodeURIComponent(uid), {
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      if (!res.ok) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center" style="color: #64748b;">Deliveries unavailable on current plan.</td></tr>';
+        return;
+      }
+      var data = await res.json();
+      var rows = Array.isArray(data.deliveries) ? data.deliveries : [];
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center" style="color: #64748b;">No deliveries logged yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(function(r) {
+        var badge = r.success
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#dcfce7;color:#166534;">OK</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#ffe4e6;color:#be123c;">FAIL</span>';
+        return '<tr style="border-top: 1px solid #e2e8f0;">' +
+          '<td class="px-3 py-2 font-mono font-semibold" style="color:#0f172a;">' + escHtml(r.event_type) + '</td>' +
+          '<td class="px-3 py-2 font-mono" style="color:#334155;">' + escHtml(r.status_code == null ? 'ERR' : r.status_code) + '</td>' +
+          '<td class="px-3 py-2">' + badge + '</td>' +
+          '<td class="px-3 py-2 font-mono" style="color:#64748b;">' + escHtml(r.created_at) + '</td>' +
+          '</tr>';
+      }).join('');
+    } catch (_) {
+      tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center" style="color: #be123c;">Could not load deliveries right now.</td></tr>';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig || 'Refresh'; }
+    }
+  };
+
+  // Hide legacy rotation hint immediately after user rotates webhook secret
+  var _origRotate = window.rotateSfWebhookSecret;
+  if (typeof _origRotate === 'function') {
+    window.rotateSfWebhookSecret = async function(btn) {
+      await _origRotate(btn);
+      var d = window._sfSettingsState && window._sfSettingsState.settings && window._sfSettingsState.settings.developer;
+      var hintEl = document.getElementById('sfDevWebhookRotateHint');
+      if (hintEl && d && d.has_webhook_secret && !d.needs_secret_rotation) {
+        hintEl.classList.add('hidden');
+      }
+    };
+  }
+
+  // Hydrate Developer panel whenever Account Settings loads or Developer sub-tab opens
+  if (typeof window.switchSfSettingsTab === 'function' || typeof switchSfSettingsTab === 'function') {
+    var _origSwitchStab = window.switchSfSettingsTab || switchSfSettingsTab;
+    window.switchSfSettingsTab = function(tab) {
+      _origSwitchStab(tab);
+      if (String(tab || '').trim().toLowerCase() === 'developer') {
+        window.hydrateSfDevPanel();
+        window.loadSfWebhookDeliveries();
+      }
+    };
+  }
+  if (typeof loadStoreAccountSettings === 'function') {
+    var _origLoadSettings = loadStoreAccountSettings;
+    window.loadStoreAccountSettings = async function() {
+      await _origLoadSettings();
+      window.hydrateSfDevPanel();
+    };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', populateDynamicUrlsAndSnippets);
+  } else {
+    populateDynamicUrlsAndSnippets();
+  }
 })();
 </script>
 </body>
