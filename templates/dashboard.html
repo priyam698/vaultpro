@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Zephyr Drive | Cloud Storage & Advanced Studio Workspace</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   
  <!-- Instant Guest Redirect Guard -->
   <script>
@@ -23,6 +24,21 @@ const hasCookieAuth = document.cookie.match(/(?:^|;\s*)(?:user_email|email|zephy
         sessionStorage.setItem('zephyr_post_login_redirect', window.location.href);
         window.location.replace('/auth');
       }
+    })();
+  </script>
+
+  <!-- Supabase client init: uses Flask template vars injected by /dashboard route -->
+  <script>
+    (function () {
+      try {
+        const url = "{{ supabase_url }}".trim();
+        const anon = "{{ supabase_anon }}".trim();
+        if (url && anon && typeof supabase !== 'undefined' && supabase.createClient) {
+          if (!window.supabaseClient) {
+            window.supabaseClient = supabase.createClient(url, anon);
+          }
+        }
+      } catch (_) {}
     })();
   </script>
 
@@ -2412,6 +2428,16 @@ if (document.readyState === 'loading') {
             tok = sess.access_token;
             if (sess.user) {
               window._dashSessionUser = sess.user;
+              try {
+                const sessionEmail = (sess.user.email || '').toLowerCase().trim();
+                if (sessionEmail && sessionEmail.includes('@')) {
+                  const existing = document.cookie.match(/(?:^|;\s*)user_email=([^;]+)/);
+                  const currentVal = existing ? decodeURIComponent(existing[1]) : '';
+                  if (currentVal.toLowerCase().trim() !== sessionEmail) {
+                    document.cookie = `user_email=${encodeURIComponent(sessionEmail)}; path=/; max-age=2592000; SameSite=Lax`;
+                  }
+                }
+              } catch (_) {}
             }
           }
         }

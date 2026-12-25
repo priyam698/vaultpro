@@ -9114,9 +9114,16 @@ def _get_session_email(request: Request) -> str:
         or request.cookies.get("auth_email")
         or ""
     ).strip()
+    if email:
+        try:
+            email = urllib.parse.unquote(email).strip().strip('"').strip("'").strip()
+        except Exception:
+            pass
     if not email and hasattr(request, "session"):
         try:
             email = str(request.session.get("user_email") or "").strip()
+            if email:
+                email = urllib.parse.unquote(email).strip().strip('"').strip("'").strip()
         except Exception:
             email = ""
     return email
@@ -9208,8 +9215,9 @@ def _verify_supabase_access_token(token: str) -> Optional[dict]:
                 info = {"ok": True, "id": sb_uid, "email": sb_email}
                 _ttl_cache_set(cache_key, info, ttl_seconds=120.0)
                 return info
-    except Exception:
+    except Exception as _sb_err:
         _ttl_cache_set(cache_key, {"ok": False}, ttl_seconds=20.0)
+        print(f"[SUPABASE TOKEN WARN] /auth/v1/user verification failed: {type(_sb_err).__name__}", flush=True)
     return None
 
 
