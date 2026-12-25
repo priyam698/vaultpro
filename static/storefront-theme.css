@@ -136,7 +136,7 @@ html body.light-theme [id*="onboarding" i] p {
 }
 
 /* Sidebar Navigation */
-html body.light-theme #storefrontManagerSection aside button,
+html body.light-theme #storefrontManagerSection aside button:not(.sf-nav-info-btn),
 html body.light-theme #storefrontManagerSection aside a,
 html body.light-theme #storefrontManagerSection .sf-nav-btn {
   color: #334155 !important;
@@ -145,14 +145,14 @@ html body.light-theme #storefrontManagerSection .sf-nav-btn {
   transition: background 0.15s ease, color 0.15s ease !important;
 }
 
-html body.light-theme #storefrontManagerSection aside button:hover,
+html body.light-theme #storefrontManagerSection aside button:not(.sf-nav-info-btn):hover,
 html body.light-theme #storefrontManagerSection aside a:hover,
 html body.light-theme #storefrontManagerSection .sf-nav-btn:hover {
   background: #f1f5f9 !important;
   color: #0f172a !important;
 }
 
-html body.light-theme #storefrontManagerSection aside button.active,
+html body.light-theme #storefrontManagerSection aside button:not(.sf-nav-info-btn).active,
 html body.light-theme #storefrontManagerSection aside a.active,
 html body.light-theme #storefrontManagerSection .sf-nav-btn.active {
   background: #eef2ff !important;
@@ -162,10 +162,152 @@ html body.light-theme #storefrontManagerSection .sf-nav-btn.active {
   box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.14) !important;
 }
 
-html body.light-theme #storefrontManagerSection aside button.active svg,
+html body.light-theme #storefrontManagerSection aside button:not(.sf-nav-info-btn).active svg,
 html body.light-theme #storefrontManagerSection .sf-nav-btn.active svg {
   color: #4f46e5 !important;
   stroke: #4f46e5 !important;
+}
+
+/* Sidebar Info ("i") Buttons & Floating Quick-Guide Popover */
+html body.light-theme #storefrontManagerSection aside .sf-nav-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: 100% !important;
+}
+
+html body.light-theme #storefrontManagerSection aside button.sf-nav-info-btn {
+  flex: 0 0 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  min-height: 20px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 9999px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #f8fafc !important;
+  color: #64748b !important;
+  font-family: Georgia, 'Times New Roman', serif !important;
+  font-style: italic !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+}
+
+html body.light-theme #storefrontManagerSection aside button.sf-nav-info-btn:hover,
+html body.light-theme #storefrontManagerSection aside button.sf-nav-info-btn[aria-expanded="true"] {
+  background: #eef2ff !important;
+  border-color: #6366f1 !important;
+  color: #4338ca !important;
+}
+
+html body.light-theme #sfNavInfoPopover,
+#sfNavInfoPopover {
+  position: fixed !important;
+  z-index: 99999 !important;
+  width: 310px !important;
+  max-width: calc(100vw - 24px) !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 20px 45px -16px rgba(15, 23, 42, 0.28), 0 4px 12px -4px rgba(79, 70, 229, 0.12) !important;
+  color: #0f172a !important;
+  padding: 16px !important;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+
+#sfNavInfoPopover .sf-info-section-pill {
+  display: inline-block !important;
+  padding: 2px 8px !important;
+  border-radius: 9999px !important;
+  background: #eef2ff !important;
+  border: 1px solid #c7d2fe !important;
+  color: #3730a3 !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+}
+
+#sfNavInfoPopover .sf-info-title {
+  color: #0f172a !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  margin-top: 6px !important;
+}
+
+#sfNavInfoPopover .sf-info-close {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #f8fafc !important;
+  color: #475569 !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+}
+
+#sfNavInfoPopover .sf-info-close:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+#sfNavInfoPopover .sf-info-label {
+  color: #3730a3 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  margin: 12px 0 4px !important;
+}
+
+#sfNavInfoPopover .sf-info-text {
+  color: #334155 !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+  margin: 0 !important;
+}
+
+#sfNavInfoPopover .sf-info-steps {
+  margin: 4px 0 0 !important;
+  padding-left: 16px !important;
+  color: #334155 !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+#sfNavInfoPopover .sf-info-steps li {
+  margin-bottom: 4px !important;
+}
+
+#sfNavInfoPopover .sf-info-open-btn {
+  margin-top: 14px !important;
+  width: 100% !important;
+  padding: 9px 14px !important;
+  border-radius: 11px !important;
+  border: 1px solid #312e81 !important;
+  background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  text-align: center !important;
+}
+
+#sfNavInfoPopover .sf-info-open-btn:hover {
+  background: linear-gradient(180deg, #4338ca 0%, #312e81 100%) !important;
 }
 
 /* Tables (Customers, Orders, Products, Affiliates) */
