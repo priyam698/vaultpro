@@ -2302,20 +2302,261 @@ body {
               </div>
             </div>
           </div>
-          <div data-sf-view-panel="email-marketing" class="sf-card hidden rounded-3xl p-7 space-y-4 text-center" style="background: #ffffff; border: 1px solid #e2e8f0;">
-            <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22 6 12 13 2 6"/></svg>
+          <div data-sf-view-panel="email-marketing" class="sf-card hidden rounded-3xl p-5 sm:p-6 space-y-5" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <!-- Header -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-lg font-black" style="color: #0f172a;">Email Marketing</h3>
+                  <span id="sfEmBrevoBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569;">Checking Brevo...</span>
+                </div>
+                <p class="text-xs mt-0.5" style="color: #475569;">Broadcast new digital drops and exclusive coupons to your buyers, $0 lead magnet subscribers, and imported lists.</p>
+              </div>
+              <button type="button" onclick="window.loadStoreEmailMarketing()" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
             </div>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Sprint 2 · Preview</span>
-            <h3 class="text-lg font-black" style="color: #0f172a;">Email Marketing</h3>
-            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Broadcast new digital drops directly to your captured $0 lead magnet subscribers and past buyers. Launching in Sprint 2.</p>
-            <div style="border-top: 1px solid #e2e8f0; margin: 0.5rem 0;"></div>
-            <ul class="text-xs space-y-2 max-w-md mx-auto text-left" style="color: #475569;">
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Broadcast digital drops to subscribers</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Segmented lead magnet lists</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Campaign open &amp; click tracking</span></li>
-            </ul>
-            <button type="button" onclick="switchSfView('customers')" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">View Captured Leads</button>
+
+            <div id="sfEmAlert" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>
+
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Active Subscribers</div>
+                <div id="sfEmKpiSubs" class="text-xl font-black mt-1" style="color: #0f172a;">0</div>
+                <div id="sfEmKpiSubsSub" class="text-[11px] font-medium mt-0.5" style="color: #4f46e5;">0 paid · 0 lead magnets</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Campaigns Sent</div>
+                <div id="sfEmKpiSent" class="text-xl font-black mt-1" style="color: #0f172a;">0</div>
+                <div id="sfEmKpiDelivered" class="text-[11px] font-medium mt-0.5" style="color: #64748b;">0 emails delivered</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Avg Open Rate</div>
+                <div id="sfEmKpiOpenRate" class="text-xl font-black mt-1" style="color: #0f172a;">0.0%</div>
+                <div class="text-[11px] font-medium mt-0.5" style="color: #64748b;">Unique opens / delivered</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Avg Click Rate</div>
+                <div id="sfEmKpiClickRate" class="text-xl font-black mt-1" style="color: #0f172a;">0.0%</div>
+                <div class="text-[11px] font-medium mt-0.5" style="color: #64748b;">Unique clicks / delivered</div>
+              </div>
+            </div>
+
+            <!-- 3 Sub-Tabs -->
+            <div class="flex flex-wrap gap-2 border-b pb-3" style="border-color: #e2e8f0;">
+              <button type="button" data-em-tab="composer" onclick="window.switchSfEmTab('composer')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Broadcast Composer</button>
+              <button type="button" data-em-tab="campaigns" onclick="window.switchSfEmTab('campaigns')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Campaigns &amp; Analytics</button>
+              <button type="button" data-em-tab="subscribers" onclick="window.switchSfEmTab('subscribers')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Subscribers &amp; Leads</button>
+            </div>
+
+            <!-- SUB-TAB 1: Broadcast Composer -->
+            <div id="sfEmPaneComposer" class="space-y-4">
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 space-y-3.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs font-black uppercase tracking-wider" style="color: #0f172a;">
+                      <span id="sfEmComposerMode">New Broadcast Draft</span>
+                    </div>
+                    <button type="button" onclick="window.resetSfEmComposer()" class="text-[11px] font-bold cursor-pointer" style="color: #4f46e5;">+ Reset / New Draft</button>
+                  </div>
+                  <input type="hidden" id="sfEmDraftId" value="">
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Campaign Name (Internal)</label>
+                      <input id="sfEmName" type="text" placeholder="e.g. Summer LUT Drop Launch" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                    </div>
+                    <div>
+                      <div class="flex items-center justify-between gap-2 mb-1">
+                        <label class="text-[11px] font-bold" style="color: #334155;">Audience Segment</label>
+                        <span id="sfEmRecipientPill" class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">0 recipients</span>
+                      </div>
+                      <select id="sfEmSegment" onchange="window.onSfEmSegmentChange()" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <option value="all_subscribers">All Active Subscribers</option>
+                        <option value="paid_buyers">Paid Buyers Only</option>
+                        <option value="lead_magnet_only">$0 Lead Magnet Subscribers</option>
+                        <option value="product_buyers">Buyers of a Specific Product</option>
+                        <option value="manual_leads">Manual / CSV Imported Leads</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div id="sfEmSegProductWrap" class="hidden">
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Target Product Buyers</label>
+                    <select id="sfEmSegmentProduct" onchange="window.refreshSfEmRecipientCount()" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                      <option value="">Select a product...</option>
+                    </select>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Featured Digital Drop (Optional)</label>
+                      <select id="sfEmFeaturedProduct" onchange="window.updateSfEmPreview()" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <option value="">None</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Attach Promo Code (Optional)</label>
+                      <select id="sfEmCoupon" onchange="window.updateSfEmPreview()" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <option value="">None</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Subject Line</label>
+                    <input id="sfEmSubject" type="text" oninput="window.updateSfEmPreview()" placeholder="{% raw %}New Drop: {{product_title}} is now live on {{store_name}}!{% endraw %}" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Preview Text (Optional)</label>
+                    <input id="sfEmPreviewText" type="text" oninput="window.updateSfEmPreview()" placeholder="Short inbox snippet shown next to the subject line" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+
+                  <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <label class="text-[11px] font-bold" style="color: #334155;">Email Body</label>
+                      <div class="flex flex-wrap gap-1">{% raw %}
+                        <button type="button" data-tok="{{store_name}}" onclick="window.insertSfEmToken(this.dataset.tok)" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">{{store_name}}</button>
+                        <button type="button" data-tok="{{product_title}}" onclick="window.insertSfEmToken(this.dataset.tok)" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">{{product_title}}</button>
+                        <button type="button" data-tok="{{price}}" onclick="window.insertSfEmToken(this.dataset.tok)" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">{{price}}</button>
+                        <button type="button" data-tok="{{discount_code}}" onclick="window.insertSfEmToken(this.dataset.tok)" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">{{discount_code}}</button>
+                      {% endraw %}</div>
+                    </div>
+                    <textarea id="sfEmBody" rows="6" oninput="window.updateSfEmPreview()" placeholder="{% raw %}Hey there,&#10;&#10;We just released {{product_title}} on {{store_name}}! Grab it now and enjoy instant encrypted delivery.{% endraw %}" class="w-full rounded-xl px-3 py-2 text-xs leading-relaxed" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-[11px] font-bold mb-1" style="color: #334155;">CTA Button Label</label>
+                      <input id="sfEmCtaLabel" type="text" value="View Digital Drop" oninput="window.updateSfEmPreview()" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Custom CTA URL (Optional)</label>
+                      <input id="sfEmCtaUrl" type="url" placeholder="Defaults to featured product or store" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2.5 pt-2">
+                    <button type="button" id="sfEmSaveBtn" onclick="window.saveSfEmDraft(this)" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Save Draft</button>
+                    <button type="button" id="sfEmTestBtn" onclick="window.sendSfEmTest(this)" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Send Test Email</button>
+                    <button type="button" id="sfEmSendBtn" onclick="window.sendSfEmBroadcast(this)" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Send Broadcast</button>
+                  </div>
+                </div>
+
+                <!-- Live Email Preview -->
+                <div class="lg:col-span-5">
+                  <div class="rounded-2xl overflow-hidden" style="border: 1px solid #e2e8f0; background: #f6f5ff;">
+                    <div class="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between" style="background: #f1f5f9; border-bottom: 1px solid #e2e8f0; color: #475569;">
+                      <span>Live Email Preview</span>
+                      <span id="sfEmPreviewSubj" class="truncate max-w-[180px] normal-case font-semibold" style="color: #0f172a;"></span>
+                    </div>
+                    <div class="p-4">
+                      <div class="rounded-2xl overflow-hidden" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                        <div style="background: #0e0b2b; padding: 14px 16px;">
+                          <div id="sfEmPvStore" class="text-[10px] font-bold uppercase tracking-wider" style="color: #a9a4cc;">YOUR STORE</div>
+                          <div class="text-sm font-black mt-0.5" style="color: #ffffff;">New Update From Our Store</div>
+                        </div>
+                        <div class="p-4 space-y-3">
+                          <div id="sfEmPvBody" class="text-xs leading-relaxed whitespace-pre-line" style="color: #334155;">Write your message to preview how it renders in Gmail, Outlook, and Apple Mail.</div>
+                          <div id="sfEmPvProduct" class="hidden rounded-xl p-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                            <div class="flex items-center justify-between gap-2">
+                              <div>
+                                <div class="text-[9px] font-bold uppercase tracking-wider" style="color: #64748b;">Featured Digital Drop</div>
+                                <div id="sfEmPvProdTitle" class="text-xs font-extrabold" style="color: #0f172a;"></div>
+                              </div>
+                              <div id="sfEmPvProdPrice" class="text-xs font-mono font-extrabold" style="color: #4338ca;"></div>
+                            </div>
+                          </div>
+                          <div id="sfEmPvCoupon" class="hidden rounded-xl p-3 text-center" style="background: #eef2ff; border: 1px dashed #6366f1;">
+                            <div class="text-[9px] font-bold uppercase tracking-wider" style="color: #4338ca;">Exclusive Subscriber Code</div>
+                            <div id="sfEmPvCouponCode" class="text-sm font-mono font-black mt-0.5" style="color: #312e81;"></div>
+                          </div>
+                          <div class="text-center pt-1">
+                            <span id="sfEmPvCta" class="inline-block px-5 py-2.5 rounded-xl text-xs font-bold" style="background: #4f46e5; color: #ffffff;">View Digital Drop &rarr;</span>
+                          </div>
+                          <div class="text-[10px] text-center pt-2" style="color: #94a3b8;">Includes 1-click unsubscribe link &amp; open/click tracking.</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 2: Campaigns & Analytics -->
+            <div id="sfEmPaneCampaigns" class="hidden space-y-3">
+              <div class="overflow-x-auto rounded-2xl" style="border: 1px solid #e2e8f0;">
+                <table class="w-full text-left text-xs">
+                  <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569;">
+                    <tr>
+                      <th class="px-3.5 py-2.5 font-bold">Campaign / Subject</th>
+                      <th class="px-3 py-2.5 font-bold">Segment</th>
+                      <th class="px-3 py-2.5 font-bold">Status</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Delivered</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Opens</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Clicks</th>
+                      <th class="px-3 py-2.5 font-bold">Date</th>
+                      <th class="px-3.5 py-2.5 font-bold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfEmCampaignsBody">
+                    <tr><td colspan="8" class="px-4 py-8 text-center text-xs" style="color: #64748b;">No campaigns created yet. Use Broadcast Composer to save your first draft or send a drop announcement.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 3: Subscribers & Leads -->
+            <div id="sfEmPaneSubscribers" class="hidden space-y-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" data-em-subflt="all" onclick="window.setSfEmSubFilter('all')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">All</button>
+                  <button type="button" data-em-subflt="paid_buyer" onclick="window.setSfEmSubFilter('paid_buyer')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Paid Buyers</button>
+                  <button type="button" data-em-subflt="lead_magnet" onclick="window.setSfEmSubFilter('lead_magnet')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Lead Magnets</button>
+                  <button type="button" data-em-subflt="manual" onclick="window.setSfEmSubFilter('manual')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Manual</button>
+                  <button type="button" data-em-subflt="unsubscribed" onclick="window.setSfEmSubFilter('unsubscribed')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Unsubscribed</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="sfEmSubSearch" type="search" placeholder="Search email or name..." oninput="window.debouncedSfEmSubSearch()" class="rounded-xl px-3 py-1.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <button type="button" onclick="window.toggleSfEmImportBox()" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">+ Add / Import</button>
+                  <button type="button" onclick="window.exportSfEmSubscribersCsv(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Export CSV</button>
+                </div>
+              </div>
+
+              <!-- Collapsible Add / Import Panel -->
+              <div id="sfEmImportBox" class="hidden rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div class="space-y-2">
+                    <div class="text-xs font-extrabold" style="color: #0f172a;">Add Single Subscriber</div>
+                    <input id="sfEmAddEmail" type="email" placeholder="buyer@example.com" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                    <input id="sfEmAddName" type="text" placeholder="Name (optional)" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                    <button type="button" onclick="window.addSfEmSingleSub(this)" class="keep-white px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Add Subscriber</button>
+                  </div>
+                  <div class="space-y-2">
+                    <div class="text-xs font-extrabold" style="color: #0f172a;">Bulk / CSV Paste</div>
+                    <textarea id="sfEmBulkInput" rows="3" placeholder="Paste comma- or newline-separated emails...&#10;alice@example.com, bob@example.com" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+                    <button type="button" onclick="window.importSfEmBulkSubs(this)" class="px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Import Emails</button>
+                  </div>
+                </div>
+                <p class="text-[11px]" style="color: #64748b;">Existing unsubscribed emails are automatically skipped and never re-subscribed during imports.</p>
+              </div>
+
+              <div class="overflow-x-auto rounded-2xl" style="border: 1px solid #e2e8f0;">
+                <table class="w-full text-left text-xs">
+                  <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569;">
+                    <tr>
+                      <th class="px-3.5 py-2.5 font-bold">Subscriber</th>
+                      <th class="px-3 py-2.5 font-bold">Source</th>
+                      <th class="px-3 py-2.5 font-bold">Status</th>
+                      <th class="px-3 py-2.5 font-bold">Joined</th>
+                      <th class="px-3.5 py-2.5 font-bold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfEmSubsBody">
+                    <tr><td colspan="5" class="px-4 py-8 text-center text-xs" style="color: #64748b;">No subscribers yet. Paid buyers and $0 lead magnet unlockers sync here automatically.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
           <div data-sf-view-panel="referrals" class="sf-card hidden rounded-3xl p-7 space-y-4 text-center" style="background: #ffffff; border: 1px solid #e2e8f0;">
             <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe;">
@@ -12552,6 +12793,651 @@ async function rotateSfWebhookSecret() {
       _prevSwitch(view);
       if (String(view || '').trim().toLowerCase() === 'cart-abandonment') {
         window.loadStoreCartAbandonment();
+      }
+    };
+  }
+})();
+</script>
+
+<script>
+(function() {
+  var state = {
+    storeName: 'Your Store',
+    storeHandle: '',
+    storeUrl: '',
+    products: [],
+    coupons: [],
+    campaigns: [],
+    subscribers: [],
+    subFilter: 'all',
+    searchTimer: null,
+    lastRecipientCount: 0
+  };
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showAlert(msg, isErr) {
+    var el = document.getElementById('sfEmAlert');
+    if (!el) return;
+    if (!msg) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    el.textContent = msg;
+    el.style.background = isErr ? '#fef2f2' : '#ecfdf5';
+    el.style.border = isErr ? '1px solid #fecaca' : '1px solid #a7f3d0';
+    el.style.color = isErr ? '#991b1b' : '#065f46';
+  }
+
+  function setText(id, val) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = String(val == null ? '' : val);
+  }
+
+  function segLabel(seg) {
+    if (seg === 'paid_buyers') return 'Paid Buyers';
+    if (seg === 'lead_magnet_only') return 'Lead Magnets';
+    if (seg === 'product_buyers') return 'Product Buyers';
+    if (seg === 'manual_leads') return 'Manual / CSV';
+    return 'All Active';
+  }
+
+  function sourceBadge(src) {
+    if (src === 'paid_buyer') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Paid Buyer</span>';
+    if (src === 'lead_magnet') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">Lead Magnet</span>';
+    if (src === 'csv_import') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;">CSV Import</span>';
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#f8fafc;border:1px solid #cbd5e1;color:#475569;">Manual</span>';
+  }
+
+  function statusBadge(st) {
+    if (st === 'sent') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Sent</span>';
+    if (st === 'sending') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#dbeafe;border:1px solid #93c5fd;color:#1e40af;">Sending</span>';
+    if (st === 'partial') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#fef3c7;border:1px solid #fde68a;color:#92400e;">Partial</span>';
+    if (st === 'failed') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;">Failed</span>';
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;">Draft</span>';
+  }
+
+  window.switchSfEmTab = function(tab) {
+    var t = String(tab || 'composer').toLowerCase();
+    var map = { composer: 'sfEmPaneComposer', campaigns: 'sfEmPaneCampaigns', subscribers: 'sfEmPaneSubscribers' };
+    Object.keys(map).forEach(function(k) {
+      var pane = document.getElementById(map[k]);
+      if (pane) pane.classList.toggle('hidden', k !== t);
+    });
+    document.querySelectorAll('[data-em-tab]').forEach(function(btn) {
+      var active = btn.getAttribute('data-em-tab') === t;
+      btn.style.background = active ? '#eef2ff' : '#ffffff';
+      btn.style.border = active ? '1px solid #c7d2fe' : '1px solid #e2e8f0';
+      btn.style.color = active ? '#3730a3' : '#475569';
+    });
+    if (t === 'subscribers') {
+      window.loadSfEmSubscribers();
+    }
+  };
+
+  function populateSelectors() {
+    var feat = document.getElementById('sfEmFeaturedProduct');
+    var segP = document.getElementById('sfEmSegmentProduct');
+    var coup = document.getElementById('sfEmCoupon');
+    var keepFeat = feat ? feat.value : '';
+    var keepSegP = segP ? segP.value : '';
+    var keepCoup = coup ? coup.value : '';
+
+    var pOpts = state.products.map(function(p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' (' + esc(p.price_label) + ')</option>';
+    }).join('');
+    if (feat) {
+      feat.innerHTML = '<option value="">None</option>' + pOpts;
+      feat.value = keepFeat;
+    }
+    if (segP) {
+      segP.innerHTML = '<option value="">Select a product...</option>' + pOpts;
+      segP.value = keepSegP;
+    }
+    if (coup) {
+      coup.innerHTML = '<option value="">None</option>' + state.coupons.map(function(c) {
+        return '<option value="' + esc(c.code) + '">' + esc(c.code) + ' (' + Number(c.discount_percent || 0) + '% off)</option>';
+      }).join('');
+      coup.value = keepCoup;
+    }
+  }
+
+  function renderCampaigns() {
+    var body = document.getElementById('sfEmCampaignsBody');
+    if (!body) return;
+    if (!state.campaigns.length) {
+      body.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-xs" style="color:#64748b;">No campaigns created yet. Use Broadcast Composer to save your first draft or send a drop announcement.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.campaigns.map(function(c) {
+      var editBtn = c.status === 'draft'
+        ? '<button type="button" data-cid="' + esc(c.id) + '" onclick="window.editSfEmCampaign(this.dataset.cid)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">Edit</button>'
+        : '';
+      var dupBtn = '<button type="button" data-cid="' + esc(c.id) + '" onclick="window.duplicateSfEmCampaign(this.dataset.cid)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">Duplicate</button>';
+      var delBtn = '<button type="button" data-cid="' + esc(c.id) + '" onclick="window.deleteSfEmCampaign(this.dataset.cid)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;">Delete</button>';
+      return '<tr style="border-bottom:1px solid #f1f5f9;">'
+        + '<td class="px-3.5 py-2.5"><div class="font-bold" style="color:#0f172a;">' + esc(c.name) + '</div><div class="text-[11px] truncate max-w-[220px]" style="color:#64748b;">' + esc(c.subject) + '</div></td>'
+        + '<td class="px-3 py-2.5 whitespace-nowrap" style="color:#475569;">' + esc(segLabel(c.segment_type)) + '</td>'
+        + '<td class="px-3 py-2.5 whitespace-nowrap">' + statusBadge(c.status) + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono" style="color:#0f172a;">' + Number(c.sent_count || 0) + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono" style="color:#0f172a;">' + Number(c.unique_open_count || 0) + ' <span style="color:#64748b;">(' + Number(c.open_rate_pct || 0).toFixed(1) + '%)</span></td>'
+        + '<td class="px-3 py-2.5 text-right font-mono" style="color:#0f172a;">' + Number(c.unique_click_count || 0) + ' <span style="color:#64748b;">(' + Number(c.click_rate_pct || 0).toFixed(1) + '%)</span></td>'
+        + '<td class="px-3 py-2.5 whitespace-nowrap text-[11px]" style="color:#64748b;">' + esc((c.sent_at || c.created_at || '').slice(0, 10)) + '</td>'
+        + '<td class="px-3.5 py-2.5 text-right whitespace-nowrap"><div class="inline-flex gap-1.5">' + editBtn + dupBtn + delBtn + '</div></td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  function renderSubscribers() {
+    var body = document.getElementById('sfEmSubsBody');
+    if (!body) return;
+    if (!state.subscribers.length) {
+      body.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-xs" style="color:#64748b;">No subscribers match this filter yet.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.subscribers.map(function(s) {
+      var isSub = s.status === 'subscribed';
+      var toggleLabel = isSub ? 'Unsubscribe' : 'Resubscribe';
+      var nextStatus = isSub ? 'unsubscribed' : 'subscribed';
+      var stBadge = isSub
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Subscribed</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;">Unsubscribed</span>';
+      return '<tr style="border-bottom:1px solid #f1f5f9;">'
+        + '<td class="px-3.5 py-2.5"><div class="font-bold" style="color:#0f172a;">' + esc(s.email) + '</div>' + (s.name ? '<div class="text-[11px]" style="color:#64748b;">' + esc(s.name) + '</div>' : '') + '</td>'
+        + '<td class="px-3 py-2.5 whitespace-nowrap">' + sourceBadge(s.source) + '</td>'
+        + '<td class="px-3 py-2.5 whitespace-nowrap">' + stBadge + '</td>'
+        + '<td class="px-3 py-2.5 whitespace-nowrap text-[11px]" style="color:#64748b;">' + esc((s.created_at || '').slice(0, 10)) + '</td>'
+        + '<td class="px-3.5 py-2.5 text-right whitespace-nowrap"><div class="inline-flex gap-1.5">'
+        + '<button type="button" data-sid="' + esc(s.id) + '" data-next="' + esc(nextStatus) + '" onclick="window.toggleSfEmSubStatus(this.dataset.sid, this.dataset.next)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">' + toggleLabel + '</button>'
+        + '<button type="button" data-sid="' + esc(s.id) + '" onclick="window.deleteSfEmSub(this.dataset.sid)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;">Remove</button>'
+        + '</div></td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  window.loadStoreEmailMarketing = async function() {
+    showAlert('', false);
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      if (!uid) return;
+      var res = await fetch('/api/store/email-marketing/overview?user_id=' + encodeURIComponent(uid), {
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      var data = await _dashSafeJson(res, 'Could not load email marketing data');
+      state.storeName = data.store_name || 'Your Store';
+      state.storeHandle = data.store_handle || '';
+      state.storeUrl = data.store_url || '';
+      state.products = Array.isArray(data.products) ? data.products : [];
+      state.coupons = Array.isArray(data.coupons) ? data.coupons : [];
+      state.campaigns = Array.isArray(data.campaigns) ? data.campaigns : [];
+
+      var badge = document.getElementById('sfEmBrevoBadge');
+      if (badge) {
+        badge.textContent = data.brevo_configured ? 'Brevo Connected' : 'Brevo Key Missing';
+        badge.style.background = data.brevo_configured ? '#dcfce7' : '#fef3c7';
+        badge.style.border = data.brevo_configured ? '1px solid #86efac' : '1px solid #fde68a';
+        badge.style.color = data.brevo_configured ? '#166534' : '#92400e';
+      }
+
+      var s = data.summary || {};
+      setText('sfEmKpiSubs', s.active_subscribers || 0);
+      setText('sfEmKpiSubsSub', (s.paid_buyers_count || 0) + ' paid · ' + (s.lead_magnet_count || 0) + ' lead magnets');
+      setText('sfEmKpiSent', s.campaigns_sent || 0);
+      setText('sfEmKpiDelivered', (s.emails_delivered || 0) + ' emails delivered');
+      setText('sfEmKpiOpenRate', Number(s.avg_open_rate_pct || 0).toFixed(1) + '%');
+      setText('sfEmKpiClickRate', Number(s.avg_click_rate_pct || 0).toFixed(1) + '%');
+
+      populateSelectors();
+      renderCampaigns();
+      window.updateSfEmPreview();
+      window.refreshSfEmRecipientCount();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not load email marketing.', true);
+    }
+  };
+
+  window.onSfEmSegmentChange = function() {
+    var seg = (document.getElementById('sfEmSegment') || {}).value || 'all_subscribers';
+    var wrap = document.getElementById('sfEmSegProductWrap');
+    if (wrap) wrap.classList.toggle('hidden', seg !== 'product_buyers');
+    window.refreshSfEmRecipientCount();
+  };
+
+  window.refreshSfEmRecipientCount = async function() {
+    var pill = document.getElementById('sfEmRecipientPill');
+    var seg = (document.getElementById('sfEmSegment') || {}).value || 'all_subscribers';
+    var segPid = (document.getElementById('sfEmSegmentProduct') || {}).value || '';
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      if (!uid) return;
+      var res = await fetch('/api/store/email-marketing/campaigns/preview-count', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid, segment_type: seg, segment_product_id: segPid || null })
+      });
+      var data = await _dashSafeJson(res, 'Could not count recipients');
+      state.lastRecipientCount = Number(data.count || 0);
+      if (pill) pill.textContent = state.lastRecipientCount + ' recipient' + (state.lastRecipientCount === 1 ? '' : 's');
+    } catch (_e) {
+      if (pill) pill.textContent = '0 recipients';
+    }
+  };
+
+  window.insertSfEmToken = function(tok) {
+    var ta = document.getElementById('sfEmBody');
+    if (!ta) return;
+    var start = ta.selectionStart || 0;
+    var end = ta.selectionEnd || 0;
+    var v = ta.value || '';
+    ta.value = v.slice(0, start) + tok + v.slice(end);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = start + tok.length;
+    window.updateSfEmPreview();
+  };
+
+  window.updateSfEmPreview = function() {
+    var prodId = (document.getElementById('sfEmFeaturedProduct') || {}).value || '';
+    var prod = null;
+    for (var i = 0; i < state.products.length; i++) {
+      if (String(state.products[i].id) === String(prodId)) { prod = state.products[i]; break; }
+    }
+    var code = ((document.getElementById('sfEmCoupon') || {}).value || '').trim().toUpperCase();
+    var pTitle = prod ? prod.title : 'our latest drop';
+    var pPrice = prod ? prod.price_label : '';
+
+    var replaceToks = function(txt) {
+      return String(txt || '')
+        .replace(/\{\{store_name\}\}/g, state.storeName)
+        .replace(/\{\{product_title\}\}/g, pTitle)
+        .replace(/\{\{price\}\}/g, pPrice)
+        .replace(/\{\{discount_code\}\}/g, code);
+    };
+
+    var subj = (document.getElementById('sfEmSubject') || {}).value || '';
+    var body = (document.getElementById('sfEmBody') || {}).value || '';
+    var cta = (document.getElementById('sfEmCtaLabel') || {}).value || 'View Digital Drop';
+
+    setText('sfEmPvStore', state.storeName.toUpperCase());
+    setText('sfEmPreviewSubj', replaceToks(subj) || 'Subject preview');
+    setText('sfEmPvBody', replaceToks(body) || 'Write your message to preview how it renders in Gmail, Outlook, and Apple Mail.');
+    setText('sfEmPvCta', (cta || 'View Digital Drop') + ' \u2192');
+
+    var pBox = document.getElementById('sfEmPvProduct');
+    if (pBox) {
+      pBox.classList.toggle('hidden', !prod);
+      if (prod) {
+        setText('sfEmPvProdTitle', prod.title);
+        setText('sfEmPvProdPrice', prod.price_label);
+      }
+    }
+    var cBox = document.getElementById('sfEmPvCoupon');
+    if (cBox) {
+      cBox.classList.toggle('hidden', !code);
+      if (code) setText('sfEmPvCouponCode', code);
+    }
+  };
+
+  function collectDraftPayload(uid) {
+    var draftIdRaw = (document.getElementById('sfEmDraftId') || {}).value || '';
+    return {
+      id: draftIdRaw ? Number(draftIdRaw) : null,
+      user_id: uid,
+      name: ((document.getElementById('sfEmName') || {}).value || '').trim(),
+      subject: ((document.getElementById('sfEmSubject') || {}).value || '').trim(),
+      preview_text: ((document.getElementById('sfEmPreviewText') || {}).value || '').trim(),
+      body_text: ((document.getElementById('sfEmBody') || {}).value || '').trim(),
+      featured_product_id: (document.getElementById('sfEmFeaturedProduct') || {}).value || null,
+      coupon_code: (document.getElementById('sfEmCoupon') || {}).value || null,
+      segment_type: (document.getElementById('sfEmSegment') || {}).value || 'all_subscribers',
+      segment_product_id: (document.getElementById('sfEmSegmentProduct') || {}).value || null,
+      cta_label: ((document.getElementById('sfEmCtaLabel') || {}).value || 'View Digital Drop').trim(),
+      cta_url: ((document.getElementById('sfEmCtaUrl') || {}).value || '').trim() || null
+    };
+  }
+
+  window.resetSfEmComposer = function() {
+    var setV = function(id, v) { var el = document.getElementById(id); if (el) el.value = v; };
+    setV('sfEmDraftId', '');
+    setV('sfEmName', '');
+    setV('sfEmSubject', '');
+    setV('sfEmPreviewText', '');
+    setV('sfEmBody', '');
+    setV('sfEmFeaturedProduct', '');
+    setV('sfEmCoupon', '');
+    setV('sfEmSegment', 'all_subscribers');
+    setV('sfEmSegmentProduct', '');
+    setV('sfEmCtaLabel', 'View Digital Drop');
+    setV('sfEmCtaUrl', '');
+    setText('sfEmComposerMode', 'New Broadcast Draft');
+    window.onSfEmSegmentChange();
+    window.updateSfEmPreview();
+    showAlert('', false);
+  };
+
+  window.saveSfEmDraft = async function(btn) {
+    var orig = btn ? btn.textContent : 'Save Draft';
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    showAlert('', false);
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var payload = collectDraftPayload(uid);
+      if (!payload.name || !payload.subject) {
+        throw new Error('Campaign name and subject line are required.');
+      }
+      var res = await fetch('/api/store/email-marketing/campaigns', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify(payload)
+      });
+      var data = await _dashSafeJson(res, 'Could not save draft');
+      var saved = data.campaign || {};
+      var idEl = document.getElementById('sfEmDraftId');
+      if (idEl && saved.id) {
+        idEl.value = String(saved.id);
+        setText('sfEmComposerMode', 'Editing Draft #' + saved.id);
+      }
+      showAlert('\u2713 Draft saved!', false);
+      await window.loadStoreEmailMarketing();
+      return saved;
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not save draft.', true);
+      return null;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.sendSfEmTest = async function(btn) {
+    var orig = btn ? btn.textContent : 'Send Test Email';
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending test...'; }
+    showAlert('', false);
+    try {
+      var saved = await window.saveSfEmDraft(null);
+      if (!saved || !saved.id) return;
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/campaigns/' + encodeURIComponent(saved.id) + '/send-test?user_id=' + encodeURIComponent(uid), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      var data = await _dashSafeJson(res, 'Could not send test email');
+      showAlert('\u2713 Test email sent to ' + (data.sent_to || 'your account email') + '!', false);
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not send test email.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.sendSfEmBroadcast = async function(btn) {
+    await window.refreshSfEmRecipientCount();
+    var count = Number(state.lastRecipientCount || 0);
+    if (count <= 0) {
+      showAlert('No active subscribed recipients match the selected segment.', true);
+      return;
+    }
+    var ok = window.confirm('Send this broadcast to ' + count + ' active subscriber' + (count === 1 ? '' : 's') + '? This cannot be undone.');
+    if (!ok) return;
+    var orig = btn ? btn.textContent : 'Send Broadcast';
+    if (btn) { btn.disabled = true; btn.textContent = 'Starting...'; }
+    showAlert('', false);
+    try {
+      var saved = await window.saveSfEmDraft(null);
+      if (!saved || !saved.id) return;
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/campaigns/' + encodeURIComponent(saved.id) + '/send?user_id=' + encodeURIComponent(uid), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      var data = await _dashSafeJson(res, 'Could not launch broadcast');
+      showAlert('\u2713 Broadcast queued for ' + Number(data.recipient_count || count) + ' recipient(s)! Check Campaigns & Analytics for live delivery stats.', false);
+      window.resetSfEmComposer();
+      await window.loadStoreEmailMarketing();
+      window.switchSfEmTab('campaigns');
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not send broadcast.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  function findCampaign(cid) {
+    for (var i = 0; i < state.campaigns.length; i++) {
+      if (String(state.campaigns[i].id) === String(cid)) return state.campaigns[i];
+    }
+    return null;
+  }
+
+  window.editSfEmCampaign = function(cid) {
+    var c = findCampaign(cid);
+    if (!c) return;
+    var setV = function(id, v) { var el = document.getElementById(id); if (el) el.value = v == null ? '' : String(v); };
+    setV('sfEmDraftId', c.id);
+    setV('sfEmName', c.name);
+    setV('sfEmSubject', c.subject);
+    setV('sfEmPreviewText', c.preview_text || '');
+    setV('sfEmBody', c.body_text || '');
+    setV('sfEmFeaturedProduct', c.featured_product_id || '');
+    setV('sfEmCoupon', c.coupon_code || '');
+    setV('sfEmSegment', c.segment_type || 'all_subscribers');
+    setV('sfEmSegmentProduct', c.segment_product_id || '');
+    setV('sfEmCtaLabel', c.cta_label || 'View Digital Drop');
+    setV('sfEmCtaUrl', c.cta_url || '');
+    setText('sfEmComposerMode', 'Editing Draft #' + c.id);
+    window.onSfEmSegmentChange();
+    window.updateSfEmPreview();
+    window.switchSfEmTab('composer');
+  };
+
+  window.duplicateSfEmCampaign = function(cid) {
+    var c = findCampaign(cid);
+    if (!c) return;
+    window.editSfEmCampaign(cid);
+    var idEl = document.getElementById('sfEmDraftId');
+    if (idEl) idEl.value = '';
+    var nameEl = document.getElementById('sfEmName');
+    if (nameEl) nameEl.value = (c.name || 'Campaign') + ' (Copy)';
+    setText('sfEmComposerMode', 'New Draft (Duplicated)');
+  };
+
+  window.deleteSfEmCampaign = async function(cid) {
+    if (!window.confirm('Delete this campaign permanently?')) return;
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/campaigns/' + encodeURIComponent(cid) + '?user_id=' + encodeURIComponent(uid), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      await _dashSafeJson(res, 'Could not delete campaign');
+      if (String((document.getElementById('sfEmDraftId') || {}).value || '') === String(cid)) {
+        window.resetSfEmComposer();
+      }
+      await window.loadStoreEmailMarketing();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not delete campaign.', true);
+    }
+  };
+
+  window.setSfEmSubFilter = function(flt) {
+    state.subFilter = String(flt || 'all');
+    document.querySelectorAll('[data-em-subflt]').forEach(function(btn) {
+      var active = btn.getAttribute('data-em-subflt') === state.subFilter;
+      btn.style.background = active ? '#eef2ff' : '#ffffff';
+      btn.style.border = active ? '1px solid #c7d2fe' : '1px solid #e2e8f0';
+      btn.style.color = active ? '#3730a3' : '#475569';
+    });
+    window.loadSfEmSubscribers();
+  };
+
+  window.debouncedSfEmSubSearch = function() {
+    if (state.searchTimer) clearTimeout(state.searchTimer);
+    state.searchTimer = setTimeout(function() { window.loadSfEmSubscribers(); }, 250);
+  };
+
+  window.loadSfEmSubscribers = async function() {
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      if (!uid) return;
+      var q = ((document.getElementById('sfEmSubSearch') || {}).value || '').trim();
+      var url = '/api/store/email-marketing/subscribers?filter=' + encodeURIComponent(state.subFilter) + '&q=' + encodeURIComponent(q) + '&user_id=' + encodeURIComponent(uid);
+      var res = await fetch(url, { credentials: 'same-origin', headers: authHeaders });
+      var data = await _dashSafeJson(res, 'Could not load subscribers');
+      state.subscribers = Array.isArray(data.subscribers) ? data.subscribers : [];
+      renderSubscribers();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not load subscribers.', true);
+    }
+  };
+
+  window.toggleSfEmImportBox = function() {
+    var box = document.getElementById('sfEmImportBox');
+    if (box) box.classList.toggle('hidden');
+  };
+
+  window.addSfEmSingleSub = async function(btn) {
+    var email = ((document.getElementById('sfEmAddEmail') || {}).value || '').trim();
+    var name = ((document.getElementById('sfEmAddName') || {}).value || '').trim();
+    if (!email) { showAlert('Enter an email address to add.', true); return; }
+    var orig = btn ? btn.textContent : 'Add Subscriber';
+    if (btn) { btn.disabled = true; btn.textContent = 'Adding...'; }
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/subscribers', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid, email: email, name: name })
+      });
+      var data = await _dashSafeJson(res, 'Could not add subscriber');
+      if (document.getElementById('sfEmAddEmail')) document.getElementById('sfEmAddEmail').value = '';
+      if (document.getElementById('sfEmAddName')) document.getElementById('sfEmAddName').value = '';
+      showAlert('\u2713 Added ' + Number(data.added || 0) + ' subscriber(s), skipped ' + Number(data.skipped || 0) + ' existing.', false);
+      await window.loadStoreEmailMarketing();
+      await window.loadSfEmSubscribers();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not add subscriber.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.importSfEmBulkSubs = async function(btn) {
+    var bulk = ((document.getElementById('sfEmBulkInput') || {}).value || '').trim();
+    if (!bulk) { showAlert('Paste one or more email addresses to import.', true); return; }
+    var orig = btn ? btn.textContent : 'Import Emails';
+    if (btn) { btn.disabled = true; btn.textContent = 'Importing...'; }
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/subscribers', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid, bulk_emails: bulk })
+      });
+      var data = await _dashSafeJson(res, 'Could not import emails');
+      if (document.getElementById('sfEmBulkInput')) document.getElementById('sfEmBulkInput').value = '';
+      showAlert('\u2713 Imported ' + Number(data.added || 0) + ' new email(s), skipped ' + Number(data.skipped || 0) + ' duplicate/unsubscribed.', false);
+      await window.loadStoreEmailMarketing();
+      await window.loadSfEmSubscribers();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not import emails.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.toggleSfEmSubStatus = async function(sid, nextStatus) {
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/subscribers/' + encodeURIComponent(sid) + '/status', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid, status: nextStatus })
+      });
+      await _dashSafeJson(res, 'Could not update subscriber status');
+      await window.loadStoreEmailMarketing();
+      await window.loadSfEmSubscribers();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not update subscriber.', true);
+    }
+  };
+
+  window.deleteSfEmSub = async function(sid) {
+    if (!window.confirm('Remove this subscriber from your audience list?')) return;
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/subscribers/' + encodeURIComponent(sid) + '?user_id=' + encodeURIComponent(uid), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      await _dashSafeJson(res, 'Could not remove subscriber');
+      await window.loadStoreEmailMarketing();
+      await window.loadSfEmSubscribers();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not remove subscriber.', true);
+    }
+  };
+
+  window.exportSfEmSubscribersCsv = async function(btn) {
+    var orig = btn ? btn.textContent : 'Export CSV';
+    if (btn) { btn.disabled = true; btn.textContent = 'Exporting...'; }
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/email-marketing/subscribers/export.csv?user_id=' + encodeURIComponent(uid), {
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      if (!res.ok) throw new Error('Could not export CSV (' + res.status + ')');
+      var blob = await res.blob();
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'zephyr_subscribers.csv';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function() { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not export CSV.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  // Auto-load Email Marketing when tab opens
+  var _prevSwitch = window.switchSfView || (typeof switchSfView === 'function' ? switchSfView : null);
+  if (_prevSwitch) {
+    window.switchSfView = function(view) {
+      _prevSwitch(view);
+      if (String(view || '').trim().toLowerCase() === 'email-marketing') {
+        window.loadStoreEmailMarketing();
       }
     };
   }

@@ -133,10 +133,12 @@ def render_recovery_email_html(
     <div style="padding:24px;">
       {test_banner}
       <p style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#334155;">{body_html}</p>
-      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin:16px 0;display:flex;justify-content:space-between;align-items:center;">
-        <div style="font-size:14px;font-weight:800;color:#0f172a;">{safe_prod}</div>
-        <div style="font-size:14px;">{price_line}</div>
-      </div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;margin:16px 0;">
+        <tr>
+          <td align="left" valign="middle" style="padding:14px 16px;font-size:14px;font-weight:800;color:#0f172a;">{safe_prod}</td>
+          <td align="right" valign="middle" style="padding:14px 16px;font-size:14px;white-space:nowrap;">{price_line}</td>
+        </tr>
+      </table>
       {discount_box}
       <div style="text-align:center;margin:24px 0 8px;">
         <a href="{safe_rec_url}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:800;font-size:14px;padding:13px 28px;border-radius:12px;">

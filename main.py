@@ -8478,6 +8478,15 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                 except Exception:
                     pass
                 try:
+                    upsert_email_subscriber(
+                        get_db,
+                        str(newly_paid.get("creator_user_id") or ""),
+                        str(newly_paid.get("buyer_email") or ""),
+                        source="paid_buyer",
+                    )
+                except Exception:
+                    pass
+                try:
                     _wh_emit_order_paid(dict(newly_paid), tx_ref, provider_ref)
                 except Exception:
                     pass
@@ -12580,6 +12589,7 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 ))
                 conn.commit()
                 return {
+                    "creator_user_id": creator_uid,
                     "tx_ref": tx_ref,
                     "unlock_token": unlock_token,
                     "prod_title": prod_title_val,
@@ -12601,6 +12611,7 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 conn.close()
 
         unlock_data = await asyncio.to_thread(_unlock_sync)
+        creator_uid = str(unlock_data.get("creator_user_id") or "")
         tx_ref = str(unlock_data["tx_ref"])
         unlock_token = str(unlock_data["unlock_token"])
         prod_title = str(unlock_data["prod_title"])
@@ -12623,6 +12634,15 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 str(file_id),
                 tx_ref,
                 recovery_token=str(payload.get("recovery_token") or "").strip() or None,
+            )
+        except Exception:
+            pass
+        try:
+            upsert_email_subscriber(
+                get_db,
+                str(creator_uid),
+                buyer_email,
+                source="lead_magnet",
             )
         except Exception:
             pass
@@ -12937,6 +12957,15 @@ async def storefront_paid_return_download(
                             str(file_id),
                             clean_tx,
                             recovery_token=newly_paid.get("recovery_token"),
+                        )
+                    except Exception:
+                        pass
+                    try:
+                        upsert_email_subscriber(
+                            get_db,
+                            str(newly_paid.get("creator_user_id") or ""),
+                            str(newly_paid.get("buyer_email") or ""),
+                            source="paid_buyer",
                         )
                     except Exception:
                         pass
@@ -14399,6 +14428,11 @@ from routers.cart_abandonment import (
     create_cart_abandonment_router,
     mark_abandoned_cart_recovered,
 )
+from routers.email_marketing import (
+    init_email_marketing_db,
+    create_email_marketing_router,
+    upsert_email_subscriber,
+)
 from services.cart_recovery_worker import start_cart_recovery_worker, stop_cart_recovery_worker
 from services.webhook_dispatcher import emit_webhook_event
 
@@ -14429,6 +14463,7 @@ init_store_onboarding_db(get_db)
 init_store_settings_db(get_db)
 init_upsells_db(get_db)
 init_cart_abandonment_db(get_db)
+init_email_marketing_db(get_db)
 
 _STORE_ROUTER_DEPS = {
     "get_db": get_db,
@@ -14450,6 +14485,7 @@ app.include_router(create_store_settings_router(_STORE_ROUTER_DEPS))
 app.include_router(create_public_api_router(_STORE_ROUTER_DEPS))
 app.include_router(create_upsells_router(_STORE_ROUTER_DEPS))
 app.include_router(create_cart_abandonment_router(_STORE_ROUTER_DEPS))
+app.include_router(create_email_marketing_router(_STORE_ROUTER_DEPS))
 
 
 @app.on_event("startup")
