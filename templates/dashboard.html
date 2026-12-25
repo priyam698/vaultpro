@@ -912,10 +912,24 @@ body {
           </h3>
           <p class="text-xs mt-1" style="color: #475569;">Review your active subscriptions, stacked vault capacity, and control auto-renewal.</p>
         </div>
-        <button type="button" onclick="closePlansModal()" aria-label="Close modal" class="plans-close-btn w-8 h-8 rounded-lg flex items-center justify-center text-base font-bold transition cursor-pointer shrink-0" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">&times;</button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="syncBillingBtn" onclick="window.syncDodoBilling(this)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-wait" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81 !important;" title="Re-check active subscriptions with Dodo Payments">
+            <svg id="syncBillingIcon" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span id="syncBillingLabel">Sync Billing</span>
+          </button>
+          <button type="button" onclick="closePlansModal()" aria-label="Close modal" class="plans-close-btn w-8 h-8 rounded-lg flex items-center justify-center text-base font-bold transition cursor-pointer shrink-0" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">&times;</button>
+        </div>
       </div>
 
       <div class="px-6 py-5 overflow-y-auto flex-1 space-y-6 custom-scroll">
+        <div id="plansUpgradeNotice" class="hidden rounded-2xl px-4 py-3 text-xs font-semibold flex items-start justify-between gap-3" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81 !important;">
+          <span id="plansUpgradeNoticeText"></span>
+          <button type="button" onclick="document.getElementById('plansUpgradeNotice')?.classList.add('hidden')" class="font-bold cursor-pointer shrink-0" style="color: #4f46e5;">✕</button>
+        </div>
+        <div id="plansSyncStatus" class="hidden rounded-2xl px-4 py-2.5 text-xs font-semibold flex items-start justify-between gap-3">
+          <span id="plansSyncStatusText"></span>
+          <button type="button" onclick="document.getElementById('plansSyncStatus')?.classList.add('hidden')" class="font-bold cursor-pointer shrink-0">✕</button>
+        </div>
         <div class="space-y-3">
           <div class="flex items-center justify-between text-xs font-bold">
             <span class="uppercase tracking-wider" style="color: #312e81;">Active Subscriptions &amp; Stacked Vaults</span>
@@ -931,6 +945,138 @@ body {
       </div>
     </div>
   </div>
+
+  <script>
+    window._showPlansSyncStatus = function(message, isError) {
+      var box = document.getElementById('plansSyncStatus');
+      var txt = document.getElementById('plansSyncStatusText');
+      if (!box || !txt) return;
+      txt.textContent = message;
+      if (isError) {
+        box.style.background = '#fff1f2';
+        box.style.border = '1px solid #fecdd3';
+        box.style.color = '#be123c';
+      } else {
+        box.style.background = '#ecfdf5';
+        box.style.border = '1px solid #a7f3d0';
+        box.style.color = '#065f46';
+      }
+      box.classList.remove('hidden');
+    };
+
+    window.syncDodoBilling = async function(btn, isManual) {
+      if (typeof isManual === 'undefined') isManual = true;
+      var el = btn || document.getElementById('syncBillingBtn');
+      var icon = document.getElementById('syncBillingIcon');
+      var label = document.getElementById('syncBillingLabel');
+      var statusBox = document.getElementById('plansSyncStatus');
+      var showSuccessReset = false;
+
+      if (isManual && statusBox) statusBox.classList.add('hidden');
+      if (isManual && el) {
+        el.disabled = true;
+        if (icon) icon.classList.add('animate-spin');
+        if (label) label.textContent = 'Syncing...';
+      }
+
+      try {
+        var authHeaders = { 'Content-Type': 'application/json' };
+        if (typeof getAuthHeaders === 'function') {
+          try {
+            var h = await getAuthHeaders({ 'Content-Type': 'application/json' });
+            if (h) authHeaders = h;
+          } catch (_) {}
+        } else if (typeof _getDashAuthHeaders === 'function') {
+          authHeaders = _getDashAuthHeaders({ 'Content-Type': 'application/json' });
+        }
+
+        var uid = '';
+        if (typeof _resolveDashAuthUid === 'function') {
+          try { uid = await _resolveDashAuthUid(); } catch (_) {}
+        }
+        if (!uid) {
+          uid = (typeof currentUserId !== 'undefined' && currentUserId)
+            || localStorage.getItem('user_id')
+            || localStorage.getItem('user_email')
+            || '';
+        }
+        if (!uid) {
+          if (isManual) window._showPlansSyncStatus('Please sign in again to sync your billing.', true);
+          return;
+        }
+
+        var res = await fetch('/api/dodo/sync-subscriptions', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: authHeaders,
+          body: JSON.stringify({ user_id: uid })
+        });
+        var rawText = await res.text();
+        var data = null;
+        try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { data = null; }
+
+        if (!res.ok || !data || data.ok === false) {
+          var errMsg = (data && (data.detail || data.message)) || (rawText ? rawText.slice(0, 220) : '') || ('HTTP ' + res.status);
+          console.error('[Sync Billing Error]', res.status, rawText);
+          if (isManual) window._showPlansSyncStatus('Sync failed (' + res.status + '): ' + errMsg, true);
+          return;
+        }
+
+        var syncedCount = Number(data.synced_count != null ? data.synced_count : (data.synced || 0));
+        if (syncedCount > 0 || isManual) {
+          if (Number(data.effective_gb) > 0) {
+            window._latestEffectiveGb = Math.min(3000, Number(data.effective_gb));
+            if (typeof currentAccountQuotaBytes !== 'undefined') {
+              currentAccountQuotaBytes = window._latestEffectiveGb * 1024 * 1024 * 1024;
+            }
+            if (typeof updateDashboardVaultDisplay === 'function') {
+              updateDashboardVaultDisplay(window._latestEffectiveGb);
+            }
+          }
+          if (data.tier && typeof _syncDashboardTierBadges === 'function') {
+            _syncDashboardTierBadges(data.tier);
+          }
+          if (data.features && typeof applyPlanFeatureLocks === 'function') {
+            applyPlanFeatureLocks(data.features, data.limits, data.tier);
+          }
+          if (typeof loadDriveData === 'function') {
+            try { await loadDriveData(); } catch (_) {}
+          }
+          var plansModalEl = document.getElementById('plansModal');
+          if (plansModalEl && !plansModalEl.classList.contains('hidden') && typeof openPlansModal === 'function') {
+            openPlansModal();
+          }
+        }
+
+        if (isManual) {
+          var tierLabel = String(data.tier || 'free').toUpperCase();
+          var gbLabel = Number(data.effective_gb || 5);
+          var msg = data.skipped
+            ? ('Billing sync skipped: ' + (data.reason || 'not configured') + '. Current plan: ' + tierLabel + ' (' + gbLabel + ' GB).')
+            : (syncedCount > 0
+                ? ('✓ Synced ' + syncedCount + ' active subscription(s) — ' + tierLabel + ' (' + gbLabel + ' GB).')
+                : ('✓ Billing is up to date — ' + tierLabel + ' (' + gbLabel + ' GB).'));
+          window._showPlansSyncStatus(msg, false);
+          showSuccessReset = true;
+          if (label) label.textContent = '✓ Synced';
+          if (icon) icon.classList.remove('animate-spin');
+          setTimeout(function() {
+            if (label) label.textContent = 'Sync Billing';
+            if (el) el.disabled = false;
+          }, 2200);
+        }
+      } catch (err) {
+        console.error('[Sync Billing Exception]', err);
+        if (isManual) window._showPlansSyncStatus('Sync failed: ' + ((err && err.message) || 'Network error'), true);
+      } finally {
+        if (isManual && !showSuccessReset) {
+          if (icon) icon.classList.remove('animate-spin');
+          if (label) label.textContent = 'Sync Billing';
+          if (el) el.disabled = false;
+        }
+      }
+    };
+  </script>
 
   <!-- BRANDING SUITE MODAL -->
 <div id="brandingModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 hidden p-4">
@@ -2538,14 +2684,96 @@ if (document.readyState === 'loading') {
     window._latestEffectiveGb = 5;
 
     const DASH_TIER_RANK = { free: 0, micro: 1, lite: 2, essential: 3, plus: 4, creator: 5, pro: 6 };
+    function _normalizeDashTier(raw) {
+      const s = String(raw || 'free').trim().toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(DASH_TIER_RANK, s)) return s;
+      for (const k of ['pro', 'creator', 'plus', 'essential', 'lite', 'micro']) {
+        if (s.includes(k)) return k;
+      }
+      return 'free';
+    }
     function _syncDashboardTierBadges(resolvedTier) {
-      const cand = String(resolvedTier || 'free').trim().toLowerCase();
-      const tier = Object.prototype.hasOwnProperty.call(DASH_TIER_RANK, cand) ? cand : 'free';
+      const tier = _normalizeDashTier(resolvedTier);
       currentAccountUserTier = tier;
       const tb = document.getElementById("tierBadge");
       if (tb) tb.innerText = `★ ${tier.toUpperCase()}`;
       const tp = document.getElementById("tierPill");
       if (tp) tp.innerText = `${tier.toUpperCase()} Plan`;
+    }
+
+    const SF_NAV_FEATURE_MAP = {
+      'analytics': { key: 'store_analytics', tier: 'PLUS', label: 'Storefront Analytics' },
+      'ai-assistant': { key: 'ai_store_assistant', tier: 'PLUS', label: 'AI Store Assistant' },
+      'discounts': { key: 'coupons', tier: 'PLUS', label: 'Discounts & Coupons' },
+      'upsells': { key: 'upsells', tier: 'PRO', label: 'Upsells & Order Bumps' },
+      'cart-abandonment': { key: 'cart_abandonment', tier: 'PRO', label: 'Cart Abandonment' },
+      'email-marketing': { key: 'email_marketing', tier: 'PRO', label: 'Email Marketing' },
+      'affiliates': { key: 'affiliates', tier: 'PRO', label: 'Affiliate Program' },
+      'integrations': { key: 'custom_domain_pixels', tier: 'PRO', label: 'Custom Domain & Pixels' },
+    };
+
+    function openPlansModalForFeature(message, requiredTier) {
+      const notice = document.getElementById('plansUpgradeNotice');
+      const text = document.getElementById('plansUpgradeNoticeText');
+      if (notice && text) {
+        text.textContent = message || `Upgrade to Zephyr ${String(requiredTier || 'PLUS').toUpperCase()} to unlock this feature.`;
+        notice.classList.remove('hidden');
+      }
+      if (typeof openPlansModal === 'function') openPlansModal();
+    }
+
+    function applyPlanFeatureLocks(features, limits, tier) {
+      if (features && typeof features === 'object') window.zephyrPlanFeatures = features;
+      if (limits && typeof limits === 'object') window.zephyrPlanLimits = limits;
+      const f = window.zephyrPlanFeatures || {};
+      const activeTier = _normalizeDashTier(tier || currentAccountUserTier);
+
+      Object.entries(SF_NAV_FEATURE_MAP).forEach(([navKey, cfg]) => {
+        const btn = document.querySelector(`.sf-nav-btn[data-sf-nav="${navKey}"]`);
+        if (!btn) return;
+        const unlocked = Object.prototype.hasOwnProperty.call(f, cfg.key) ? Boolean(f[cfg.key]) : true;
+        btn.dataset.planLocked = unlocked ? '0' : '1';
+        btn.dataset.requiredTier = cfg.tier;
+        btn.dataset.featureLabel = cfg.label;
+        const oldPill = btn.querySelector('.sf-lock-pill');
+        if (oldPill) oldPill.remove();
+        if (!unlocked) {
+          btn.style.opacity = '0.72';
+          btn.insertAdjacentHTML(
+            'beforeend',
+            `<span class="sf-lock-pill ml-auto px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold shrink-0" style="background:#eef2ff;border:1px solid #c7d2fe;color:#4338ca;">🔒 ${cfg.tier}</span>`
+          );
+        } else {
+          btn.style.opacity = '';
+        }
+      });
+
+      const brandBtn = document.querySelector('button.btn-branding');
+      if (brandBtn && Object.prototype.hasOwnProperty.call(f, 'custom_branding')) {
+        brandBtn.title = f.custom_branding ? 'Customize Studio Branding' : 'Requires Zephyr PLUS or higher';
+      }
+    }
+
+    // Intercept PLAN_UPGRADE_REQUIRED 403 responses globally so users see the exact upgrade prompt
+    if (!window._zephyrPlanFetchWrapped && typeof window.fetch === 'function') {
+      window._zephyrPlanFetchWrapped = true;
+      const _origFetch = window.fetch.bind(window);
+      window.fetch = async function (...args) {
+        const resp = await _origFetch(...args);
+        if (resp && resp.status === 403) {
+          try {
+            const clone = resp.clone();
+            const ct = (clone.headers.get('content-type') || '').toLowerCase();
+            if (ct.includes('application/json')) {
+              const j = await clone.json();
+              if (j && j.code === 'PLAN_UPGRADE_REQUIRED') {
+                openPlansModalForFeature(j.detail, j.required_tier);
+              }
+            }
+          } catch (_) {}
+        }
+        return resp;
+      };
     }
 
     function _getDashAccessToken() {
@@ -2673,6 +2901,9 @@ if (document.readyState === 'loading') {
         window.currentUsedBytes = Number(data.used_bytes || 0);
 
         _syncDashboardTierBadges(apiTier);
+        if (typeof applyPlanFeatureLocks === 'function' && data.features) {
+          applyPlanFeatureLocks(data.features, data.limits, apiTier);
+        }
 
         if (typeof updateDashboardVaultDisplay === 'function') {
           updateDashboardVaultDisplay(window._latestEffectiveGb);
@@ -5979,15 +6210,16 @@ async function saveBrandingPreferences() {
     loadDriveData();
     // Auto-sync unified backend entitlements (single source of truth, zero double-counting)
     fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
-        .then(r => r.json())
+        .then(r => { if (!r.ok) return null; return r.json(); })
         .then(payload => {
+            if (!payload || payload.detail) return;
             const subs = Array.isArray(payload) ? payload : (payload?.subscriptions || []);
             let activeGbSum = 0;
             let highestSubTier = 'free';
             subs.forEach(s => {
                 if (s && s.is_active) {
                     activeGbSum += Math.max(0, Number(s.gb || 0));
-                    const st = String(s.tier || 'free').trim().toLowerCase();
+                    const st = _normalizeDashTier(s.tier);
                     if ((DASH_TIER_RANK[st] || 0) > (DASH_TIER_RANK[highestSubTier] || 0)) {
                         highestSubTier = st;
                     }
@@ -5996,9 +6228,8 @@ async function saveBrandingPreferences() {
             const effectiveGb = (!Array.isArray(payload) && Number(payload?.effective_gb) > 0)
                 ? Math.min(3000, Number(payload.effective_gb))
                 : Math.min(3000, activeGbSum > 0 ? activeGbSum : 5);
-            const resolvedTier = (!Array.isArray(payload) && payload?.tier)
-                ? String(payload.tier).toLowerCase()
-                : highestSubTier;
+            const apiTier = (!Array.isArray(payload) && payload?.tier) ? _normalizeDashTier(payload.tier) : 'free';
+            const resolvedTier = (DASH_TIER_RANK[apiTier] || 0) >= (DASH_TIER_RANK[highestSubTier] || 0) ? apiTier : highestSubTier;
 
             window._latestEffectiveGb = effectiveGb;
             currentAccountQuotaBytes = effectiveGb * 1024 * 1024 * 1024;
@@ -6067,8 +6298,9 @@ async function triggerAppInstall() {
     function openPlansModal() {
         // 1. Fetch & render active subscriptions using unified backend entitlements
         fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
-            .then(r => r.json())
+            .then(r => { if (!r.ok) return null; return r.json(); })
             .then(payload => {
+                if (!payload || payload.detail) return;
                 const subs = Array.isArray(payload) ? payload : (payload?.subscriptions || []);
                 const list = document.getElementById("activeSubsList");
                 let activeGbSum = 0;
@@ -9453,10 +9685,87 @@ function resendInvoiceFromModal() {
   }
 }
 
-// Auto-activate Storefront Manager, Transactions tab, or Studio Branding modal via URL query
-window.addEventListener('DOMContentLoaded', () => {
+// Layer 3: Non-blocking auto-reconciliation once per browser session
+setTimeout(() => {
   try {
-    const params = new URLSearchParams(window.location.search);
+    if (!sessionStorage.getItem('zephyr_dodo_synced') && typeof window.syncDodoBilling === 'function') {
+      sessionStorage.setItem('zephyr_dodo_synced', '1');
+      window.syncDodoBilling(null, false);
+    }
+  } catch (_) {}
+}, 800);
+
+// Auto-activate Storefront Manager, Transactions tab, Studio Branding modal, or Dodo Return-URL verification
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const rawSearch = (window.location.search || '').replace(/^\?/, '').replace(/\?/g, '&');
+    const params = new URLSearchParams(rawSearch);
+    const paymentState = (params.get('payment') || '').toLowerCase();
+    const statusParam = (params.get('status') || '').toLowerCase();
+    const dodoSubId = (params.get('subscription_id') || '').trim();
+    const dodoPayId = (params.get('payment_id') || '').trim();
+    const hasDodoReturn = (dodoSubId || dodoPayId) && statusParam !== 'failed' && statusParam !== 'cancelled' && statusParam !== 'canceled';
+    if (hasDodoReturn && (paymentState === 'success' || dodoSubId || dodoPayId)) {
+      try {
+        const authHeaders = (typeof getAuthHeaders === 'function')
+          ? await getAuthHeaders({ 'Content-Type': 'application/json' })
+          : (typeof _getDashAuthHeaders === 'function' ? _getDashAuthHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' });
+        const uid = (typeof _resolveDashAuthUid === 'function')
+          ? await _resolveDashAuthUid()
+          : ((typeof currentUserId !== 'undefined' && currentUserId) || localStorage.getItem('user_email') || '');
+        const verRes = await fetch('/api/dodo/verify-subscription', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: authHeaders,
+          body: JSON.stringify({
+            subscription_id: dodoSubId,
+            payment_id: dodoPayId,
+            user_id: uid
+          })
+        });
+        const verData = await verRes.json().catch(() => null);
+        if (verRes.ok && verData && verData.verified) {
+          if (Number(verData.effective_gb) > 0) {
+            window._latestEffectiveGb = Math.min(3000, Number(verData.effective_gb));
+            if (typeof currentAccountQuotaBytes !== 'undefined') currentAccountQuotaBytes = window._latestEffectiveGb * 1024 * 1024 * 1024;
+            if (typeof updateDashboardVaultDisplay === 'function') updateDashboardVaultDisplay(window._latestEffectiveGb);
+          }
+          if (verData.tier && typeof _syncDashboardTierBadges === 'function') _syncDashboardTierBadges(verData.tier);
+          if (verData.features && typeof applyPlanFeatureLocks === 'function') applyPlanFeatureLocks(verData.features, verData.limits, verData.tier);
+          if (typeof loadDriveData === 'function') await loadDriveData();
+          try {
+            const subRes = await fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(uid)}`, { credentials: 'same-origin', headers: authHeaders });
+            const subPayload = await subRes.json().catch(() => null);
+            if (subPayload && Number(subPayload.effective_gb) > 0) {
+              window._latestEffectiveGb = Math.min(3000, Number(subPayload.effective_gb));
+              if (typeof currentAccountQuotaBytes !== 'undefined') currentAccountQuotaBytes = window._latestEffectiveGb * 1024 * 1024 * 1024;
+              if (typeof updateDashboardVaultDisplay === 'function') updateDashboardVaultDisplay(window._latestEffectiveGb);
+              if (subPayload.tier && typeof _syncDashboardTierBadges === 'function') _syncDashboardTierBadges(subPayload.tier);
+              if (subPayload.features && typeof applyPlanFeatureLocks === 'function') applyPlanFeatureLocks(subPayload.features, subPayload.limits, subPayload.tier);
+            }
+          } catch (_) {}
+          const plansModalEl = document.getElementById('plansModal');
+          if (plansModalEl && !plansModalEl.classList.contains('hidden') && typeof openPlansModal === 'function') {
+            openPlansModal();
+          }
+        } else if (!verRes.ok) {
+          console.warn('Dodo verification failed:', verData?.detail || verRes.status);
+        }
+      } catch (verErr) {
+        console.warn('Dodo return verification skipped:', verErr);
+      } finally {
+        try {
+          params.delete('payment');
+          params.delete('subscription_id');
+          params.delete('payment_id');
+          params.delete('status');
+          const qs = params.toString();
+          const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+          window.history.replaceState(null, '', cleanUrl);
+        } catch (_) {}
+      }
+    }
+
     const tab = (params.get('tab') || '').toLowerCase();
     const openParam = (params.get('open') || '').toLowerCase();
     const hash = (window.location.hash || '').toLowerCase();
@@ -9518,7 +9827,15 @@ function toggleSfSidebarMobile() {
 }
 
 function switchSfView(view) {
-  window._activeSfView = view || 'home';
+  const targetView = view || 'home';
+  const gateCfg = (typeof SF_NAV_FEATURE_MAP === 'object' && SF_NAV_FEATURE_MAP[targetView]) ? SF_NAV_FEATURE_MAP[targetView] : null;
+  if (gateCfg && window.zephyrPlanFeatures && Object.prototype.hasOwnProperty.call(window.zephyrPlanFeatures, gateCfg.key) && !window.zephyrPlanFeatures[gateCfg.key]) {
+    if (typeof openPlansModalForFeature === 'function') {
+      openPlansModalForFeature(`${gateCfg.label} requires Zephyr ${gateCfg.tier} or higher.`, gateCfg.tier);
+    }
+    return;
+  }
+  window._activeSfView = targetView;
   document.querySelectorAll('.sf-nav-btn').forEach(btn => {
     const active = btn.dataset.sfNav === window._activeSfView;
     btn.classList.toggle('active', active);
@@ -10182,6 +10499,7 @@ async function askSfAssistant(presetPrompt) {
       body: JSON.stringify({
         message: question,
         history: historySnapshot,
+        context: 'storefront_assistant',
         page: '/dashboard?tab=storefront',
         user_email: localStorage.getItem('user_email') || ''
       })

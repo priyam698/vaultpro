@@ -707,16 +707,277 @@ ENTITLEMENT_TIER_RANK = {
     "pro": 6,
 }
 
+# Single Source of Truth: Centralized Feature Flags & Numeric Limits per Tier
+ORDERED_CANONICAL_TIERS = ("free", "micro", "lite", "plus", "pro")
+
+TIER_ENTITLEMENTS: Dict[str, dict] = {
+    "free": {
+        "label": "Free Starter",
+        "features": {
+            "free_storefront": True,
+            "download_guard": False,
+            "client_drop_qr": False,
+            "paid_storefront": False,
+            "custom_branding": False,
+            "video_banner": False,
+            "store_analytics": False,
+            "ai_store_assistant": False,
+            "coupons": False,
+            "embeds": False,
+            "taxes": False,
+            "shipping_profiles": False,
+            "pdf_stamping": False,
+            "custom_checkout_questions": False,
+            "post_checkout_redirect": False,
+            "upsells": False,
+            "cart_abandonment": False,
+            "email_marketing": False,
+            "commercial_esign": False,
+            "affiliates": False,
+            "custom_domain_pixels": False,
+            "white_label": False,
+            "developer_api": False,
+        },
+        "limits": {
+            "storage_gb": 5,
+            "max_single_file_mb": 2048,
+            "esign_daily": 7,
+            "max_published_products": 3,
+        },
+    },
+    "micro": {
+        "label": "Zephyr Micro",
+        "features": {
+            "free_storefront": True,
+            "download_guard": True,
+            "client_drop_qr": False,
+            "paid_storefront": False,
+            "custom_branding": False,
+            "video_banner": False,
+            "store_analytics": False,
+            "ai_store_assistant": False,
+            "coupons": False,
+            "embeds": False,
+            "taxes": False,
+            "shipping_profiles": False,
+            "pdf_stamping": False,
+            "custom_checkout_questions": False,
+            "post_checkout_redirect": False,
+            "upsells": False,
+            "cart_abandonment": False,
+            "email_marketing": False,
+            "commercial_esign": False,
+            "affiliates": False,
+            "custom_domain_pixels": False,
+            "white_label": False,
+            "developer_api": False,
+        },
+        "limits": {
+            "storage_gb": 15,
+            "max_single_file_mb": 5000,
+            "esign_daily": 15,
+            "max_published_products": 10,
+        },
+    },
+    "lite": {
+        "label": "Zephyr Lite",
+        "features": {
+            "free_storefront": True,
+            "download_guard": True,
+            "client_drop_qr": True,
+            "paid_storefront": False,
+            "custom_branding": False,
+            "video_banner": False,
+            "store_analytics": False,
+            "ai_store_assistant": False,
+            "coupons": False,
+            "embeds": False,
+            "taxes": False,
+            "shipping_profiles": False,
+            "pdf_stamping": False,
+            "custom_checkout_questions": False,
+            "post_checkout_redirect": False,
+            "upsells": False,
+            "cart_abandonment": False,
+            "email_marketing": False,
+            "commercial_esign": False,
+            "affiliates": False,
+            "custom_domain_pixels": False,
+            "white_label": False,
+            "developer_api": False,
+        },
+        "limits": {
+            "storage_gb": 30,
+            "max_single_file_mb": 10000,
+            "esign_daily": 30,
+            "max_published_products": 25,
+        },
+    },
+    "plus": {
+        "label": "Zephyr Plus",
+        "features": {
+            "free_storefront": True,
+            "download_guard": True,
+            "client_drop_qr": True,
+            "paid_storefront": True,
+            "custom_branding": True,
+            "video_banner": True,
+            "store_analytics": True,
+            "ai_store_assistant": True,
+            "coupons": True,
+            "embeds": True,
+            "taxes": True,
+            "shipping_profiles": True,
+            "pdf_stamping": True,
+            "custom_checkout_questions": True,
+            "post_checkout_redirect": True,
+            "upsells": False,
+            "cart_abandonment": False,
+            "email_marketing": False,
+            "commercial_esign": False,
+            "affiliates": False,
+            "custom_domain_pixels": False,
+            "white_label": False,
+            "developer_api": False,
+        },
+        "limits": {
+            "storage_gb": 80,
+            "max_single_file_mb": 25000,
+            "esign_daily": 50,
+            "max_published_products": -1,
+        },
+    },
+    "pro": {
+        "label": "Zephyr Pro",
+        "features": {
+            "free_storefront": True,
+            "download_guard": True,
+            "client_drop_qr": True,
+            "paid_storefront": True,
+            "custom_branding": True,
+            "video_banner": True,
+            "store_analytics": True,
+            "ai_store_assistant": True,
+            "coupons": True,
+            "embeds": True,
+            "taxes": True,
+            "shipping_profiles": True,
+            "pdf_stamping": True,
+            "custom_checkout_questions": True,
+            "post_checkout_redirect": True,
+            "upsells": True,
+            "cart_abandonment": True,
+            "email_marketing": True,
+            "commercial_esign": True,
+            "affiliates": True,
+            "custom_domain_pixels": True,
+            "white_label": True,
+            "developer_api": True,
+        },
+        "limits": {
+            "storage_gb": 200,
+            "max_single_file_mb": 50000,
+            "esign_daily": -1,
+            "max_published_products": -1,
+        },
+    },
+}
+
+_TIER_MATRIX_ALIAS = {
+    "free": "free",
+    "micro": "micro",
+    "lite": "lite",
+    "essential": "lite",
+    "plus": "plus",
+    "creator": "plus",
+    "pro": "pro",
+}
+
+
+class PlanUpgradeRequiredError(Exception):
+    """Structured HTTP 403 exception returning top-level PLAN_UPGRADE_REQUIRED JSON."""
+    def __init__(self, feature_key: str, current_tier: str, required_tier: str, detail: Optional[str] = None):
+        self.feature_key = str(feature_key or "")
+        self.current_tier = str(current_tier or "free").lower()
+        self.required_tier = str(required_tier or "pro").lower()
+        req_label = self.required_tier.upper()
+        self.detail = detail or f"This feature requires Zephyr {req_label} or higher."
+        super().__init__(self.detail)
+
+
+@app.exception_handler(PlanUpgradeRequiredError)
+async def _plan_upgrade_required_handler(request: Request, exc: PlanUpgradeRequiredError):
+    return JSONResponse(
+        status_code=403,
+        content={
+            "detail": exc.detail,
+            "code": "PLAN_UPGRADE_REQUIRED",
+            "feature": exc.feature_key,
+            "current_tier": exc.current_tier,
+            "required_tier": exc.required_tier,
+        },
+    )
+
+
+def get_required_tier_for_feature(feature_key: str) -> str:
+    for tk in ORDERED_CANONICAL_TIERS:
+        if TIER_ENTITLEMENTS[tk]["features"].get(feature_key, False):
+            return tk
+    return "pro"
+
+
+def get_required_tier_for_limit(limit_key: str, needed_value: float) -> str:
+    for tk in ORDERED_CANONICAL_TIERS:
+        cap = TIER_ENTITLEMENTS[tk]["limits"].get(limit_key, -1)
+        if cap == -1 or needed_value <= cap:
+            return tk
+    return "pro"
+
+
+def _attach_entitlement_matrix(base: dict) -> dict:
+    raw_t = str(base.get("tier") or "free").strip().lower()
+    matrix_key = _TIER_MATRIX_ALIAS.get(raw_t, "free")
+    tpl = TIER_ENTITLEMENTS[matrix_key]
+    eff_gb = int(base.get("effective_gb") or tpl["limits"]["storage_gb"])
+    limits = dict(tpl["limits"])
+    limits["storage_gb"] = eff_gb
+    limits["storage_bytes"] = eff_gb * (1024 ** 3)
+    out = dict(base)
+    out["features"] = dict(tpl["features"])
+    out["limits"] = limits
+    return out
+
+
+def _normalize_tier_key(raw_tier: Any, quota_bytes: float = 0.0, price: float = 0.0) -> str:
+    """Normalizes any tier label ('Zephyr Pro', 'PRO', 'pro', etc.) with quota/price fallback."""
+    s = str(raw_tier or "").strip().lower()
+    if s in ENTITLEMENT_TIER_RANK and s != "free":
+        return s
+    for key in ("pro", "creator", "plus", "essential", "lite", "micro"):
+        if key in s:
+            return key
+    gb = float(quota_bytes or 0.0) / (1024 ** 3)
+    p = float(price or 0.0)
+    if p >= 7.0 or gb >= 200.0:
+        return "pro"
+    if p >= 4.5 or gb >= 80.0:
+        return "plus"
+    if p >= 2.5 or gb >= 30.0:
+        return "lite"
+    if p >= 1.0 or gb >= 15.0:
+        return "micro"
+    return "free"
+
 
 def compute_user_entitlements(user_row: Optional[dict], sub_rows: Optional[List[dict]] = None) -> dict:
     """
-    Single Source of Truth for Zephyr storage quota and effective tier across ALL endpoints:
+    Single Source of Truth for Zephyr storage quota, effective tier, features, and limits:
       a. Only active, non-expired subscriptions count.
       b. active_subs_gb = sum(active subscription GB values).
       c. If active_subs_gb > 0: effective_gb = min(active_subs_gb, 3000).
       d. If active_subs_gb == 0: fall back to explicit non-expired manual/legacy account quota if > 5 GB; else 5 GB.
       e. effective_tier = highest-ranked active subscription tier (PRO > CREATOR > PLUS > ESSENTIAL > LITE > MICRO > FREE);
-         if none active, FREE (unless an explicit non-expired manual tier override exists on user_row).
+         stacking multiple MICRO plans adds GB ONLY — feature tier remains MICRO.
       f. Never double-count base_gb + active_subs_gb.
     """
     u = dict(user_row or {})
@@ -732,60 +993,124 @@ def compute_user_entitlements(user_row: Optional[dict], sub_rows: Optional[List[
             continue
         if not is_sub_active(s.get("subscription_end_at")):
             continue
+        raw_qb = float(s.get("quota_bytes") or 0)
         if s.get("gb") is not None:
             gb_val = max(0, int(round(float(s.get("gb") or 0))))
         else:
-            gb_val = max(0, int(round(float(s.get("quota_bytes") or 0) / (1024**3))))
+            gb_val = max(0, int(round(raw_qb / (1024**3))))
         active_subs_gb += gb_val
-        st = str(s.get("tier") or "free").strip().lower()
+        s_price = float(s.get("price") or 0.0)
+        st = _normalize_tier_key(s.get("tier"), quota_bytes=(gb_val * 1024**3) if raw_qb <= 0 else raw_qb, price=s_price)
         rk = ENTITLEMENT_TIER_RANK.get(st, 0)
         if rk > best_sub_rank:
             best_sub_rank = rk
             best_sub_tier = st
-        best_sub_price = max(best_sub_price, float(s.get("price") or 0.0))
+        best_sub_price = max(best_sub_price, s_price)
 
     if active_subs_gb > 0:
         effective_gb = min(3000, active_subs_gb)
         effective_tier = best_sub_tier
         if effective_tier == "free":
-            # Infer tier if an active paid row lacked a named tier string
-            if best_sub_price >= 7.0:
-                effective_tier = "pro"
-            elif best_sub_price >= 4.5:
-                effective_tier = "plus"
-            elif best_sub_price >= 2.5:
-                effective_tier = "lite"
-            else:
-                effective_tier = "micro"
-        return {
+            effective_tier = _normalize_tier_key("", quota_bytes=effective_gb * (1024**3), price=best_sub_price)
+        return _attach_entitlement_matrix({
             "tier": effective_tier,
             "effective_gb": int(effective_gb),
             "quota_bytes": int(effective_gb) * (1024 ** 3),
             "active_subs_gb": int(active_subs_gb),
             "plan_price": float(best_sub_price),
-        }
+        })
 
     # No active subscriptions: check explicit non-expired manual/legacy account override
     if is_sub_active(u.get("subscription_end_at")):
         manual_tier, manual_quota_bytes, manual_price = resolve_user_tier(u)
         manual_gb = max(5, int(round(float(manual_quota_bytes or PLAN_CONFIG["free"]["quota"]) / (1024**3))))
         effective_gb = min(3000, manual_gb)
-        return {
+        return _attach_entitlement_matrix({
             "tier": manual_tier,
             "effective_gb": int(effective_gb),
             "quota_bytes": int(effective_gb) * (1024 ** 3),
             "active_subs_gb": 0,
             "plan_price": float(manual_price),
-        }
+        })
 
     # Free / all subscriptions expired -> strictly 5 GB FREE
-    return {
+    return _attach_entitlement_matrix({
         "tier": "free",
         "effective_gb": 5,
         "quota_bytes": 5 * (1024 ** 3),
         "active_subs_gb": 0,
         "plan_price": 0.0,
-    }
+    })
+
+
+def get_user_entitlements_by_id(user_ident: Any) -> dict:
+    """Fetches fresh entitlements (tier, quota, features, limits) straight from users + user_subscriptions."""
+    if isinstance(user_ident, dict):
+        # Allow passing a pre-loaded entitlements dict directly
+        if "features" in user_ident and "limits" in user_ident and "tier" in user_ident:
+            return user_ident
+        uid_str = str(user_ident.get("user_id") or user_ident.get("email") or "").strip()
+    else:
+        uid_str = str(user_ident or "").strip()
+    if not uid_str:
+        return compute_user_entitlements(None, [])
+
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT user_id, email, tier, storage_quota_bytes, plan_price, subscription_end_at "
+            "FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
+            (uid_str, uid_str),
+        )
+        u_row = cursor.fetchone()
+        if not u_row:
+            return compute_user_entitlements(None, [])
+        ident_keys = _resolve_user_ident_keys(cursor, str(u_row.get("user_id") or uid_str))
+        cursor.execute(
+            "SELECT tier, quota_bytes, price, subscription_end_at FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
+            (ident_keys,),
+        )
+        sub_rows = cursor.fetchall() or []
+        return compute_user_entitlements(dict(u_row), sub_rows)
+    finally:
+        conn.close()
+
+
+def require_feature(user_ident: Any, feature_key: str, feature_label: Optional[str] = None) -> dict:
+    """Strict reusable server-side feature guard. Raises structured 403 PLAN_UPGRADE_REQUIRED."""
+    ent = get_user_entitlements_by_id(user_ident)
+    if not ent.get("features", {}).get(feature_key, False):
+        req_tier = get_required_tier_for_feature(feature_key)
+        label = feature_label or feature_key.replace("_", " ").title()
+        raise PlanUpgradeRequiredError(
+            feature_key=feature_key,
+            current_tier=ent.get("tier", "free"),
+            required_tier=req_tier,
+            detail=f"{label} requires Zephyr {req_tier.upper()} or higher.",
+        )
+    return ent
+
+
+def require_limit(user_ident: Any, limit_key: str, current_usage: float, feature_label: Optional[str] = None) -> dict:
+    """Strict reusable server-side numeric limit guard. Raises structured 403 PLAN_UPGRADE_REQUIRED."""
+    ent = get_user_entitlements_by_id(user_ident)
+    cap = ent.get("limits", {}).get(limit_key, -1)
+    if cap != -1 and float(current_usage) > float(cap):
+        if limit_key == "storage_bytes":
+            req_tier = get_required_tier_for_limit("storage_gb", float(current_usage) / (1024 ** 3))
+            detail = f"Storage quota exceeded ({round(float(current_usage)/(1024**3), 2)} GB needed; {ent.get('effective_gb', 5)} GB available). Upgrade your plan or stack more storage."
+        else:
+            req_tier = get_required_tier_for_limit(limit_key, float(current_usage))
+            label = feature_label or limit_key.replace("_", " ").title()
+            detail = f"{label} limit reached ({int(cap)} max on Zephyr {ent.get('tier', 'free').upper()}). Upgrade to Zephyr {req_tier.upper()} or higher."
+        raise PlanUpgradeRequiredError(
+            feature_key=limit_key,
+            current_tier=ent.get("tier", "free"),
+            required_tier=req_tier,
+            detail=detail,
+        )
+    return ent
 
 # ----------------- Brevo Permanent Password Engine -----------------
 def generate_permanent_password() -> str:
@@ -955,6 +1280,7 @@ def init_db_schema():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
             "ALTER TABLE shares ADD COLUMN IF NOT EXISTS message TEXT;",
             "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS dodo_subscription_id VARCHAR(120);",
+            "CREATE INDEX IF NOT EXISTS idx_user_subs_dodo_sub_id ON user_subscriptions (dodo_subscription_id);",
             "CREATE INDEX IF NOT EXISTS idx_user_subs_user ON user_subscriptions (user_id);",
             "CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));",
             "CREATE INDEX IF NOT EXISTS idx_drive_files_user_id ON drive_files (user_id);",
@@ -1227,6 +1553,9 @@ class UpgradeQuoteRequest(BaseModel):
 class SupportChatRequest(BaseModel):
     message: str
     history: Optional[list] = []
+    context: Optional[str] = None
+    page: Optional[str] = None
+    user_email: Optional[str] = None
 
 class SetPaywallPasswordRequest(BaseModel):
     access_token: str
@@ -1515,6 +1844,8 @@ async def get_user_subscriptions(user_id: str):
         "effective_gb": ent["effective_gb"],
         "quota_bytes": ent["quota_bytes"],
         "tier": ent["tier"],
+        "features": ent["features"],
+        "limits": ent["limits"],
     }
 
 @app.post("/api/user-subscriptions/toggle-auto-renew")
@@ -2099,6 +2430,10 @@ async def support_chat(request: Request, req: SupportChatRequest):
     user_msg = (req.message or "").strip()[:1500]
     if not user_msg:
         raise HTTPException(status_code=400, detail="Empty query.")
+
+    if str(req.context or "").strip().lower() == "storefront_assistant":
+        user_dict = _resolve_authenticated_store_user(request, req.user_email)
+        require_feature(user_dict["user_id"], "ai_store_assistant", "AI Store Assistant")
 
     history = _sanitize_copilot_history(req.history)
     user_context = await asyncio.to_thread(_get_copilot_user_context, request)
@@ -4301,6 +4636,7 @@ async def get_branding(user_id: str):
 
 @app.post("/api/branding/update")
 async def update_branding(data: BrandingUpdatePayload):
+    require_feature(data.user_id, "custom_branding", "Custom Studio Branding")
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE user_id = %s", (data.user_id,))
@@ -4310,11 +4646,6 @@ async def update_branding(data: BrandingUpdatePayload):
         cursor.execute("INSERT INTO users (user_id, tier) VALUES (%s, 'free') RETURNING *", (data.user_id,))
         conn.commit()
         user = cursor.fetchone()
-    
-    tier, _, _ = resolve_user_tier(user)
-    if tier not in ["plus", "pro"]:
-        conn.close()
-        raise HTTPException(status_code=403, detail="Custom Studio Branding requires an active Plus or Pro subscription.")
 
     if data.reset_default:
         cursor.execute("""
@@ -4359,15 +4690,11 @@ async def upload_branding_asset(
     if asset_type not in ["logo", "background"]:
         raise HTTPException(status_code=400, detail="Invalid asset_type.")
 
+    require_feature(user_id, "custom_branding", "Custom Studio Branding")
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT tier, plan_price, subscription_end_at, storage_quota_bytes FROM users WHERE user_id = %s", (user_id,))
     user = cursor.fetchone()
-
-    tier, _, _ = resolve_user_tier(user) if user else ("free", 0, 0)
-    if tier not in ["plus", "pro"]:
-        conn.close()
-        raise HTTPException(status_code=403, detail="Custom Studio Branding requires an active Plus or Pro subscription.")
 
     ext = file.filename.split(".")[-1] if "." in file.filename else "png"
     s3_key = f"branding/{user_id}/{asset_type}_{int(datetime.utcnow().timestamp())}.{ext}"
@@ -4969,6 +5296,8 @@ async def get_drive_quota(user_id: str):
                     "used_bytes": 0,
                     "quota_bytes": ent["quota_bytes"],
                     "plan_price": ent["plan_price"],
+                    "features": ent["features"],
+                    "limits": ent["limits"],
                     "subscription_end_at": None,
                     "grace_period_end_at": None
                 }
@@ -5006,6 +5335,8 @@ async def get_drive_quota(user_id: str):
                 "used_bytes": user.get("storage_used_bytes", 0) or 0,
                 "quota_bytes": resolved_quota,
                 "plan_price": plan_price,
+                "features": ent["features"],
+                "limits": ent["limits"],
                 "subscription_end_at": str(user.get("subscription_end_at"))[:19] if user.get("subscription_end_at") else None,
                 "grace_period_end_at": str(user.get("grace_period_end_at"))[:19] if user.get("grace_period_end_at") else None
             }
@@ -5112,11 +5443,19 @@ async def upload_drive_file(request: Request, filename: str, user_id: str):
             (ident_keys,),
         )
         sub_rows = cursor.fetchall() or []
-        quota = compute_user_entitlements(dict(user), sub_rows)["quota_bytes"]
+        ent = compute_user_entitlements(dict(user), sub_rows)
+        quota = ent["quota_bytes"]
+        max_single_mb = ent["limits"]["max_single_file_mb"]
+
+    if max_single_mb != -1 and (file_size / (1024 * 1024)) > max_single_mb:
+        conn.close()
+        req_tier = get_required_tier_for_limit("max_single_file_mb", file_size / (1024 * 1024))
+        raise PlanUpgradeRequiredError("max_single_file_mb", ent["tier"], req_tier, f"File exceeds your {max_single_mb} MB single-file upload limit on Zephyr {ent['tier'].upper()}. Upgrade to Zephyr {req_tier.upper()} or higher.")
 
     if (used + file_size) > quota:
         conn.close()
-        raise HTTPException(status_code=403, detail="Drive storage quota exceeded. Upgrade your plan for more space.")
+        req_tier = get_required_tier_for_limit("storage_gb", (used + file_size) / (1024 ** 3))
+        raise PlanUpgradeRequiredError("storage_bytes", ent["tier"], req_tier, "Drive storage quota exceeded. Upgrade your plan or stack more storage.")
 
     file_id = uuid.uuid4().hex
     s3_key = f"drive/{user_id}/{file_id}_{filename}"
@@ -5219,9 +5558,15 @@ def _check_vault_quota_for_upload(conn, user_id: str, file_size: int):
             (ident_keys,),
         )
         sub_rows = cursor.fetchall() or []
-        quota = compute_user_entitlements(dict(user), sub_rows)["quota_bytes"]
+        ent = compute_user_entitlements(dict(user), sub_rows)
+        quota = ent["quota_bytes"]
+        max_single_mb = ent["limits"]["max_single_file_mb"]
+    if max_single_mb != -1 and (file_size / (1024 * 1024)) > max_single_mb:
+        req_tier = get_required_tier_for_limit("max_single_file_mb", file_size / (1024 * 1024))
+        raise PlanUpgradeRequiredError("max_single_file_mb", ent["tier"], req_tier, f"File exceeds your {max_single_mb} MB single-file upload limit on Zephyr {ent['tier'].upper()}. Upgrade to Zephyr {req_tier.upper()} or higher.")
     if (used + file_size) > quota:
-        raise HTTPException(status_code=403, detail="Drive storage quota exceeded. Upgrade your plan for more space.")
+        req_tier = get_required_tier_for_limit("storage_gb", (used + file_size) / (1024 ** 3))
+        raise PlanUpgradeRequiredError("storage_bytes", ent["tier"], req_tier, "Drive storage quota exceeded. Upgrade your plan or stack more storage.")
 
 def _check_transfer_limit_for_upload(request: Request, conn, file_size: int):
     user_email = (
@@ -6064,13 +6409,294 @@ async def get_user_profile(user_id: str):
         "grace_period_end_at": str(row.get("grace_period_end_at"))[:19] if row.get("grace_period_end_at") else None
     }
 
+def _get_dodo_api_config() -> tuple:
+    """Returns (dodo_api_key, dodo_base_url) matching test vs live mode consistently."""
+    dodo_api_key = (os.getenv("DODO_API_KEY") or os.getenv("DODO_PAYMENTS_API_KEY") or "").strip()
+    explicit_dodo_url = os.getenv("DODO_API_URL", "").strip().rstrip("/")
+    if explicit_dodo_url:
+        dodo_base = explicit_dodo_url
+    else:
+        dodo_mode = os.getenv("DODO_ENV", os.getenv("DODO_MODE", "")).strip().lower()
+        if dodo_mode in ("live", "prod", "production") or dodo_api_key.startswith("live_"):
+            dodo_base = "https://live.dodopayments.com"
+        elif dodo_mode == "test" or dodo_api_key.startswith("test_") or "test" in DODO_WEBHOOK_SECRET.lower():
+            dodo_base = "https://test.dodopayments.com"
+        else:
+            dodo_base = "https://test.dodopayments.com"
+    return dodo_api_key, dodo_base
+
+
+def _parse_dodo_end_dt(dodo_sub_data: dict) -> datetime:
+    for key in ("next_billing_date", "current_period_end", "expires_at", "subscription_end_at"):
+        raw = dodo_sub_data.get(key)
+        if not raw:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(raw).strip().replace("Z", "+00:00"))
+            if getattr(dt, "tzinfo", None) is not None:
+                dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+            return dt
+        except Exception:
+            continue
+    return datetime.utcnow() + timedelta(days=30)
+
+
+def upsert_dodo_subscription_for_user(
+    cursor,
+    conn,
+    user_ident: Optional[str],
+    dodo_sub_data: dict,
+    force_active: Optional[bool] = None,
+) -> dict:
+    """
+    Shared idempotent Dodo subscription fulfillment helper used by BOTH:
+      - POST /api/webhook/dodo
+      - POST /api/dodo/verify-subscription
+    Maps product_id dynamically, upserts user_subscriptions keyed by dodo_subscription_id,
+    and recalculates/syncs users.tier + storage_quota_bytes via compute_user_entitlements.
+    """
+    data = dict(dodo_sub_data or {})
+    metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    customer_info = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+
+    product_id = str(data.get("product_id") or "").strip()
+    if not product_id:
+        cart = data.get("product_cart") or []
+        if cart and isinstance(cart, list) and isinstance(cart[0], dict):
+            product_id = str(cart[0].get("product_id") or "").strip()
+
+    detected_tier = DODO_PRODUCT_MAP.get(product_id) or next(
+        (t for t, pid in DODO_PRODUCT_IDS.items() if pid == product_id),
+        None,
+    )
+    if not detected_tier:
+        detected_tier = metadata.get("plan_id") or metadata.get("tier") or metadata.get("plan")
+    tier_key = str(detected_tier or "micro").strip().lower()
+    if tier_key not in PLAN_CONFIG or tier_key == "free":
+        tier_key = "micro"
+
+    tier_info = PLAN_CONFIG[tier_key]
+    target_quota = int(tier_info["quota"])
+    target_gb = int(round(target_quota / (1024 ** 3)))
+    target_price = float(tier_info["price"])
+    plan_name = str(tier_info["name"])
+
+    cust_email = str(
+        customer_info.get("email")
+        or data.get("customer_email")
+        or metadata.get("email")
+        or ""
+    ).strip().lower()
+    raw_ident = str(user_ident or metadata.get("user_id") or metadata.get("userId") or cust_email or "").strip()
+
+    # Resolve canonical user row in users table (supports UUID or email)
+    user_row = None
+    for cand in [raw_ident, cust_email]:
+        if not cand or cand == "zephyr_user":
+            continue
+        cursor.execute(
+            "SELECT * FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
+            (cand, cand),
+        )
+        r = cursor.fetchone()
+        if r:
+            user_row = dict(r)
+            break
+
+    canonical_uid = str((user_row or {}).get("user_id") or raw_ident or cust_email).strip()
+    canonical_email = str((user_row or {}).get("email") or cust_email or (raw_ident if "@" in raw_ident else "")).strip().lower() or None
+
+    if not canonical_uid and canonical_email:
+        try:
+            cursor.execute("SELECT id FROM auth.users WHERE LOWER(email) = LOWER(%s) LIMIT 1", (canonical_email,))
+            ar = cursor.fetchone()
+            if ar and ar.get("id"):
+                canonical_uid = str(ar["id"])
+        except Exception:
+            conn.rollback()
+
+    if not canonical_uid:
+        raise ValueError("Unable to resolve user_id or email for Dodo subscription fulfillment.")
+
+    dodo_sub_id = str(
+        data.get("subscription_id")
+        or data.get("id")
+        or data.get("payment_id")
+        or ""
+    ).strip()
+
+    sub_status = str(data.get("status") or "").strip().lower()
+    cancel_at_next = bool(data.get("cancel_at_next_billing_date", False))
+    if force_active is not None:
+        is_active = bool(force_active)
+    elif sub_status in ("cancelled", "canceled", "expired", "failed"):
+        is_active = False
+    else:
+        is_active = True
+
+    auto_renew = (not cancel_at_next) if is_active else False
+    sub_end = _parse_dodo_end_dt(data)
+    if not is_active and (sub_status in ("expired", "failed") or not cancel_at_next):
+        sub_end = min(sub_end, datetime.utcnow())
+
+    existing_row = None
+    if dodo_sub_id:
+        cursor.execute(
+            "SELECT id FROM user_subscriptions WHERE dodo_subscription_id = %s LIMIT 1",
+            (dodo_sub_id,),
+        )
+        existing_row = cursor.fetchone()
+
+    if existing_row:
+        cursor.execute(
+            """
+            UPDATE user_subscriptions
+            SET user_id = %s,
+                tier = %s,
+                quota_bytes = %s,
+                price = %s,
+                auto_renew = %s,
+                subscription_end_at = %s
+            WHERE id = %s
+            """,
+            (
+                canonical_uid,
+                tier_key,
+                target_quota,
+                target_price,
+                auto_renew,
+                sub_end,
+                existing_row["id"],
+            ),
+        )
+    else:
+        cursor.execute(
+            """
+            INSERT INTO user_subscriptions (
+                user_id, tier, quota_bytes, price,
+                auto_renew, subscription_end_at, dodo_subscription_id
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                canonical_uid,
+                tier_key,
+                target_quota,
+                target_price,
+                auto_renew,
+                sub_end,
+                dodo_sub_id or None,
+            ),
+        )
+    conn.commit()
+
+    # Recalculate and sync users table via Single Source of Truth compute_user_entitlements
+    ident_keys = _resolve_user_ident_keys(cursor, canonical_uid)
+    if canonical_email and canonical_email not in ident_keys:
+        ident_keys.append(canonical_email)
+    cursor.execute(
+        """
+        SELECT tier, quota_bytes, price, auto_renew, subscription_end_at
+        FROM user_subscriptions
+        WHERE LOWER(user_id::text) = ANY(%s)
+        """,
+        (ident_keys,),
+    )
+    sub_rows = cursor.fetchall() or []
+
+    # Refresh user_row after commit
+    if not user_row:
+        cursor.execute(
+            "SELECT * FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
+            (canonical_uid, canonical_email or canonical_uid),
+        )
+        r_u = cursor.fetchone()
+        if r_u:
+            user_row = dict(r_u)
+
+    ent = compute_user_entitlements(user_row or {"user_id": canonical_uid, "email": canonical_email}, sub_rows)
+    active_ends = [
+        _parse_dodo_end_dt({"subscription_end_at": r.get("subscription_end_at")})
+        for r in sub_rows
+        if is_sub_active(r.get("subscription_end_at"))
+    ]
+    max_end = max(active_ends) if active_ends else sub_end
+    grace_end = None if ent["tier"] != "free" else (datetime.utcnow() + timedelta(days=20))
+
+    if user_row and user_row.get("user_id"):
+        cursor.execute(
+            """
+            UPDATE users
+            SET tier = %s,
+                storage_quota_bytes = %s,
+                plan_price = %s,
+                subscription_end_at = %s,
+                grace_period_end_at = %s,
+                email = COALESCE(email, %s)
+            WHERE user_id::text = %s::text
+            """,
+            (
+                ent["tier"],
+                ent["quota_bytes"],
+                ent["plan_price"],
+                max_end,
+                grace_end,
+                canonical_email,
+                str(user_row["user_id"]),
+            ),
+        )
+    else:
+        cursor.execute(
+            """
+            INSERT INTO users (user_id, email, tier, storage_quota_bytes, plan_price, subscription_end_at, grace_period_end_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (user_id) DO UPDATE SET
+                tier = EXCLUDED.tier,
+                storage_quota_bytes = EXCLUDED.storage_quota_bytes,
+                plan_price = EXCLUDED.plan_price,
+                subscription_end_at = EXCLUDED.subscription_end_at,
+                grace_period_end_at = EXCLUDED.grace_period_end_at,
+                email = COALESCE(EXCLUDED.email, users.email)
+            """,
+            (
+                canonical_uid,
+                canonical_email,
+                ent["tier"],
+                ent["quota_bytes"],
+                ent["plan_price"],
+                max_end,
+                grace_end,
+            ),
+        )
+    conn.commit()
+
+    return {
+        "user_id": str((user_row or {}).get("user_id") or canonical_uid),
+        "subscription_id": dodo_sub_id,
+        "sub_tier": tier_key,
+        "sub_name": plan_name,
+        "sub_gb": target_gb,
+        "is_active": is_active,
+        "auto_renew": auto_renew,
+        "tier": ent["tier"],
+        "effective_gb": ent["effective_gb"],
+        "quota_bytes": ent["quota_bytes"],
+        "plan_price": ent["plan_price"],
+    }
+
+
+# Public alias for shared fulfillment across webhook, verifier, and tests
+fulfill_dodo_subscription = upsert_dodo_subscription_for_user
+
+
 # ----------------- Dodo Payments Webhook -----------------
 @app.post("/api/webhook/dodo")
 async def dodo_webhook(request: Request):
     try:
         raw_body = await request.body()
         payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-    except Exception:
+    except Exception as parse_err:
+        print(f"[DODO WEBHOOK ERROR]: Invalid JSON payload: {parse_err}", flush=True)
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
     headers = {
@@ -6081,14 +6707,14 @@ async def dodo_webhook(request: Request):
 
     if DODO_WEBHOOK_SECRET:
         if not verify_dodo_svix_signature(raw_body, headers, DODO_WEBHOOK_SECRET):
+            print("[DODO WEBHOOK ERROR]: Invalid Svix webhook signature.", flush=True)
             raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
-    event_type = payload.get("type", "")
+    event_type = str(payload.get("type") or payload.get("event") or "").strip().lower()
     data_block = payload.get("data") if isinstance(payload.get("data"), dict) else payload
     metadata = data_block.get("metadata") or payload.get("metadata") or {}
-
-    conn = get_db()
-    cursor = conn.cursor()
+    if not isinstance(metadata, dict):
+        metadata = {}
 
     user_id = metadata.get("user_id") or metadata.get("userId") or metadata.get("metadata_user_id")
     customer_info = data_block.get("customer") or payload.get("customer") or {}
@@ -6099,153 +6725,57 @@ async def dodo_webhook(request: Request):
         or metadata.get("email")
     )
 
-    product_id = data_block.get("product_id")
-    if not product_id:
-        product_cart = data_block.get("product_cart") or []
-        if product_cart and isinstance(product_cart, list):
-            product_id = product_cart[0].get("product_id")
-
-    detected_tier = DODO_PRODUCT_MAP.get(product_id) or next(
-        (t for t, pid in DODO_PRODUCT_IDS.items() if pid == product_id),
-        None,
-    )
-    if not detected_tier:
-        detected_tier = metadata.get("tier") or metadata.get("plan")
-
-    requested_tier = (detected_tier or "micro").lower().strip()
-    if requested_tier not in PLAN_CONFIG or requested_tier == "free":
-        requested_tier = "micro"
-
-    tier_info = PLAN_CONFIG[requested_tier]
-    target_quota = tier_info["quota"]
-    target_price = tier_info["price"]
-
-    if not user_id and user_email:
-        try:
-            cursor.execute("SELECT id FROM auth.users WHERE LOWER(email) = LOWER(%s)", (user_email.strip(),))
-            auth_row = cursor.fetchone()
-            if auth_row and auth_row.get("id"):
-                user_id = str(auth_row["id"])
-        except Exception as e:
-            print(f"[AUTH LOOKUP NOTICE]: {e}", flush=True)
-
-    if event_type in ["subscription.active", "subscription.renewed", "payment.succeeded", "checkout.session.completed"]:
-        sub_end = datetime.utcnow() + timedelta(days=30)
-
-        # Extract unique payment/subscription ID from Dodo's payload
-        dodo_id = None
-        if isinstance(payload, dict):
-            d_data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
-            dodo_id = d_data.get("subscription_id") or d_data.get("payment_id") or d_data.get("id")
-
-        if user_id:
-            event_type = str(payload.get("type") or payload.get("event") or "").lower()
-
-            # 1. HANDLE DODO AUTO-RENEWALS VS INITIAL CHECKOUT DUPLICATES
-            already_added = False
-            if dodo_id:
-                cursor.execute(
-                    "SELECT id, subscription_end_at FROM user_subscriptions WHERE dodo_subscription_id = %s",
-                    (str(dodo_id),)
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        if event_type in (
+            "subscription.active",
+            "subscription.renewed",
+            "subscription.updated",
+            "payment.succeeded",
+            "checkout.session.completed",
+        ):
+            sub_status = str(data_block.get("status") or "").strip().lower()
+            force_active = False if (event_type == "subscription.updated" and sub_status in ("cancelled", "canceled", "expired", "failed")) else True
+            # For payment.succeeded without a subscription_id, skip creating a phantom subscription if it isn't a plan product
+            has_plan_product = bool(
+                data_block.get("subscription_id")
+                or data_block.get("product_id") in DODO_PRODUCT_MAP
+                or data_block.get("product_id") in DODO_PRODUCT_IDS.values()
+                or metadata.get("plan_id")
+            )
+            if has_plan_product or event_type.startswith("subscription."):
+                res = upsert_dodo_subscription_for_user(
+                    cursor,
+                    conn,
+                    user_id or user_email,
+                    data_block,
+                    force_active=force_active,
                 )
-                existing_sub = cursor.fetchone()
-                if existing_sub:
-                    already_added = True
-                    existing_end = existing_sub.get("subscription_end_at")
-                    now_utc = datetime.utcnow()
-                    is_renewal_window = (
-                        "renew" in event_type
-                        or not existing_end
-                        or existing_end <= (now_utc + timedelta(days=5))
-                    )
-                    if is_renewal_window and not any(x in event_type for x in ["fail", "cancel", "expire"]):
-                        base_dt = existing_end if (existing_end and existing_end > now_utc) else now_utc
-                        renewed_end = base_dt + timedelta(days=30)
-                        cursor.execute(
-                            """
-                            UPDATE user_subscriptions
-                            SET subscription_end_at = %s, auto_renew = TRUE
-                            WHERE id = %s
-                            """,
-                            (renewed_end, existing_sub["id"])
-                        )
-                        conn.commit()
+                print(
+                    f"[DODO WEBHOOK OK]: event={event_type} sub_id={res['subscription_id']} tier={res['tier']} effective_gb={res['effective_gb']}",
+                    flush=True,
+                )
 
-            # 2. STACK STORAGE: If it's a new purchase, insert new plan
-            if not already_added:
-                cursor.execute("""
-                    INSERT INTO user_subscriptions (user_id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id)
-                    VALUES (%s, %s, %s, %s, TRUE, %s, %s)
-                """, (user_id, requested_tier, target_quota, target_price, sub_end, str(dodo_id) if dodo_id else None))
-                conn.commit()
-            # 3. SUM TOTAL QUOTA: Stacks active plans (15 GB + 15 GB = 30 GB)
-            cursor.execute("""
-                SELECT COALESCE(SUM(quota_bytes), 0) as net_q
-                FROM user_subscriptions
-                WHERE user_id = %s AND subscription_end_at > CURRENT_TIMESTAMP
-            """, (user_id,))
-            sum_row = cursor.fetchone()
-            net_quota = min(MAX_VAULT_BYTES, sum_row["net_q"] if sum_row and sum_row["net_q"] else target_quota)
+        elif event_type in ("subscription.cancelled", "subscription.expired", "subscription.failed"):
+            res = upsert_dodo_subscription_for_user(
+                cursor,
+                conn,
+                user_id or user_email,
+                data_block,
+                force_active=False,
+            )
+            print(
+                f"[DODO WEBHOOK DEACTIVATE]: event={event_type} sub_id={res['subscription_id']} tier={res['tier']} effective_gb={res['effective_gb']}",
+                flush=True,
+            )
+    except Exception as wh_err:
+        conn.rollback()
+        print(f"[DODO WEBHOOK PROCESSING ERROR]: event={event_type} err={type(wh_err).__name__}: {wh_err}", flush=True)
+        raise HTTPException(status_code=500, detail=f"Dodo webhook processing failed: {wh_err}")
+    finally:
+        conn.close()
 
-            
-            cursor.execute("""
-                SELECT tier FROM user_subscriptions 
-                WHERE user_id = %s AND subscription_end_at > CURRENT_TIMESTAMP
-            """, (user_id,))
-            active_rows = cursor.fetchall()
-            tier_ranks = {"free": 0, "micro": 1, "lite": 2, "plus": 3, "pro": 4}
-            highest_tier = requested_tier
-            for r in active_rows:
-                t = (r.get("tier") or "micro").lower()
-                if tier_ranks.get(t, 0) > tier_ranks.get(highest_tier, 0):
-                    highest_tier = t
-
-            cursor.execute("""
-                INSERT INTO users (user_id, email, tier, storage_quota_bytes, plan_price, subscription_end_at, grace_period_end_at)
-                VALUES (%s, %s, %s, %s, %s, %s, NULL)
-                ON CONFLICT (user_id) DO UPDATE SET 
-                    tier = %s, 
-                    storage_quota_bytes = %s, 
-                    plan_price = %s, 
-                    subscription_end_at = %s, 
-                    grace_period_end_at = NULL, 
-                    email = COALESCE(EXCLUDED.email, users.email)
-            """, (user_id, user_email, highest_tier, net_quota, target_price, sub_end, highest_tier, net_quota, target_price, sub_end))
-        elif user_email:
-            cursor.execute("""
-                UPDATE users 
-                SET tier = %s, 
-                    storage_quota_bytes = %s, 
-                    plan_price = %s, 
-                    subscription_end_at = %s, 
-                    grace_period_end_at = NULL 
-                WHERE LOWER(email) = LOWER(%s)
-            """, (requested_tier, target_quota, target_price, sub_end, user_email.strip()))
-        conn.commit()
-
-    elif event_type in ["subscription.cancelled", "subscription.expired", "subscription.failed"]:
-        grace_end = datetime.utcnow() + timedelta(days=20)
-        if user_id:
-            cursor.execute("""
-                UPDATE users 
-                SET tier = 'free', 
-                    storage_quota_bytes = 5368709120, 
-                    plan_price = 0.00, 
-                    grace_period_end_at = %s 
-                WHERE user_id = %s
-            """, (grace_end, user_id))
-        elif user_email:
-            cursor.execute("""
-                UPDATE users 
-                SET tier = 'free', 
-                    storage_quota_bytes = 5368709120, 
-                    plan_price = 0.00, 
-                    grace_period_end_at = %s 
-                WHERE LOWER(email) = LOWER(%s)
-            """, (grace_end, user_email.strip()))
-        conn.commit()
-
-    conn.close()
     return {"status": "success", "event": event_type}
 
 # ----------------- Lemon Squeezy Fallback Webhook -----------------
@@ -8695,10 +9225,21 @@ async def create_dodo_checkout(request: Request, payload: dict):
     customer_name = (customer_email.split("@")[0] or "Zephyr User").strip()[:80]
 
     requested_return = str(payload.get("return_url") or "").strip()
+    is_test_mode = "test." in dodo_base.lower()
+    local_return_origin = ""
+    for local_cand in (requested_return, str(request.base_url).rstrip("/") if request else ""):
+        lc = (local_cand or "").strip()
+        if any(h in lc.lower() for h in ("127.0.0.1", "localhost")):
+            p_loc = urllib.parse.urlparse(lc)
+            if p_loc.scheme in ("http", "https") and p_loc.netloc:
+                local_return_origin = f"{p_loc.scheme}://{p_loc.netloc}"
+                break
+
     public_url = _resolve_dodo_public_base_url(request, requested_return)
     parsed_pub = urllib.parse.urlparse(public_url)
     public_origin = f"{parsed_pub.scheme}://{parsed_pub.netloc}" if (parsed_pub.scheme and parsed_pub.netloc) else "https://zephyr-drive.onrender.com"
-    return_url = f"{public_origin}/dashboard?payment=success"
+    fallback_return_url = f"{public_origin}/dashboard?payment=success"
+    return_url = f"{local_return_origin}/dashboard?payment=success" if (is_test_mode and local_return_origin) else fallback_return_url
 
     headers = {
         "Authorization": f"Bearer {dodo_api_key}",
@@ -8706,6 +9247,7 @@ async def create_dodo_checkout(request: Request, payload: dict):
         "Accept": "application/json",
     }
 
+    tier_gb = int(round(PLAN_CONFIG.get(plan_id, {}).get("quota", 15 * 1024**3) / (1024 ** 3)))
     body = {
         "product_cart": [
             {
@@ -8720,7 +9262,9 @@ async def create_dodo_checkout(request: Request, payload: dict):
         "metadata": {
             "user_id": str(user_id),
             "plan_id": str(plan_id),
-            "storage_gb": str(storage_gb),
+            "tier": str(plan_id),
+            "gb": str(tier_gb),
+            "storage_gb": str(storage_gb or tier_gb),
             "is_stackable": "true"
         },
         "return_url": return_url
@@ -8729,6 +9273,12 @@ async def create_dodo_checkout(request: Request, payload: dict):
     try:
         import requests
         response = requests.post(f"{dodo_base}/checkouts", json=body, headers=headers, timeout=15)
+        # If Test Mode rejected a localhost return_url, retry once automatically with the public HTTPS fallback
+        if response.status_code in (400, 422) and return_url != fallback_return_url and any(h in return_url.lower() for h in ("127.0.0.1", "localhost")):
+            print(f"[DODO CHECKOUT RETRY] Retrying with public fallback return_url={fallback_return_url} (localhost rejected: {response.status_code})", flush=True)
+            body["return_url"] = fallback_return_url
+            return_url = fallback_return_url
+            response = requests.post(f"{dodo_base}/checkouts", json=body, headers=headers, timeout=15)
         raw_text = (response.text or "").strip()
         try:
             res_data = response.json() if raw_text else {}
@@ -8771,6 +9321,333 @@ async def create_dodo_checkout(request: Request, payload: dict):
     except Exception as e:
         print(f"[DODO CHECKOUT EXCEPTION] plan={plan_id} product_id={product_id} base={dodo_base} err={type(e).__name__}: {e}", flush=True)
         raise HTTPException(status_code=500, detail=f"Dodo checkout request failed: {e}")
+
+
+@app.post("/api/dodo/verify-subscription")
+async def verify_dodo_subscription(request: Request, payload: dict):
+    """
+    Return-URL verifier called automatically on /dashboard?payment=success&subscription_id=...
+    Queries Dodo Payments GET /subscriptions/{subscription_id} (or GET /payments/{payment_id}
+    if only payment_id is present) directly and idempotently fulfills via fulfill_dodo_subscription.
+    """
+    sub_id = str(payload.get("subscription_id") or "").strip()
+    payment_id = str(payload.get("payment_id") or "").strip()
+    if not sub_id and not payment_id:
+        raise HTTPException(status_code=400, detail="Missing subscription_id or payment_id.")
+
+    auth_user = None
+    try:
+        auth_user = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    except HTTPException:
+        auth_user = None
+
+    req_uid = str((auth_user or {}).get("user_id") or payload.get("user_id") or "").strip()
+    if not req_uid:
+        raise HTTPException(status_code=401, detail="Authentication required to verify subscription.")
+
+    dodo_api_key, dodo_base = _get_dodo_api_config()
+    if not dodo_api_key:
+        raise HTTPException(
+            status_code=500,
+            detail="Dodo Payments is not configured: missing DODO_API_KEY (or DODO_PAYMENTS_API_KEY) on the server.",
+        )
+
+    headers = {
+        "Authorization": f"Bearer {dodo_api_key}",
+        "Accept": "application/json",
+    }
+    try:
+        import requests
+        sub_data = {}
+        if not sub_id and payment_id:
+            pay_resp = requests.get(f"{dodo_base}/payments/{urllib.parse.quote(payment_id)}", headers=headers, timeout=15)
+            pay_raw = (pay_resp.text or "").strip()
+            try:
+                pay_data = pay_resp.json() if pay_raw else {}
+            except Exception:
+                pay_data = {}
+            if pay_resp.status_code in (200, 201) and isinstance(pay_data, dict):
+                sub_id = str(pay_data.get("subscription_id") or "").strip()
+                if not sub_id:
+                    pay_status = str(pay_data.get("status") or "").strip().lower()
+                    if pay_status in ("succeeded", "paid", "active"):
+                        sub_data = pay_data
+                        sub_data["status"] = "active"
+                    else:
+                        return {
+                            "verified": False,
+                            "status": pay_status or "unknown",
+                            "payment_id": payment_id,
+                            "detail": f"Payment is not completed yet (status: {pay_status or 'unknown'}).",
+                        }
+            else:
+                print(f"[DODO VERIFY PAYMENT ERROR] payment_id={payment_id} base={dodo_base} status={pay_resp.status_code} body={pay_raw[:800]}", flush=True)
+                raise HTTPException(
+                    status_code=pay_resp.status_code if 400 <= pay_resp.status_code < 500 else 502,
+                    detail=f"Dodo payment verification failed ({pay_resp.status_code}).",
+                )
+
+        if sub_id and not sub_data:
+            resp = requests.get(f"{dodo_base}/subscriptions/{urllib.parse.quote(sub_id)}", headers=headers, timeout=15)
+            raw_text = (resp.text or "").strip()
+            try:
+                sub_data = resp.json() if raw_text else {}
+                if not isinstance(sub_data, dict):
+                    sub_data = {}
+            except Exception:
+                sub_data = {}
+
+            if resp.status_code not in (200, 201):
+                print(f"[DODO VERIFY ERROR] sub_id={sub_id} base={dodo_base} status={resp.status_code} body={raw_text[:800]}", flush=True)
+                err_msg = sub_data.get("message") or sub_data.get("detail") or (raw_text[:250] if raw_text else f"HTTP {resp.status_code}")
+                raise HTTPException(
+                    status_code=resp.status_code if 400 <= resp.status_code < 500 else 502,
+                    detail=f"Dodo subscription verification failed ({resp.status_code}): {err_msg}",
+                )
+
+        status_val = str(sub_data.get("status") or "").strip().lower()
+        if status_val != "active":
+            return {
+                "verified": False,
+                "status": status_val or "unknown",
+                "subscription_id": sub_id,
+                "detail": f"Subscription is not active yet (status: {status_val or 'unknown'}).",
+            }
+
+        conn = get_db()
+        try:
+            cursor = conn.cursor()
+            result = fulfill_dodo_subscription(
+                cursor,
+                conn,
+                req_uid,
+                sub_data,
+                force_active=True,
+            )
+            subs_payload = await get_user_subscriptions(result["user_id"])
+            return {
+                "verified": True,
+                "status": "active",
+                "subscriptions": subs_payload.get("subscriptions", []),
+                **result,
+            }
+        finally:
+            conn.close()
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[DODO VERIFY EXCEPTION] sub_id={sub_id} payment_id={payment_id} err={type(e).__name__}: {e}", flush=True)
+        raise HTTPException(status_code=500, detail=f"Dodo subscription verification error: {e}")
+
+
+@app.post("/api/dodo/sync-subscriptions")
+async def sync_dodo_subscriptions(request: Request):
+    """
+    Layer 3 — Self-Healing Auto-Reconciliation for ALL customers.
+    Queries Dodo Payments API for the logged-in user's email (Customers + Subscriptions),
+    upserts any missing active subscription into user_subscriptions via fulfill_dodo_subscription,
+    updates status/expiry for existing rows, and returns refreshed entitlements.
+    """
+    try:
+        raw_body = await request.body()
+        body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+        if not isinstance(body, dict):
+            body = {}
+    except Exception:
+        body = {}
+
+    auth_user = None
+    try:
+        auth_user = _resolve_authenticated_store_user(request, body.get("user_id"))
+    except HTTPException:
+        auth_user = None
+
+    req_uid = str((auth_user or {}).get("user_id") or body.get("user_id") or request.query_params.get("user_id") or "").strip()
+    if not req_uid:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "detail": "Authentication required to sync billing. Please sign in again."},
+        )
+
+    conn_u = get_db()
+    try:
+        cur_u = conn_u.cursor()
+        cur_u.execute(
+            "SELECT user_id, email FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
+            (req_uid, req_uid),
+        )
+        u_row = cur_u.fetchone()
+        canonical_uid = str(u_row["user_id"]) if u_row else req_uid
+        user_email = str((u_row or {}).get("email") or (auth_user or {}).get("email") or (req_uid if "@" in req_uid else "")).strip().lower()
+    except Exception as u_err:
+        print(f"[DODO SYNC USER LOOKUP ERROR]: {type(u_err).__name__}: {u_err}", flush=True)
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "detail": f"Could not load user account for billing sync: {u_err}"},
+        )
+    finally:
+        conn_u.close()
+
+    dodo_api_key, dodo_base = _get_dodo_api_config()
+    if not dodo_api_key:
+        subs_payload = await get_user_subscriptions(canonical_uid)
+        return {
+            "ok": True,
+            "synced": 0,
+            "synced_count": 0,
+            "checked": 0,
+            "skipped": True,
+            "reason": "DODO_API_KEY not configured on server",
+            **subs_payload,
+        }
+
+    if not user_email or "@" not in user_email:
+        subs_payload = await get_user_subscriptions(canonical_uid)
+        return {
+            "ok": True,
+            "synced": 0,
+            "synced_count": 0,
+            "checked": 0,
+            "skipped": True,
+            "reason": "No email associated with account",
+            **subs_payload,
+        }
+
+    headers = {
+        "Authorization": f"Bearer {dodo_api_key}",
+        "Accept": "application/json",
+    }
+
+    def _fetch_dodo_subs_for_email(email: str) -> tuple:
+        import requests
+        found_subs = []
+        seen_ids = set()
+        errors = []
+
+        def _collect(items):
+            for it in (items or []):
+                if not isinstance(it, dict):
+                    continue
+                sid = str(it.get("subscription_id") or it.get("id") or "").strip()
+                if sid and sid in seen_ids:
+                    continue
+                if sid:
+                    seen_ids.add(sid)
+                found_subs.append(it)
+
+        cust_ids = []
+        try:
+            c_resp = requests.get(
+                f"{dodo_base}/customers?email={urllib.parse.quote(email)}",
+                headers=headers,
+                timeout=12,
+            )
+            if c_resp.status_code in (200, 201):
+                c_data = c_resp.json() or {}
+                c_items = c_data.get("items") if isinstance(c_data, dict) else (c_data if isinstance(c_data, list) else [])
+                for c in (c_items or []):
+                    if isinstance(c, dict) and str(c.get("email") or "").strip().lower() == email:
+                        cid = str(c.get("customer_id") or c.get("id") or "").strip()
+                        if cid and cid not in cust_ids:
+                            cust_ids.append(cid)
+            else:
+                errors.append(f"customers HTTP {c_resp.status_code}: {(c_resp.text or '')[:180]}")
+        except Exception as c_err:
+            errors.append(f"customers lookup error: {c_err}")
+            print(f"[DODO SYNC CUSTOMER LOOKUP WARN]: {c_err}", flush=True)
+
+        for cid in cust_ids:
+            try:
+                s_resp = requests.get(
+                    f"{dodo_base}/subscriptions?customer_id={urllib.parse.quote(cid)}&page_size=100",
+                    headers=headers,
+                    timeout=12,
+                )
+                if s_resp.status_code in (200, 201):
+                    s_data = s_resp.json() or {}
+                    s_items = s_data.get("items") if isinstance(s_data, dict) else (s_data if isinstance(s_data, list) else [])
+                    _collect(s_items)
+                else:
+                    errors.append(f"subscriptions HTTP {s_resp.status_code}: {(s_resp.text or '')[:180]}")
+            except Exception as s_err:
+                errors.append(f"subscriptions lookup error: {s_err}")
+                print(f"[DODO SYNC SUBS LOOKUP WARN]: cid={cid} err={s_err}", flush=True)
+
+        if not found_subs:
+            try:
+                all_resp = requests.get(
+                    f"{dodo_base}/subscriptions?page_size=100",
+                    headers=headers,
+                    timeout=12,
+                )
+                if all_resp.status_code in (200, 201):
+                    a_data = all_resp.json() or {}
+                    a_items = a_data.get("items") if isinstance(a_data, dict) else (a_data if isinstance(a_data, list) else [])
+                    matched = [
+                        it for it in (a_items or [])
+                        if isinstance(it, dict)
+                        and str(((it.get("customer") or {}).get("email") if isinstance(it.get("customer"), dict) else None) or it.get("customer_email") or "").strip().lower() == email
+                    ]
+                    _collect(matched)
+                else:
+                    errors.append(f"subscriptions list HTTP {all_resp.status_code}: {(all_resp.text or '')[:180]}")
+            except Exception as f_err:
+                errors.append(f"subscriptions list error: {f_err}")
+                print(f"[DODO SYNC FALLBACK WARN]: {f_err}", flush=True)
+
+        return found_subs, errors
+
+    dodo_subs, lookup_errors = await asyncio.to_thread(_fetch_dodo_subs_for_email, user_email)
+    if not dodo_subs and lookup_errors:
+        print(f"[DODO SYNC API ERROR]: {'; '.join(lookup_errors)}", flush=True)
+        return JSONResponse(
+            status_code=502,
+            content={
+                "ok": False,
+                "synced": 0,
+                "synced_count": 0,
+                "detail": f"Dodo Payments API lookup failed: {lookup_errors[0]}",
+            },
+        )
+
+    synced_count = 0
+    if dodo_subs:
+        conn = get_db()
+        try:
+            cursor = conn.cursor()
+            for sub_data in dodo_subs:
+                sid = str(sub_data.get("subscription_id") or sub_data.get("id") or "").strip()
+                st = str(sub_data.get("status") or "").strip().lower()
+                if st == "active":
+                    fulfill_dodo_subscription(cursor, conn, canonical_uid, sub_data, force_active=True)
+                    synced_count += 1
+                elif sid and st in ("cancelled", "canceled", "expired", "failed"):
+                    cursor.execute(
+                        "SELECT id FROM user_subscriptions WHERE dodo_subscription_id = %s LIMIT 1",
+                        (sid,),
+                    )
+                    if cursor.fetchone():
+                        fulfill_dodo_subscription(cursor, conn, canonical_uid, sub_data, force_active=False)
+                        synced_count += 1
+        except Exception as sync_err:
+            conn.rollback()
+            print(f"[DODO SYNC DB ERROR]: {type(sync_err).__name__}: {sync_err}", flush=True)
+            return JSONResponse(
+                status_code=500,
+                content={"ok": False, "synced": 0, "synced_count": 0, "detail": f"Database error while syncing subscriptions: {sync_err}"},
+            )
+        finally:
+            conn.close()
+
+    subs_payload = await get_user_subscriptions(canonical_uid)
+    return {
+        "ok": True,
+        "synced": synced_count,
+        "synced_count": synced_count,
+        "checked": len(dodo_subs),
+        "skipped": False,
+        **subs_payload,
+    }
     # ============================================================================
 # REAL-TIME SERVER TELEMETRY ENGINE (ZERO FAKE DATA - FASTAPI)
 # ============================================================================
@@ -9083,12 +9960,13 @@ PLAN_TIER_RANK = {
 def get_user_tier_key(user_dict: Optional[dict]) -> str:
     if not user_dict:
         return "free"
-    try:
-        tier, _, _ = resolve_user_tier(user_dict)
-        t = str(tier or "free").strip().lower()
-    except Exception:
-        t = str(user_dict.get("tier") or "free").strip().lower()
-    return t if t in PLAN_TIER_RANK else "free"
+    uid = str(user_dict.get("user_id") or user_dict.get("email") or "").strip()
+    if uid:
+        try:
+            return get_user_entitlements_by_id(uid)["tier"]
+        except Exception:
+            pass
+    return _normalize_tier_key(user_dict.get("tier"), float(user_dict.get("storage_quota_bytes") or 0), float(user_dict.get("plan_price") or 0))
 
 
 def has_plan_tier(user_dict: Optional[dict], min_tier: str) -> bool:
@@ -9098,25 +9976,31 @@ def has_plan_tier(user_dict: Optional[dict], min_tier: str) -> bool:
 
 
 def require_plan_tier(user_dict: Optional[dict], min_tier: str, feature_name: str = "this feature") -> str:
-    """Strictly enforces plan tier server-side; raises HTTP 403 when creator's plan is below min_tier."""
+    """Strictly enforces plan tier server-side using live entitlements; raises structured 403 PLAN_UPGRADE_REQUIRED."""
     req = str(min_tier or "free").strip().lower()
     current = get_user_tier_key(user_dict)
     if PLAN_TIER_RANK.get(current, 0) < PLAN_TIER_RANK.get(req, 99):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Upgrade to Zephyr {req.title()} to unlock {feature_name}.",
+        feat_key = re.sub(r"[^a-z0-9]+", "_", str(feature_name or "feature").lower()).strip("_") or "feature"
+        raise PlanUpgradeRequiredError(
+            feature_key=feat_key,
+            current_tier=current,
+            required_tier=req,
+            detail=f"This feature requires Zephyr {req.upper()} or higher ({feature_name}).",
         )
     return current
 
 
 def get_storefront_feature_flags(user_dict: Optional[dict]) -> dict:
-    return {
-        "video_banner": has_plan_tier(user_dict, "plus"),
-        "download_guard": has_plan_tier(user_dict, "micro"),
-        "commercial_esign": has_plan_tier(user_dict, "pro"),
-        "affiliates": has_plan_tier(user_dict, "pro"),
-        "custom_domain_pixels": has_plan_tier(user_dict, "pro"),
-    }
+    if not user_dict:
+        return dict(TIER_ENTITLEMENTS["free"]["features"])
+    uid = str(user_dict.get("user_id") or user_dict.get("email") or "").strip()
+    if uid:
+        try:
+            return dict(get_user_entitlements_by_id(uid)["features"])
+        except Exception:
+            pass
+    tk = _TIER_MATRIX_ALIAS.get(get_user_tier_key(user_dict), "free")
+    return dict(TIER_ENTITLEMENTS[tk]["features"])
 
 
 def _normalize_custom_domain(raw_domain: Optional[str]) -> str:
@@ -10320,7 +11204,8 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
     user_dict = _resolve_authenticated_store_user(request, user_id)
     uid = user_dict["user_id"]
     ident_keys = _user_ident_keys(user_dict, user_id or "")
-    tier, _, _ = resolve_user_tier(user_dict)
+    ent_live = get_user_entitlements_by_id(uid)
+    tier = ent_live["tier"]
     payout = _extract_creator_payout_summary(user_dict)
 
     conn = get_db()
@@ -10413,9 +11298,10 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
 
     return {
         "user_id": uid,
-        "tier": tier,
-        "is_pro_whitelabel": tier == "pro",
-        "features": get_storefront_feature_flags(user_dict),
+        "tier": ent_live["tier"],
+        "is_pro_whitelabel": ent_live["features"].get("white_label", False),
+        "features": ent_live["features"],
+        "limits": ent_live["limits"],
         "branding": {
             "brand_title": user_dict.get("brand_title") or "",
             "brand_logo_url": user_dict.get("brand_logo_url") or "",
@@ -10658,9 +11544,21 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     esign_license_body = str(payload.get("esign_license_body") or "").strip()[:6000]
 
     if max_downloads_per_buyer > 0:
-        require_plan_tier(user_dict, "micro", "Download Limit Anti-Piracy Guard")
+        require_feature(uid, "download_guard", "Download Limit Anti-Piracy Guard")
     if require_esign_before_download:
-        require_plan_tier(user_dict, "pro", "Commercial License E-Sign Gate")
+        require_feature(uid, "commercial_esign", "Commercial License E-Sign Gate")
+    if is_listed:
+        conn_cnt = get_db()
+        try:
+            cur_cnt = conn_cnt.cursor()
+            cur_cnt.execute(
+                "SELECT COUNT(*) AS cnt FROM drive_files WHERE LOWER(user_id::text) = ANY(%s) AND COALESCE(is_listed, FALSE) = TRUE AND id::text != %s::text",
+                (ident_keys, str(file_id)),
+            )
+            cur_listed = int((cur_cnt.fetchone() or {}).get("cnt") or 0)
+        finally:
+            conn_cnt.close()
+        require_limit(uid, "max_published_products", cur_listed + 1, "Published Storefront Products")
 
     rates = await asyncio.to_thread(get_currency_rates_per_usd)
     if is_free or base_price <= 0.0:
@@ -10692,11 +11590,8 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 )
 
         payout = _extract_creator_payout_summary(user_dict)
-        if is_listed and not payout["is_paid_tier"]:
-            raise HTTPException(
-                status_code=403,
-                detail="Upgrade Required: Paid storefront products require Zephyr Plus ($3/mo) or Pro ($5/mo), matching Escrow rules. Free $0 Lead Magnets are available on all tiers."
-            )
+        if is_listed:
+            require_feature(uid, "paid_storefront", "Paid Storefront Products")
         if is_listed and not payout["payout_connected"]:
             raise HTTPException(
                 status_code=400,
@@ -10843,6 +11738,7 @@ async def unpublish_storefront_product(file_id: str, request: Request):
 async def create_store_coupon(request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
     uid = user_dict["user_id"]
+    require_feature(uid, "coupons", "Discounts & Promo Codes")
     ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
 
     code = str(payload.get("code") or "").strip().upper()
@@ -10896,6 +11792,7 @@ async def create_store_coupon(request: Request, payload: dict):
 async def update_store_promo(promo_id: int, request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
     uid = user_dict["user_id"]
+    require_feature(uid, "coupons", "Discounts & Promo Codes")
     ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
     ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
 
