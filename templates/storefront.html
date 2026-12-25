@@ -406,16 +406,25 @@
         </div>
       </a>
 
-      <!-- Region / Currency Switcher -->
-      <div class="flex items-center gap-2 shrink-0">
-        <div class="sf-currency-switcher inline-flex items-center rounded-xl bg-white/5 border border-white/10 p-0.5 text-[11px] font-bold">
-          <button type="button" id="currBtnInr" onclick="setBuyerRegion('IN')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+      <!-- Region / Currency Switcher + Wishlist & Cart -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div class="sf-currency-switcher inline-flex items-center rounded-xl bg-white/5 border border-white/10 p-0.5 text-[10px] sm:text-[11px] font-bold">
+          <button type="button" id="currBtnInr" onclick="setBuyerRegion('IN')" class="px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer">
             IN · ₹ INR
           </button>
-          <button type="button" id="currBtnUsd" onclick="setBuyerRegion('GLOBAL')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+          <button type="button" id="currBtnUsd" onclick="setBuyerRegion('GLOBAL')" class="px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer">
             Global · $ USD
           </button>
         </div>
+        <button type="button" onclick="openWishlistDrawer()" aria-label="Open Wishlist" title="Saved Wishlist" class="relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span id="sfWishlistBadge" class="hidden keep-white absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#e11d48;color:#ffffff !important;">0</span>
+        </button>
+        <button type="button" onclick="openCartDrawer()" aria-label="Open Cart" title="Shopping Cart" class="relative inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition cursor-pointer">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span class="hidden sm:inline">Cart</span>
+          <span id="sfCartBadge" class="hidden keep-white min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#4f46e5;color:#ffffff !important;">0</span>
+        </button>
 {% if store.external_website_url %}
         <a href="{{ store.external_website_url }}" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 transition">
           Website ↗
@@ -489,6 +498,19 @@
         {% endif %}
       </div>
       {% endif %}
+      {% if unlocked_tx.cart_items and unlocked_tx.cart_items|length > 1 %}
+      <div class="rounded-2xl border border-emerald-400/30 bg-white/85 p-4 space-y-2.5 text-xs">
+        <div class="font-black text-emerald-900 uppercase tracking-wider text-[10px]">All Purchased Items ({{ unlocked_tx.quantity }} total)</div>
+        <div class="space-y-2">
+          {% for ci in unlocked_tx.cart_items %}
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2">
+            <span class="font-bold text-slate-900">{{ ci.title }}{% if ci.quantity > 1 %} <span class="font-mono text-indigo-700">&times;{{ ci.quantity }}</span>{% endif %}</span>
+            <a href="{{ ci.download_url }}" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 keep-white text-white font-bold text-[11px] transition">Download &darr;</a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
       {% if unlocked_tx.bump_items %}
       <div class="rounded-2xl border border-indigo-400/30 bg-white/80 p-4 space-y-2.5 text-xs">
         <div class="font-black text-indigo-900 uppercase tracking-wider text-[10px]">Included Order Bump Add-Ons</div>
@@ -556,11 +578,22 @@
               <p class="text-xs text-slate-400 max-w-2xl leading-relaxed">{{ store.bio }}</p>
             {% endif %}
           </div>
-          <div class="flex items-center gap-2 shrink-0 text-[11px] font-mono text-slate-400">
-            <span class="sf-count-pill px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">{{ products|length }} digital drop{{ '' if products|length == 1 else 's' }}</span>
-            <button type="button" onclick="copyStoreLink()" class="sf-secondary-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-sans font-semibold transition cursor-pointer">
-              Share Store
-            </button>
+          <div class="flex flex-col sm:items-end gap-2.5 shrink-0">
+            {% if social_links and social_links|length > 0 %}
+            <div class="flex flex-wrap items-center sm:justify-end gap-1.5" aria-label="Creator social links">
+              {% for sl in social_links %}
+              <a href="{{ sl.url }}" target="_blank" rel="noopener noreferrer" title="{{ sl.label }}" aria-label="{{ sl.label }}" class="w-8 h-8 rounded-xl inline-flex items-center justify-center transition hover:-translate-y-0.5 shadow-sm" style="background: #f8fafc; border: 1px solid #cbd5e1; color: {{ sl.color }};">
+                {{ sl.svg | safe }}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+            <div class="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+              <span class="sf-count-pill px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">{{ products|length }} digital drop{{ '' if products|length == 1 else 's' }}</span>
+              <button type="button" onclick="copyStoreLink()" class="sf-secondary-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-sans font-semibold transition cursor-pointer">
+                Share Store
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -611,7 +644,10 @@
               <span class="sf-thumb-badge sf-thumb-ext keep-white px-2 py-0.5 rounded-md text-[10px] font-mono font-bold">{{ p.ext }}</span>
               <span class="sf-thumb-badge keep-white px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold">{{ p.size_label }}</span>
             </div>
-            <div class="absolute top-3 right-3 z-20">
+            <div class="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+              <button type="button" data-wl-btn="{{ p.id }}" onclick="toggleWishlist(this.dataset.wlBtn, event)" aria-label="Save to wishlist" aria-pressed="false" title="Save to Wishlist" class="w-7 h-7 rounded-full inline-flex items-center justify-center shadow cursor-pointer transition hover:scale-105" style="background: rgba(255,255,255,0.95); border: 1px solid #cbd5e1; color: #475569;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              </button>
               {% if is_card_unlocked %}
                 <span class="sf-unlocked-pill keep-white px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide shadow">✓ Unlocked</span>
               {% elif p.is_free %}
@@ -671,9 +707,14 @@
               Download Now ↓
             </a>
           {% else %}
-            <button type="button" onclick="event.stopPropagation(); openCheckoutModal('{{ p.id }}')" class="brand-btn keep-white px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer">
-              {% if p.is_free %}Get Free Access{% else %}Unlock &amp; Download{% endif %}
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-cart-pid="{{ p.id }}" onclick="addToCart(this.dataset.cartPid, 1, event)" title="Add to Cart" class="px-2.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
+                + Cart
+              </button>
+              <button type="button" onclick="event.stopPropagation(); openCheckoutModal('{{ p.id }}')" class="brand-btn keep-white px-3.5 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap">
+                {% if p.is_free %}Get Free{% else %}Unlock &amp; Download{% endif %}
+              </button>
+            </div>
           {% endif %}
         </div>
       </article>

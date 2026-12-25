@@ -13,6 +13,19 @@
       <div id="cmRecoverNotice" class="hidden rounded-xl px-3.5 py-2 text-[11px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">Welcome back — your cart has been restored.</div>
       <p id="cmDesc" class="text-xs text-slate-300 leading-relaxed hidden"></p>
 
+      <!-- Multi-Item Cart Summary (shown when checking out from Cart Drawer) -->
+      <div id="cmCartSummaryBox" class="hidden rounded-2xl p-3 space-y-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+
+      <!-- Single-Item Quantity Stepper -->
+      <div id="cmQtyRow" class="hidden rounded-2xl p-3 flex items-center justify-between gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">
+        <span class="text-xs font-bold" style="color: #334155;">Quantity</span>
+        <div class="inline-flex items-center rounded-xl overflow-hidden" style="background: #ffffff; border: 1px solid #cbd5e1;">
+          <button type="button" onclick="stepModalQty(-1)" class="w-8 h-8 font-black text-sm cursor-pointer" style="color: #0f172a;" aria-label="Decrease quantity">&minus;</button>
+          <span id="cmQtyValue" class="px-3 text-xs font-mono font-black" style="color: #0f172a;">1</span>
+          <button type="button" onclick="stepModalQty(1)" class="w-8 h-8 font-black text-sm cursor-pointer" style="color: #0f172a;" aria-label="Increase quantity">+</button>
+        </div>
+      </div>
+
       <!-- Price Summary -->
       <div id="cmPriceSummaryBox" class="rounded-2xl bg-black/40 border border-white/10 p-3.5 flex items-center justify-between">
         <span class="text-xs font-semibold text-slate-300">Total</span>
@@ -63,6 +76,7 @@
         <a id="cmDownloadLink" href="#" class="block w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
           Download File Now ↓
         </a>
+        <div id="cmCartDownloadsList" class="hidden space-y-1.5 text-left"></div>
         <div id="cmDeliveryExtras" class="hidden text-left rounded-xl bg-white/80 border border-emerald-500/25 p-3 space-y-2 text-[11px]">
           <div id="cmAccessUrlRow" class="hidden flex items-center justify-between gap-2">
             <span class="font-bold text-slate-800">Access Link:</span>
@@ -124,6 +138,54 @@
     </div>
   </div>
 
+  <!-- Slide-Over Shopping Cart Drawer (Light Porcelain & Midnight-Indigo) -->
+  <div id="sfCartDrawer" class="hidden fixed inset-0 z-[65]" role="dialog" aria-modal="true" aria-label="Shopping Cart">
+    <div class="absolute inset-0" style="background: rgba(15, 23, 42, 0.50); backdrop-filter: blur(3px);" onclick="closeCartDrawer()"></div>
+    <div class="absolute right-0 top-0 bottom-0 w-full max-w-md flex flex-col shadow-2xl" style="background: #ffffff; border-left: 1px solid #cbd5e1; color: #0f172a;">
+      <div class="px-5 py-4 flex items-center justify-between" style="background: #0E0B2B; color: #ffffff;">
+        <div class="flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span class="font-black text-sm keep-white" style="color: #ffffff !important;">Your Cart</span>
+          <span id="sfCartDrawerCount" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold keep-white" style="background: rgba(255,255,255,0.16); color: #ffffff !important;">0</span>
+        </div>
+        <button type="button" onclick="closeCartDrawer()" aria-label="Close cart" class="w-8 h-8 rounded-lg font-bold cursor-pointer keep-white" style="background: rgba(255,255,255,0.12); color: #ffffff !important;">&times;</button>
+      </div>
+      <div id="sfCartDrawerItems" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+      <div class="p-4 space-y-3" style="background: #f8fafc; border-top: 1px solid #e2e8f0;">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold" style="color: #475569;">Subtotal</span>
+          <span id="sfCartDrawerSubtotal" class="text-lg font-black font-mono" style="color: #0f172a;">$0.00</span>
+        </div>
+        <button type="button" id="sfCartCheckoutBtn" onclick="openCartCheckout()" class="keep-white w-full py-3 rounded-xl font-black text-xs cursor-pointer transition" style="background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); color: #ffffff !important;">
+          Proceed to Checkout &rarr;
+        </button>
+        <div class="flex items-center justify-between text-[11px]">
+          <button type="button" onclick="clearStoreCart()" class="font-bold cursor-pointer hover:underline" style="color: #be123c;">Clear Cart</button>
+          <button type="button" onclick="closeCartDrawer()" class="font-bold cursor-pointer hover:underline" style="color: #4f46e5;">Continue Shopping</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over Wishlist Drawer -->
+  <div id="sfWishlistDrawer" class="hidden fixed inset-0 z-[65]" role="dialog" aria-modal="true" aria-label="Saved Wishlist">
+    <div class="absolute inset-0" style="background: rgba(15, 23, 42, 0.50); backdrop-filter: blur(3px);" onclick="closeWishlistDrawer()"></div>
+    <div class="absolute right-0 top-0 bottom-0 w-full max-w-md flex flex-col shadow-2xl" style="background: #ffffff; border-left: 1px solid #cbd5e1; color: #0f172a;">
+      <div class="px-5 py-4 flex items-center justify-between" style="background: #0E0B2B; color: #ffffff;">
+        <div class="flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="#fb7185" stroke="#fb7185" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span class="font-black text-sm keep-white" style="color: #ffffff !important;">Saved Wishlist</span>
+          <span id="sfWishlistDrawerCount" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold keep-white" style="background: rgba(255,255,255,0.16); color: #ffffff !important;">0</span>
+        </div>
+        <button type="button" onclick="closeWishlistDrawer()" aria-label="Close wishlist" class="w-8 h-8 rounded-lg font-bold cursor-pointer keep-white" style="background: rgba(255,255,255,0.12); color: #ffffff !important;">&times;</button>
+      </div>
+      <div id="sfWishlistDrawerItems" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Store Toast -->
+  <div id="sfGlobalToast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-full text-xs font-bold shadow-2xl keep-white" style="background: #0E0B2B; color: #ffffff !important; border: 1px solid rgba(129,140,248,0.45);"></div>
+
   <!-- Server Data -->
   <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
   <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
@@ -137,6 +199,8 @@
     let buyerRegion = STORE_META.is_india_default ? 'IN' : 'GLOBAL';
     let activeCategory = 'ALL';
     let activeProduct = null;
+    let activeQty = 1;
+    let activeCartItems = null; // null = single-item checkout, array [{id, qty, prod}] = multi-item cart
     let appliedCoupon = null;
     let activeCheckoutBumps = [];
     let selectedBumpOfferIds = new Set();
@@ -171,6 +235,9 @@
       buyerRegion = region === 'IN' ? 'IN' : 'GLOBAL';
       try { localStorage.setItem('zephyr_buyer_region', buyerRegion); } catch (e) {}
       renderRegionToggle();
+      if (typeof renderCartDrawer === 'function') renderCartDrawer();
+      if (typeof renderWishlistDrawer === 'function') renderWishlistDrawer();
+      if (typeof updatePdpBuyBoxLinePrice === 'function') updatePdpBuyBoxLinePrice();
       if (activeProduct) {
         if (activeCheckoutBumps.length) renderCheckoutOrderBumps();
         updateModalPricingAndButtons();
@@ -286,13 +353,22 @@
       if (ppWrap) { ppWrap.classList.add('hidden'); ppWrap.innerHTML = ''; }
       const recN = document.getElementById('cmRecoverNotice');
       if (recN) recN.classList.add('hidden');
+      activeQty = 1;
+      activeCartItems = null;
+      const csb = document.getElementById('cmCartSummaryBox');
+      if (csb) { csb.classList.add('hidden'); csb.innerHTML = ''; }
+      const qr = document.getElementById('cmQtyRow');
+      if (qr) qr.classList.add('hidden');
+      const cdl = document.getElementById('cmCartDownloadsList');
+      if (cdl) { cdl.classList.add('hidden'); cdl.innerHTML = ''; }
       activeRecoveryToken = '';
       _pendingRecoverBumpIds = [];
       showCmError('');
     }
 
-    function openCheckoutModal(fileId, upsellOffer) {
+    function openCheckoutModal(fileId, upsellOffer, initialQty) {
       resetCheckoutModalState();
+      activeQty = Math.max(1, Math.min(20, parseInt(initialQty || 1, 10) || 1));
       const baseProd = STORE_PRODUCTS.find(p => p.id === fileId);
       activeUpsellOffer = upsellOffer || null;
 
@@ -364,7 +440,9 @@
         const data = await res.json();
         const offers = Array.isArray(data.offers) ? data.offers : [];
         if (!activeProduct || activeProduct.id !== productId || activeUpsellOffer || !offers.length) return;
-        activeCheckoutBumps = offers;
+        const inCartIds = new Set((Array.isArray(activeCartItems) ? activeCartItems : []).map(it => String(it.id)));
+        inCartIds.add(String(productId));
+        activeCheckoutBumps = offers.filter(o => !inCartIds.has(String(o.offer_product_id)));
         if (Array.isArray(_pendingRecoverBumpIds) && _pendingRecoverBumpIds.length) {
           const validIds = new Set(offers.map(o => Number(o.id)));
           _pendingRecoverBumpIds.forEach(bid => {
@@ -491,6 +569,10 @@
     }
 
     function hidePreCheckoutControlsOnUnlock() {
+      const qRow = document.getElementById('cmQtyRow');
+      if (qRow) qRow.classList.add('hidden');
+      const csb = document.getElementById('cmCartSummaryBox');
+      if (csb) csb.classList.add('hidden');
       const bumpsBox = document.getElementById('cmBumpsContainer');
       if (bumpsBox) { bumpsBox.classList.add('hidden'); bumpsBox.innerHTML = ''; }
       const couponWrap = document.getElementById('cmCouponWrap');
@@ -533,20 +615,61 @@
         }
       });
 
-      const finalUsd = (appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd) + bumpAddUsd;
-      const finalInr = (appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr) + bumpAddInr;
+      const qtyRowEl = document.getElementById('cmQtyRow');
+      const qtyValEl = document.getElementById('cmQtyValue');
+      const cartBoxEl = document.getElementById('cmCartSummaryBox');
+      const isMultiMode = Array.isArray(activeCartItems) && activeCartItems.length > 0;
+      if (qtyRowEl) qtyRowEl.classList.toggle('hidden', isMultiMode || Boolean(activeUpsellOffer));
+      if (qtyValEl) qtyValEl.textContent = String(activeQty);
+
+      let itemsUsd = 0;
+      let itemsInr = 0;
+      let multiAllFree = true;
+      if (isMultiMode) {
+        const discPct = appliedCoupon ? Number(appliedCoupon.discount_percent || 0) : 0;
+        const rowsHtml = activeCartItems.map(it => {
+          const p = it.prod;
+          const q = Math.max(1, Math.min(20, Number(it.qty || 1)));
+          const lineUsdRaw = Number(p.price_usd || 0) * q;
+          const lineInrRaw = Number(p.price_inr || 0) * q;
+          const eligible = !appliedCoupon || _isProductEligibleForCoupon(p, appliedCoupon);
+          const lineUsd = eligible && discPct > 0 ? lineUsdRaw * (1 - discPct / 100) : lineUsdRaw;
+          const lineInr = eligible && discPct > 0 ? lineInrRaw * (1 - discPct / 100) : lineInrRaw;
+          if (!p.is_free && lineUsdRaw > 0) multiAllFree = false;
+          itemsUsd += lineUsd;
+          itemsInr += lineInr;
+          const lbl = p.is_free ? 'FREE' : (buyerRegion === 'IN' ? _sfFmtInr(lineInr) : `$${lineUsd.toFixed(2)}`);
+          return `<div class="flex items-center justify-between gap-2">
+            <span class="truncate font-semibold">${_sfEsc(p.title)} <span class="font-mono text-indigo-700">&times;${q}</span></span>
+            <span class="font-mono font-bold shrink-0">${lbl}</span>
+          </div>`;
+        }).join('');
+        if (cartBoxEl) {
+          cartBoxEl.innerHTML = `<div class="text-[10px] font-mono font-bold uppercase tracking-wider" style="color:#4338ca;">Cart Items (${activeCartItems.reduce((s, x) => s + Number(x.qty || 1), 0)})</div>` + rowsHtml;
+          cartBoxEl.classList.remove('hidden');
+        }
+      } else {
+        if (cartBoxEl) { cartBoxEl.classList.add('hidden'); cartBoxEl.innerHTML = ''; }
+        itemsUsd = (appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd) * activeQty;
+        itemsInr = (appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr) * activeQty;
+        multiAllFree = activeProduct.is_free || (appliedCoupon ? Boolean(appliedCoupon.is_free_now) : (baseUsd <= 0 && baseInr <= 0));
+      }
+
+      const finalUsd = itemsUsd + bumpAddUsd;
+      const finalInr = itemsInr + bumpAddInr;
       const hasBumpsSelected = selectedBumpOfferIds.size > 0;
-      const finalPpCurr = hasBumpsSelected ? 'USD' : String((appliedCoupon ? appliedCoupon.paypal_currency : activeProduct.paypal_currency) || 'USD').toUpperCase();
-      const finalPpLabel = hasBumpsSelected
+      const useUsdDisplay = isMultiMode || hasBumpsSelected || activeQty > 1;
+      const finalPpCurr = useUsdDisplay ? 'USD' : String((appliedCoupon ? appliedCoupon.paypal_currency : activeProduct.paypal_currency) || 'USD').toUpperCase();
+      const finalPpLabel = useUsdDisplay
         ? `$${finalUsd.toFixed(2)} USD`
         : (appliedCoupon ? (appliedCoupon.paypal_label || `$${finalUsd.toFixed(2)} USD`) : basePpLabel);
-      const finalNativeLabel = hasBumpsSelected
-        ? (nativeCurr === 'INR' ? `₹${finalInr.toFixed(0)}` : `$${finalUsd.toFixed(2)} USD`)
+      const finalNativeLabel = useUsdDisplay
+        ? (nativeCurr === 'INR' && !isMultiMode ? `₹${Math.round(finalInr * 100) / 100}` : `$${finalUsd.toFixed(2)} USD`)
         : (appliedCoupon ? (appliedCoupon.final_native_label || finalPpLabel) : baseNativeLabel);
-      const paypalEligible = hasBumpsSelected
+      const paypalEligible = useUsdDisplay
         ? (finalUsd >= 1.0)
         : (appliedCoupon ? Boolean(appliedCoupon.paypal_eligible) : (activeProduct.paypal_eligible !== undefined ? Boolean(activeProduct.paypal_eligible) : (finalUsd >= 1.0)));
-      const isFreeNow = !hasBumpsSelected && (activeProduct.is_free || (appliedCoupon ? Boolean(appliedCoupon.is_free_now) : (finalUsd <= 0 && finalInr <= 0)));
+      const isFreeNow = !hasBumpsSelected && (multiAllFree || (finalUsd <= 0 && finalInr <= 0));
       const fmtInr = _sfFmtInr;
 
       if (activeUpsellOffer && Number(activeUpsellOffer.discount_percent || 0) > 0 && (Number(activeProduct.orig_inr || 0) > 0 || Number(activeProduct.orig_usd || 0) > 0)) {
@@ -721,19 +844,28 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             file_id: activeProduct.id,
+            quantity: activeQty,
+            cart_items: (Array.isArray(activeCartItems) && activeCartItems.length) ? activeCartItems.map(it => ({ product_id: it.id, quantity: it.qty })) : null,
             buyer_email: email,
             coupon_code: appliedCoupon ? appliedCoupon.code : '',
             recovery_token: activeRecoveryToken || ''
           })
         });
         hidePreCheckoutControlsOnUnlock();
+        const purchasedIdsCsv = (Array.isArray(activeCartItems) && activeCartItems.length)
+          ? activeCartItems.map(x => x.id).join(',')
+          : activeProduct.id;
+        if (Array.isArray(activeCartItems) && activeCartItems.length) {
+          clearStoreCart(true);
+        }
+        _renderInlineCartDownloads(data.cart_items || []);
         document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
         _populateCmDeliveryExtras(data);
         fetchAndRenderPostPurchaseUpsells({
           productId: activeProduct.id,
           orderId: data.tx_ref || '',
           unlockToken: data.unlock_token || '',
-          purchasedProductIds: activeProduct.id,
+          purchasedProductIds: purchasedIdsCsv,
           isModal: true
         });
         if (data.require_esign_before_download) {
@@ -807,6 +939,8 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             file_id: activeProduct.id,
+            quantity: activeQty,
+            cart_items: (Array.isArray(activeCartItems) && activeCartItems.length) ? activeCartItems.map(it => ({ product_id: it.id, quantity: it.qty })) : null,
             buyer_email: email,
             gateway,
             coupon_code: (!activeUpsellOffer && appliedCoupon) ? appliedCoupon.code : '',
@@ -1065,6 +1199,352 @@
           purchasedProductIds: purchasedIds,
           isModal: false
         });
+      }
+    });
+  
+    // =========================================================================
+    // CART, WISHLIST & QUANTITY ENGINE (SHARED, PER-STORE LOCALSTORAGE)
+    // =========================================================================
+    const _CART_KEY = `zephyr_cart_${STORE_META.handle || 'store'}`;
+    const _WL_KEY = `zephyr_wishlist_${STORE_META.handle || 'store'}`;
+
+    function _sfShowToast(msg) {
+      const el = document.getElementById('sfGlobalToast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._sfGlobalToastTimer);
+      window._sfGlobalToastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function _isProductEligibleForCoupon(prod, coupon) {
+      if (!coupon) return true;
+      const scope = String(coupon.scope_type || 'all').toLowerCase();
+      if (scope === 'all') return true;
+      if (scope === 'product') {
+        const fids = Array.isArray(coupon.target_file_ids) ? coupon.target_file_ids.map(String) : [];
+        if (coupon.target_file_id) fids.push(String(coupon.target_file_id));
+        return fids.includes(String(prod.id));
+      }
+      if (scope === 'category') {
+        const cats = Array.isArray(coupon.target_categories) ? coupon.target_categories.map(c => String(c).toLowerCase()) : [];
+        if (coupon.target_category) cats.push(String(coupon.target_category).toLowerCase());
+        return cats.includes(String(prod.category || '').toLowerCase());
+      }
+      return true;
+    }
+
+    function _renderInlineCartDownloads(items) {
+      const box = document.getElementById('cmCartDownloadsList');
+      if (!box) return;
+      if (!Array.isArray(items) || items.length <= 1) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = items.map(it => `
+        <a href="${_sfEsc(it.download_url)}" class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[11px] font-bold" style="background:#ffffff;border:1px solid #6ee7b7;color:#0f172a;">
+          <span class="truncate">${_sfEsc(it.title)}${Number(it.quantity || 1) > 1 ? ` &times;${Number(it.quantity)}` : ''}</span>
+          <span style="color:#047857;">Download &darr;</span>
+        </a>
+      `).join('');
+      box.classList.remove('hidden');
+    }
+
+    function _loadCart() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(_CART_KEY) || '[]');
+        if (!Array.isArray(raw)) return [];
+        const validIds = new Set(STORE_PRODUCTS.map(p => String(p.id)));
+        const pruned = raw
+          .filter(x => x && validIds.has(String(x.id)))
+          .map(x => ({ id: String(x.id), qty: Math.max(1, Math.min(20, parseInt(x.qty || 1, 10) || 1)) }));
+        if (pruned.length !== raw.length) localStorage.setItem(_CART_KEY, JSON.stringify(pruned));
+        return pruned;
+      } catch (_) { return []; }
+    }
+
+    function _saveCart(arr) {
+      try { localStorage.setItem(_CART_KEY, JSON.stringify(arr)); } catch (_) {}
+      updateStoreNavBadges();
+      renderCartDrawer();
+    }
+
+    function _loadWishlist() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(_WL_KEY) || '[]');
+        if (!Array.isArray(raw)) return [];
+        const validIds = new Set(STORE_PRODUCTS.map(p => String(p.id)));
+        const pruned = [];
+        const seen = new Set();
+        raw.forEach(id => {
+          const s = String(id || '');
+          if (s && validIds.has(s) && !seen.has(s)) { seen.add(s); pruned.push(s); }
+        });
+        if (pruned.length !== raw.length) localStorage.setItem(_WL_KEY, JSON.stringify(pruned));
+        return pruned;
+      } catch (_) { return []; }
+    }
+
+    function _saveWishlist(arr) {
+      try { localStorage.setItem(_WL_KEY, JSON.stringify(arr)); } catch (_) {}
+      updateStoreNavBadges();
+      syncWishlistHearts();
+      renderWishlistDrawer();
+    }
+
+    function _formatProdPrice(p, qty) {
+      const q = Math.max(1, Number(qty || 1));
+      if (p.is_free) return 'FREE';
+      if (buyerRegion === 'IN') return _sfFmtInr(Number(p.price_inr || 0) * q);
+      return `$${(Number(p.price_usd || 0) * q).toFixed(2)}`;
+    }
+
+    function updateStoreNavBadges() {
+      const cart = _loadCart();
+      const totalCart = cart.reduce((s, x) => s + Number(x.qty || 1), 0);
+      const cb = document.getElementById('sfCartBadge');
+      if (cb) { cb.textContent = String(totalCart); cb.classList.toggle('hidden', totalCart <= 0); }
+      const cdb = document.getElementById('sfCartDrawerCount');
+      if (cdb) cdb.textContent = String(totalCart);
+      const wl = _loadWishlist();
+      const wb = document.getElementById('sfWishlistBadge');
+      if (wb) { wb.textContent = String(wl.length); wb.classList.toggle('hidden', wl.length <= 0); }
+      const wdb = document.getElementById('sfWishlistDrawerCount');
+      if (wdb) wdb.textContent = String(wl.length);
+    }
+
+    function syncWishlistHearts() {
+      const wlSet = new Set(_loadWishlist());
+      document.querySelectorAll('[data-wl-btn]').forEach(btn => {
+        const pid = String(btn.getAttribute('data-wl-btn') || '');
+        const saved = wlSet.has(pid);
+        btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+        const svg = btn.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('fill', saved ? '#e11d48' : 'none');
+          svg.setAttribute('stroke', saved ? '#e11d48' : 'currentColor');
+        }
+        const lbl = btn.querySelector('[data-wl-label]');
+        if (lbl) lbl.textContent = saved ? 'Saved in Wishlist' : 'Add to Wishlist';
+      });
+    }
+
+    function stepModalQty(delta) {
+      activeQty = Math.max(1, Math.min(20, activeQty + Number(delta || 0)));
+      updateModalPricingAndButtons();
+    }
+
+    function addToCart(productId, qty, evt) {
+      if (evt) {
+        if (typeof evt.stopPropagation === 'function') evt.stopPropagation();
+        if (typeof evt.preventDefault === 'function') evt.preventDefault();
+      }
+      const pid = String(productId || '');
+      const prod = STORE_PRODUCTS.find(p => String(p.id) === pid);
+      if (!prod) return;
+      const addQ = Math.max(1, Math.min(20, parseInt(qty || 1, 10) || 1));
+      const cart = _loadCart();
+      const hit = cart.find(x => String(x.id) === pid);
+      if (hit) hit.qty = Math.min(20, hit.qty + addQ);
+      else cart.push({ id: pid, qty: addQ });
+      _saveCart(cart);
+      _sfShowToast(`Added "${prod.title}" to cart ✓`);
+    }
+
+    function updateCartQty(productId, delta) {
+      const pid = String(productId || '');
+      let cart = _loadCart();
+      const hit = cart.find(x => String(x.id) === pid);
+      if (!hit) return;
+      const next = hit.qty + Number(delta || 0);
+      if (next <= 0) cart = cart.filter(x => String(x.id) !== pid);
+      else hit.qty = Math.min(20, next);
+      _saveCart(cart);
+    }
+
+    function removeFromCart(productId) {
+      const pid = String(productId || '');
+      _saveCart(_loadCart().filter(x => String(x.id) !== pid));
+    }
+
+    function clearStoreCart(silent) {
+      _saveCart([]);
+      if (!silent) _sfShowToast('Cart cleared.');
+    }
+
+    function moveCartItemToWishlist(productId) {
+      const pid = String(productId || '');
+      removeFromCart(pid);
+      const wl = _loadWishlist();
+      if (!wl.includes(pid)) wl.push(pid);
+      _saveWishlist(wl);
+      _sfShowToast('Moved to Wishlist ♥');
+    }
+
+    function toggleWishlist(productId, evt) {
+      if (evt) {
+        if (typeof evt.stopPropagation === 'function') evt.stopPropagation();
+        if (typeof evt.preventDefault === 'function') evt.preventDefault();
+      }
+      const pid = String(productId || '');
+      const prod = STORE_PRODUCTS.find(p => String(p.id) === pid);
+      if (!prod) return;
+      let wl = _loadWishlist();
+      if (wl.includes(pid)) {
+        wl = wl.filter(x => x !== pid);
+        _saveWishlist(wl);
+        _sfShowToast('Removed from Wishlist.');
+      } else {
+        wl.push(pid);
+        _saveWishlist(wl);
+        _sfShowToast(`Saved "${prod.title}" to Wishlist ♥`);
+      }
+    }
+
+    function moveWishlistItemToCart(productId) {
+      const pid = String(productId || '');
+      _saveWishlist(_loadWishlist().filter(x => x !== pid));
+      addToCart(pid, 1);
+    }
+
+    function removeFromWishlist(productId) {
+      const pid = String(productId || '');
+      _saveWishlist(_loadWishlist().filter(x => x !== pid));
+    }
+
+    function renderCartDrawer() {
+      const box = document.getElementById('sfCartDrawerItems');
+      const subEl = document.getElementById('sfCartDrawerSubtotal');
+      const chkBtn = document.getElementById('sfCartCheckoutBtn');
+      if (!box) return;
+      const cart = _loadCart();
+      if (!cart.length) {
+        box.innerHTML = '<div class="text-center py-12 space-y-2"><div class="text-3xl">🛒</div><div class="text-sm font-black" style="color:#0f172a;">Your cart is empty</div><div class="text-xs" style="color:#64748b;">Add digital drops to buy everything in one checkout.</div></div>';
+        if (subEl) subEl.textContent = buyerRegion === 'IN' ? '₹0' : '$0.00';
+        if (chkBtn) chkBtn.disabled = true;
+        return;
+      }
+      if (chkBtn) chkBtn.disabled = false;
+      let sumUsd = 0, sumInr = 0;
+      box.innerHTML = cart.map(it => {
+        const p = STORE_PRODUCTS.find(x => String(x.id) === String(it.id));
+        if (!p) return '';
+        sumUsd += Number(p.price_usd || 0) * it.qty;
+        sumInr += Number(p.price_inr || 0) * it.qty;
+        const thumb = p.cover_image_url
+          ? `<img src="${_sfEsc(p.cover_image_url)}" alt="" class="w-full h-full object-contain p-0.5">`
+          : `<span class="text-[10px] font-mono font-black" style="color:#3730a3;">.${_sfEsc(p.ext)}</span>`;
+        return `<div class="rounded-2xl p-3 flex gap-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
+          <a href="/store/@${encodeURIComponent(STORE_META.handle)}/product/${encodeURIComponent(p.id)}" class="w-16 h-16 shrink-0 rounded-xl flex items-center justify-center overflow-hidden" style="background:#ffffff;border:1px solid #e2e8f0;">${thumb}</a>
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <a href="/store/@${encodeURIComponent(STORE_META.handle)}/product/${encodeURIComponent(p.id)}" class="block text-xs font-black truncate hover:underline" style="color:#0f172a;">${_sfEsc(p.title)}</a>
+            <div class="text-xs font-mono font-extrabold" style="color:#4338ca;">${_formatProdPrice(p, it.qty)}${it.qty > 1 && !p.is_free ? ` <span class="text-[10px] font-normal" style="color:#64748b;">(${_formatProdPrice(p, 1)} ea)</span>` : ''}</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center rounded-lg overflow-hidden" style="background:#ffffff;border:1px solid #cbd5e1;">
+                <button type="button" data-cid="${_sfEsc(p.id)}" onclick="updateCartQty(this.dataset.cid, -1)" class="w-6 h-6 font-black text-xs cursor-pointer" style="color:#0f172a;">&minus;</button>
+                <span class="px-2 text-[11px] font-mono font-black" style="color:#0f172a;">${it.qty}</span>
+                <button type="button" data-cid="${_sfEsc(p.id)}" onclick="updateCartQty(this.dataset.cid, 1)" class="w-6 h-6 font-black text-xs cursor-pointer" style="color:#0f172a;">+</button>
+              </div>
+              <button type="button" data-cid="${_sfEsc(p.id)}" onclick="moveCartItemToWishlist(this.dataset.cid)" class="text-[10px] font-bold cursor-pointer hover:underline" style="color:#4f46e5;">Save for later</button>
+              <button type="button" data-cid="${_sfEsc(p.id)}" onclick="removeFromCart(this.dataset.cid)" class="text-[10px] font-bold cursor-pointer hover:underline" style="color:#be123c;">Remove</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+      if (subEl) subEl.textContent = (sumUsd <= 0 && sumInr <= 0) ? 'FREE' : (buyerRegion === 'IN' ? _sfFmtInr(sumInr) : `$${sumUsd.toFixed(2)}`);
+    }
+
+    function renderWishlistDrawer() {
+      const box = document.getElementById('sfWishlistDrawerItems');
+      if (!box) return;
+      const wl = _loadWishlist();
+      if (!wl.length) {
+        box.innerHTML = '<div class="text-center py-12 space-y-2"><div class="text-3xl">♡</div><div class="text-sm font-black" style="color:#0f172a;">Your wishlist is empty</div><div class="text-xs" style="color:#64748b;">Tap the heart on any digital product to save it for later.</div></div>';
+        return;
+      }
+      box.innerHTML = wl.map(pid => {
+        const p = STORE_PRODUCTS.find(x => String(x.id) === String(pid));
+        if (!p) return '';
+        const thumb = p.cover_image_url
+          ? `<img src="${_sfEsc(p.cover_image_url)}" alt="" class="w-full h-full object-contain p-0.5">`
+          : `<span class="text-[10px] font-mono font-black" style="color:#3730a3;">.${_sfEsc(p.ext)}</span>`;
+        const href = `/store/@${encodeURIComponent(STORE_META.handle)}/product/${encodeURIComponent(p.id)}`;
+        return `<div class="rounded-2xl p-3 flex gap-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
+          <a href="${href}" class="w-16 h-16 shrink-0 rounded-xl flex items-center justify-center overflow-hidden" style="background:#ffffff;border:1px solid #e2e8f0;">${thumb}</a>
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <a href="${href}" class="block text-xs font-black truncate hover:underline" style="color:#0f172a;">${_sfEsc(p.title)}</a>
+            <div class="text-xs font-mono font-extrabold" style="color:#4338ca;">${_formatProdPrice(p, 1)}</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-wid="${_sfEsc(p.id)}" onclick="moveWishlistItemToCart(this.dataset.wid)" class="px-2.5 py-1 rounded-lg text-[10px] font-bold keep-white cursor-pointer" style="background:#4f46e5;color:#ffffff !important;">Move to Cart</button>
+              <a href="${href}" class="text-[10px] font-bold hover:underline" style="color:#334155;">View</a>
+              <button type="button" data-wid="${_sfEsc(p.id)}" onclick="removeFromWishlist(this.dataset.wid)" class="text-[10px] font-bold cursor-pointer hover:underline" style="color:#be123c;">Remove</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function openCartDrawer() {
+      closeWishlistDrawer();
+      renderCartDrawer();
+      const d = document.getElementById('sfCartDrawer');
+      if (d) d.classList.remove('hidden');
+    }
+
+    function closeCartDrawer() {
+      const d = document.getElementById('sfCartDrawer');
+      if (d) d.classList.add('hidden');
+    }
+
+    function openWishlistDrawer() {
+      closeCartDrawer();
+      renderWishlistDrawer();
+      const d = document.getElementById('sfWishlistDrawer');
+      if (d) d.classList.remove('hidden');
+    }
+
+    function closeWishlistDrawer() {
+      const d = document.getElementById('sfWishlistDrawer');
+      if (d) d.classList.add('hidden');
+    }
+
+    function openCartCheckout() {
+      const cart = _loadCart();
+      if (!cart.length) return;
+      const items = cart.map(x => {
+        const p = STORE_PRODUCTS.find(sp => String(sp.id) === String(x.id));
+        return p ? { id: String(p.id), qty: x.qty, prod: p } : null;
+      }).filter(Boolean);
+      if (!items.length) return;
+      closeCartDrawer();
+      if (items.length === 1) {
+        openCheckoutModal(items[0].id, null, items[0].qty);
+        return;
+      }
+      resetCheckoutModalState();
+      activeCartItems = items;
+      activeProduct = items[0].prod;
+      activeQty = items[0].qty;
+      document.getElementById('cmCategory').textContent = `CART CHECKOUT · ${items.length} PRODUCTS`;
+      document.getElementById('cmTitle').textContent = `${items.length} Digital Products`;
+      document.getElementById('cmMeta').textContent = `${items.reduce((s, x) => s + x.qty, 0)} total item(s) • Instant delivery`;
+      const descEl = document.getElementById('cmDesc');
+      if (descEl) descEl.classList.add('hidden');
+      updateModalPricingAndButtons();
+      const modal = document.getElementById('checkoutModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (STORE_META.handle) loadCheckoutOrderBumps(activeProduct.id);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateStoreNavBadges();
+      syncWishlistHearts();
+      if (STORE_META.unlocked_tx && Array.isArray(STORE_META.unlocked_tx.cart_items) && STORE_META.unlocked_tx.cart_items.length > 0) {
+        try {
+          if (localStorage.getItem(_CART_KEY)) clearStoreCart(true);
+        } catch (_) {}
       }
     });
   </script>

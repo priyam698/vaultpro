@@ -9926,6 +9926,8 @@ def _init_storefront_db():
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS esign_signer_name TEXT;",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS esign_signer_ip TEXT;",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS ref_code VARCHAR(64);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS quantity INT DEFAULT 1;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS cart_items_json TEXT DEFAULT '[]';",
             # Feature: Creator Affiliate & Referral Tracking (Pro)
             """
             CREATE TABLE IF NOT EXISTS storefront_affiliates (
@@ -11744,9 +11746,6 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 sha256_hash = %s,
                 max_downloads_per_buyer = %s,
                 download_link_expiry_hours = %s,
-                require_esign_before_download = %s,
-                esign_license_title = %s,
-                esign_license_body = %s
             WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
@@ -12338,6 +12337,8 @@ async def public_creator_storefront(request: Request, handle: str):
                 cursor.execute("""
                     SELECT o.id, o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
                            o.upsell_items_json,
+                           COALESCE(o.quantity, 1) AS quantity,
+                           COALESCE(o.cart_items_json, '[]') AS cart_items_json,
                            COALESCE(o.download_count, 0) AS download_count,
                            o.download_expires_at, o.esign_signed_at, o.esign_signer_name,
                            COALESCE(df.product_title, df.filename, 'Your Download') AS product_title,
@@ -12372,11 +12373,14 @@ async def public_creator_storefront(request: Request, handle: str):
                             })
             except Exception:
                 _bump_items_out = []
+            _cart_items_out = _parse_cart_items_for_receipt(u_row.get("cart_items_json"), u_row["tx_ref"])
             unlocked_tx = {
                 "order_id": u_row.get("id"),
                 "tx_ref": u_row["tx_ref"],
                 "file_id": u_row["file_id"] or q_file_id,
                 "product_title": u_row["product_title"],
+                "quantity": max(1, int(u_row.get("quantity") or 1)),
+                "cart_items": _cart_items_out,
                 "amount": round(float(u_row.get("amount") or 0.0), 2),
                 "currency": str(u_row.get("currency") or "USD").upper(),
                 "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
@@ -12442,6 +12446,7 @@ async def public_creator_storefront(request: Request, handle: str):
         },
         "products": visible_products,
         "categories": categories,
+        "social_links": parse_active_social_links(store.get("social_links_json")),
         "payout": payout,
         "accent_color": store.get("brand_accent_color") or "#6366f1",
         "hide_zephyr_badge": tier == "pro",
@@ -12585,6 +12590,8 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             cursor.execute("""
                 SELECT o.id, o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
                        o.upsell_items_json,
+                       COALESCE(o.quantity, 1) AS quantity,
+                       COALESCE(o.cart_items_json, '[]') AS cart_items_json,
                        COALESCE(o.download_count, 0) AS download_count,
                        o.download_expires_at, o.esign_signed_at, o.esign_signer_name,
                        COALESCE(df.product_title, df.filename, 'Your Download') AS product_title,
@@ -12615,11 +12622,14 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                                 })
                 except Exception:
                     _bump_items_out = []
+                _cart_items_out_pdp = _parse_cart_items_for_receipt(u_row.get("cart_items_json"), u_row["tx_ref"])
                 unlocked_tx = {
                     "order_id": u_row.get("id"),
                     "tx_ref": u_row["tx_ref"],
                     "file_id": u_row["file_id"] or product_id,
                     "product_title": u_row["product_title"],
+                    "quantity": max(1, int(u_row.get("quantity") or 1)),
+                    "cart_items": _cart_items_out_pdp,
                     "amount": round(float(u_row.get("amount") or 0.0), 2),
                     "currency": str(u_row.get("currency") or "USD").upper(),
                     "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or product_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
@@ -12659,6 +12669,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             "products": visible_products,
             "sibling_products": siblings,
             "order_bumps": order_bumps,
+            "social_links": parse_active_social_links(store.get("social_links_json")),
             "payout": payout,
             "accent_color": store.get("brand_accent_color") or "#6366f1",
             "hide_zephyr_badge": tier == "pro",
@@ -12693,6 +12704,7 @@ async def public_product_detail_page(request: Request, handle: str, product_id: 
                 "products": [],
                 "sibling_products": [],
                 "order_bumps": [],
+                "social_links": [],
                 "payout": {},
                 "accent_color": ctx.get("accent_color") or "#6366f1",
                 "hide_zephyr_badge": bool(ctx.get("hide_zephyr_badge", False)),
@@ -12884,6 +12896,160 @@ async def validate_store_coupon(payload: dict):
 
 from fastapi import BackgroundTasks
 
+def _clamp_qty(raw_qty: Any, default: int = 1, max_qty: int = 20) -> int:
+    try:
+        q = int(raw_qty if raw_qty not in (None, "") else default)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Quantity must be a whole number between 1 and 20.")
+    if q < 1 or q > max_qty:
+        raise HTTPException(status_code=400, detail=f"Quantity must be between 1 and {max_qty}.")
+    return q
+
+
+def _normalize_cart_items_payload(payload: dict) -> list:
+    """
+    Normalizes either single-item {file_id, quantity} OR multi-item {cart_items: [{product_id, quantity}]}
+    into a deduplicated list of (product_id, qty) tuples (max 20 distinct items, qty 1..20 each).
+    """
+    raw_cart = payload.get("cart_items")
+    if isinstance(raw_cart, list) and len(raw_cart) > 0:
+        merged = {}
+        order = []
+        for entry in raw_cart[:40]:
+            if not isinstance(entry, dict):
+                continue
+            pid = str(entry.get("product_id") or entry.get("file_id") or entry.get("id") or "").strip()
+            if not pid:
+                continue
+            qty = _clamp_qty(entry.get("quantity", 1))
+            if pid in merged:
+                merged[pid] = min(20, merged[pid] + qty)
+            else:
+                if len(order) >= 20:
+                    raise HTTPException(status_code=400, detail="Maximum 20 different items per checkout.")
+                merged[pid] = qty
+                order.append(pid)
+        if not order:
+            raise HTTPException(status_code=400, detail="Your cart is empty.")
+        return [(pid, merged[pid]) for pid in order]
+
+    file_id = str(payload.get("file_id") or "").strip()
+    if not file_id:
+        raise HTTPException(status_code=400, detail="Missing product file_id.")
+    return [(file_id, _clamp_qty(payload.get("quantity", 1)))]
+
+
+def _parse_cart_items_for_receipt(raw_json: Any, tx_ref: str = "", token: str = "") -> list:
+    """Parses cart_items_json into receipt download objects."""
+    try:
+        items = json.loads(str(raw_json or "[]"))
+    except Exception:
+        return []
+    if not isinstance(items, list):
+        return []
+    out = []
+    for it in items:
+        if not isinstance(it, dict) or not it.get("product_id"):
+            continue
+        pid = str(it["product_id"])
+        qty = max(1, min(20, int(it.get("quantity") or 1)))
+        if token:
+            dl = f"/api/store/download/{urllib.parse.quote(pid)}?token={urllib.parse.quote(token)}"
+        else:
+            dl = f"/api/store/download/{urllib.parse.quote(pid)}?tx_ref={urllib.parse.quote(tx_ref)}"
+        out.append({
+            "product_id": pid,
+            "title": str(it.get("title") or "Digital Download"),
+            "quantity": qty,
+            "unit_price": float(it.get("unit_price") or 0.0),
+            "currency": str(it.get("currency") or "USD").upper(),
+            "download_url": dl,
+        })
+    return out
+
+
+def _compute_verified_cart_pricing(
+    item_rows: list,
+    qty_map: dict,
+    rates: dict,
+    discount_percent_by_pid: dict = None,
+    verified_bumps: list = None,
+) -> dict:
+    """
+    Pure server-side cart/qty pricing engine (zero trust of client totals).
+    Returns subtotal, discount, final totals in USD, INR, and shared native currency when applicable.
+    """
+    disc_map = discount_percent_by_pid or {}
+    bumps = verified_bumps or []
+    currencies = set()
+    line_items = []
+    subtotal_usd = 0.0
+    subtotal_inr = 0.0
+    final_usd = 0.0
+    final_inr = 0.0
+    shared_native_final = 0.0
+    total_qty = 0
+
+    for row in item_rows:
+        rd = dict(row)
+        pid = str(rd["id"])
+        qty = max(1, min(20, int(qty_map.get(pid, 1))))
+        p_curr, base_unit, _, is_free = _extract_product_pricing(rd)
+        unit_native = 0.0 if is_free else float(base_unit)
+        disc_pct = max(0.0, min(100.0, float(disc_map.get(pid, 0.0))))
+        if is_free or unit_native <= 0.0:
+            unit_usd = 0.0
+            unit_inr = 0.0
+            line_native_after = 0.0
+            line_usd_after = 0.0
+            line_inr_after = 0.0
+        else:
+            currencies.add(p_curr)
+            unit_usd = round(_convert_between_currencies(unit_native, p_curr, "USD", rates), 2)
+            unit_inr = round(max(1.0, _convert_between_currencies(unit_native, p_curr, "INR", rates)), 2)
+            line_native_raw = _round_currency_amount(unit_native * qty, p_curr)
+            line_native_after = _round_currency_amount(line_native_raw * (1.0 - disc_pct / 100.0), p_curr) if disc_pct > 0 else line_native_raw
+            if disc_pct >= 100.0:
+                line_native_after = 0.0
+            line_usd_after = 0.0 if line_native_after <= 0 else round(_convert_between_currencies(line_native_after, p_curr, "USD", rates), 2)
+            line_inr_after = 0.0 if line_native_after <= 0 else round(max(1.0, _convert_between_currencies(line_native_after, p_curr, "INR", rates)), 2)
+            subtotal_usd += round(unit_usd * qty, 2)
+            subtotal_inr += round(unit_inr * qty, 2)
+            shared_native_final += line_native_after
+        final_usd += line_usd_after
+        final_inr += line_inr_after
+        total_qty += qty
+        line_items.append({
+            "product_id": pid,
+            "title": str(rd.get("product_title") or rd.get("filename") or "Digital Download"),
+            "quantity": qty,
+            "unit_price": round(unit_native, 2),
+            "currency": p_curr,
+            "line_total_usd": round(line_usd_after, 2),
+            "line_total_inr": round(line_inr_after, 2),
+            "discount_percent": round(disc_pct, 2),
+        })
+
+    bump_usd = round(sum(float(b.get("amount_usd") or 0.0) for b in bumps), 2)
+    bump_inr = round(sum(float(b.get("amount_inr") or 0.0) for b in bumps), 2)
+    shared_curr = next(iter(currencies)) if len(currencies) == 1 else "USD"
+    return {
+        "line_items": line_items,
+        "total_qty": total_qty,
+        "shared_currency": shared_curr,
+        "shared_native_final": _round_currency_amount(shared_native_final, shared_curr) if len(currencies) == 1 else round(final_usd, 2),
+        "subtotal_usd": round(subtotal_usd, 2),
+        "subtotal_inr": round(subtotal_inr, 2),
+        "items_final_usd": round(final_usd, 2),
+        "items_final_inr": round(final_inr, 2),
+        "bump_total_usd": bump_usd,
+        "bump_total_inr": bump_inr,
+        "grand_total_usd": round(final_usd + bump_usd, 2),
+        "grand_total_inr": round(final_inr + bump_inr, 2),
+        "is_free_total": (final_usd + bump_usd) <= 0.0 and (final_inr + bump_inr) <= 0.0,
+    }
+
+
 def _bg_safe_send_invoice(tx_ref: str, base_url: str):
     """Non-blocking, exception-safe invoice email dispatcher for BackgroundTasks."""
     try:
@@ -12894,12 +13060,13 @@ def _bg_safe_send_invoice(tx_ref: str, base_url: str):
 @app.post("/api/store/free-unlock")
 async def store_free_unlock(request: Request, payload: dict, background_tasks: BackgroundTasks):
     try:
-        file_id = str(payload.get("file_id") or "").strip()
+        items_req = _normalize_cart_items_payload(payload)
+        primary_file_id, primary_qty = items_req[0]
+        all_pids = [pid for pid, _ in items_req]
+        qty_map = {pid: qty for pid, qty in items_req}
         buyer_email = str(payload.get("buyer_email") or "").strip().lower()
         raw_coupon = str(payload.get("coupon_code") or payload.get("promo_code") or "").strip().upper()
 
-        if not file_id:
-            return JSONResponse(status_code=400, content={"detail": "Missing product file_id."})
         if not buyer_email or "@" not in buyer_email or "." not in buyer_email.split("@")[-1]:
             return JSONResponse(status_code=400, content={"detail": "Please enter a valid email address to unlock your download."})
 
@@ -12917,53 +13084,80 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                     FROM drive_files df
                     JOIN users u ON u.user_id::text = df.user_id::text
                     LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
-                    WHERE df.id::text = %s::text AND df.is_listed = TRUE
-                    LIMIT 1
-                """, (file_id,))
-                file_row = cursor.fetchone()
-                if not file_row:
-                    raise HTTPException(status_code=404, detail="Product is not available.")
+                    WHERE df.id::text = ANY(%s) AND df.is_listed = TRUE
+                """, (all_pids,))
+                found_rows = [dict(r) for r in (cursor.fetchall() or [])]
+                by_id = {str(r["id"]): r for r in found_rows}
+                if len(by_id) != len(all_pids):
+                    raise HTTPException(status_code=404, detail="One or more products are no longer available.")
+                ordered_rows = [by_id[pid] for pid in all_pids]
+                creator_uids = {str(r["user_id"]) for r in ordered_rows}
+                if len(creator_uids) != 1:
+                    raise HTTPException(status_code=400, detail="All cart items must belong to the same store.")
 
+                file_row = ordered_rows[0]
                 creator_uid = str(file_row["user_id"])
-                p_curr, base_native, _, is_free_item = _extract_product_pricing(dict(file_row))
                 coupon = None
                 coupon_code_used = ""
-                if not is_free_item and base_native > 0:
+                disc_map = {}
+                needs_coupon = any(
+                    not _extract_product_pricing(r)[3] and _extract_product_pricing(r)[1] > 0
+                    for r in ordered_rows
+                )
+                if needs_coupon:
                     if not raw_coupon:
-                        raise HTTPException(status_code=400, detail="This product requires payment or a 100% off promo code.")
-                    coupon = validate_promo_for_file(cursor, creator_uid, raw_coupon, file_id)
-                    discounted = _compute_discounted_amount(base_native, coupon, p_curr)
-                    if discounted > 0:
-                        raise HTTPException(status_code=400, detail="This promo code does not reduce the price to free.")
-                    if not _increment_coupon_atomic(cursor, coupon["id"], creator_uid):
+                        raise HTTPException(status_code=400, detail="One or more items require payment or a 100% off promo code.")
+                    # Validate coupon applies to every paid item in the unlock
+                    for r in ordered_rows:
+                        p_curr, base_native, _, is_free_item = _extract_product_pricing(r)
+                        if is_free_item or base_native <= 0:
+                            continue
+                        c_hit = validate_promo_for_file(cursor, creator_uid, raw_coupon, str(r["id"]))
+                        discounted = _compute_discounted_amount(base_native, c_hit, p_curr)
+                        if discounted > 0:
+                            raise HTTPException(status_code=400, detail="This promo code does not reduce the entire order to free.")
+                        coupon = c_hit
+                        disc_map[str(r["id"])] = float(c_hit["discount_percent"])
+                    if coupon and not _increment_coupon_atomic(cursor, coupon["id"], creator_uid):
                         raise HTTPException(status_code=400, detail="This promo code has just reached its usage limit.")
-                    coupon_code_used = str(coupon["code"])
+                    coupon_code_used = str(coupon["code"]) if coupon else raw_coupon
                 elif raw_coupon:
                     coupon_code_used = raw_coupon
 
+                pricing = _compute_verified_cart_pricing(ordered_rows, qty_map, get_currency_rates_per_usd(), disc_map, [])
                 tx_ref = f"FREE{uuid.uuid4().hex[:8].upper()}"
                 unlock_token = secrets.token_urlsafe(32)
                 store_handle_val = str(file_row.get("store_handle") or "").strip().lower()
                 store_name_val = str(file_row.get("store_name") or file_row.get("brand_title") or "Zephyr Creator Store")
-                prod_title_val = str(file_row.get("product_title") or file_row.get("filename") or "Digital Download")
                 seller_email_val = str(file_row.get("seller_email") or "").strip().lower() or None
+
+                if len(ordered_rows) > 1:
+                    prod_title_val = ", ".join(
+                        f"{it['title']}" + (f" ×{it['quantity']}" if it["quantity"] > 1 else "")
+                        for it in pricing["line_items"]
+                    )[:220]
+                else:
+                    base_t = str(file_row.get("product_title") or file_row.get("filename") or "Digital Download")
+                    prod_title_val = f"{base_t} ×{primary_qty}" if primary_qty > 1 else base_t
 
                 exp_hours = int(file_row.get("download_link_expiry_hours") or 168)
                 dl_expires_at = (datetime.utcnow() + timedelta(hours=exp_hours)) if exp_hours > 0 else None
+                cart_json = json.dumps(pricing["line_items"])
 
                 cursor.execute("""
                     INSERT INTO store_leads_orders (
                         creator_user_id, seller_id, seller_email, store_handle, store_name,
                         file_id, item_title, buyer_email, gateway, payment_provider,
                         amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
-                        download_expires_at
+                        download_expires_at, quantity, cart_items_json
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE, %s, %s, %s)
                 """, (
                     creator_uid, creator_uid, seller_email_val,
                     store_handle_val or None, store_name_val,
-                    str(file_id), prod_title_val, buyer_email, coupon_code_used or None,
-                    tx_ref, unlock_token, bool(coupon), dl_expires_at
+                    str(primary_file_id), prod_title_val, buyer_email, coupon_code_used or None,
+                    tx_ref, unlock_token, bool(coupon), dl_expires_at,
+                    int(pricing["total_qty"]), cart_json
                 ))
                 conn.commit()
                 return {
@@ -12972,6 +13166,8 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                     "unlock_token": unlock_token,
                     "prod_title": prod_title_val,
                     "store_handle": store_handle_val,
+                    "quantity": int(pricing["total_qty"]),
+                    "cart_items": _parse_cart_items_for_receipt(cart_json, tx_ref=tx_ref, token=unlock_token),
                     "delivery_access_url": str(file_row.get("delivery_access_url") or "").strip(),
                     "delivery_notes": str(file_row.get("delivery_notes") or "").strip(),
                     "sha256_hash": str(file_row.get("sha256_hash") or "").strip().lower(),
@@ -12989,6 +13185,7 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 conn.close()
 
         unlock_data = await asyncio.to_thread(_unlock_sync)
+        file_id = primary_file_id
         creator_uid = str(unlock_data.get("creator_user_id") or "")
         tx_ref = str(unlock_data["tx_ref"])
         unlock_token = str(unlock_data["unlock_token"])
@@ -13034,6 +13231,7 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 "currency": "USD",
                 "gateway": "free",
                 "status": "completed",
+                "quantity": int(unlock_data.get("quantity") or 1),
             })
         except Exception:
             pass
@@ -13046,6 +13244,8 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
             "download_url": download_path,
             "unlocked_url": unlocked_url,
             "product_title": prod_title,
+            "quantity": int(unlock_data.get("quantity") or 1),
+            "cart_items": unlock_data.get("cart_items") or [],
             "delivery_access_url": str(unlock_data.get("delivery_access_url") or ""),
             "delivery_notes": str(unlock_data.get("delivery_notes") or ""),
             "sha256_hash": str(unlock_data.get("sha256_hash") or ""),
@@ -13062,15 +13262,17 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
 
 @app.post("/api/store/checkout")
 async def store_paid_checkout(request: Request, payload: dict, background_tasks: BackgroundTasks):
-    file_id = str(payload.get("file_id") or "").strip()
+    items_req = _normalize_cart_items_payload(payload)
+    file_id, primary_qty = items_req[0]
+    all_pids = [pid for pid, _ in items_req]
+    qty_map = {pid: qty for pid, qty in items_req}
+    is_multi_item = len(items_req) > 1
     buyer_email = str(payload.get("buyer_email") or "").strip().lower()
     raw_coupon = str(payload.get("coupon_code") or payload.get("promo_code") or "").strip().upper()
     preferred_gateway = str(payload.get("gateway") or "").strip().lower()
     raw_bump_ids = payload.get("bump_offer_ids") if isinstance(payload.get("bump_offer_ids"), list) else []
     raw_upsell_offer_id = payload.get("upsell_offer_id")
 
-    if not file_id:
-        raise HTTPException(status_code=400, detail="Missing product file_id.")
     if not buyer_email or "@" not in buyer_email or "." not in buyer_email.split("@")[-1]:
         raise HTTPException(status_code=400, detail="Please enter a valid email address for receipt & download delivery.")
 
@@ -13093,46 +13295,71 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
             LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
-            WHERE df.id::text = %s::text AND COALESCE(df.is_listed, FALSE) = TRUE
-            LIMIT 1
-        """, (file_id,))
-        row = cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Product not found.")
+            WHERE df.id::text = ANY(%s) AND COALESCE(df.is_listed, FALSE) = TRUE
+        """, (all_pids,))
+        found_rows = [dict(r) for r in (cursor.fetchall() or [])]
+        by_id = {str(r["id"]): r for r in found_rows}
+        if len(by_id) != len(all_pids):
+            raise HTTPException(status_code=404, detail="One or more products were not found.")
+        ordered_rows = [by_id[pid] for pid in all_pids]
+        creator_uids = {str(r["user_id"]) for r in ordered_rows}
+        if len(creator_uids) != 1:
+            raise HTTPException(status_code=400, detail="All cart items must belong to the same store.")
 
-        row_dict = dict(row)
+        row_dict = ordered_rows[0]
         creator_ident_keys = _user_ident_keys(row_dict)
         price_currency, base_price, _, is_free_item = _extract_product_pricing(row_dict)
 
-        # Server-verified post-purchase upsell discount (never trusts client amounts)
-        if raw_upsell_offer_id not in (None, ""):
+        coupon = None
+        disc_map = {}
+        # Server-verified post-purchase upsell discount (single-item only, never trusts client amounts)
+        if not is_multi_item and raw_upsell_offer_id not in (None, ""):
             verified_pp_upsell = resolve_verified_post_purchase_upsell(
                 cursor, creator_ident_keys, raw_upsell_offer_id, file_id, rates
             )
             if not verified_pp_upsell:
                 raise HTTPException(status_code=400, detail="Selected special offer is no longer active.")
-            final_native = 0.0 if is_free_item else float(verified_pp_upsell["offer_price"])
-            coupon = None
+            if not is_free_item and base_price > 0:
+                pct = max(0.0, min(100.0, float(verified_pp_upsell.get("discount_percent") or 0.0)))
+                disc_map[file_id] = pct
         else:
-            coupon = validate_promo_for_file(cursor, row_dict["user_id"], raw_coupon, file_id) if raw_coupon else None
-            final_native = 0.0 if is_free_item else _compute_discounted_amount(base_price, coupon, price_currency)
+            if raw_coupon:
+                matched_any = False
+                for r in ordered_rows:
+                    try:
+                        c_hit = validate_promo_for_file(cursor, row_dict["user_id"], raw_coupon, str(r["id"]))
+                        coupon = c_hit
+                        disc_map[str(r["id"])] = float(c_hit["discount_percent"])
+                        matched_any = True
+                    except HTTPException:
+                        pass
+                if not matched_any:
+                    # Re-run on primary item to raise the exact descriptive validation error
+                    validate_promo_for_file(cursor, row_dict["user_id"], raw_coupon, file_id)
             if raw_bump_ids:
-                verified_bumps = resolve_verified_checkout_bumps(
+                cand_bumps = resolve_verified_checkout_bumps(
                     cursor, creator_ident_keys, file_id, raw_bump_ids, rates
                 )
+                # Exclude any bump offer whose product is already in the cart
+                in_cart_set = set(all_pids)
+                verified_bumps = [b for b in cand_bumps if str(b.get("product_id") or "") not in in_cart_set]
     finally:
         conn.close()
 
-    bump_total_usd = round(sum(float(b.get("amount_usd") or 0.0) for b in verified_bumps), 2)
-    bump_total_inr = round(sum(float(b.get("amount_inr") or 0.0) for b in verified_bumps), 2)
-
+    pricing = _compute_verified_cart_pricing(ordered_rows, qty_map, rates, disc_map, verified_bumps)
     # If free or 100% discounted by coupon AND no paid bumps attached, route directly to free unlock
-    if final_native <= 0.0 and bump_total_usd <= 0.0 and bump_total_inr <= 0.0:
+    if pricing["is_free_total"]:
         return await store_free_unlock(request, {
             "file_id": file_id,
+            "quantity": primary_qty,
+            "cart_items": [{"product_id": p, "quantity": q} for p, q in items_req] if is_multi_item else None,
             "buyer_email": buyer_email,
             "coupon_code": raw_coupon,
+            "recovery_token": payload.get("recovery_token") or "",
         }, background_tasks)
+
+    bump_total_usd = pricing["bump_total_usd"]
+    bump_total_inr = pricing["bump_total_inr"]
 
     payout = _extract_creator_payout_summary(row_dict)
     if not payout["is_paid_tier"]:
@@ -13166,31 +13393,30 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     else:
         active_gateway = payout["payout_method"]
 
-    # Zero-drift settlement: exact INR on Cashfree, exact native PayPal currency on PayPal
-    # Server-verified order bumps are added cleanly in the settlement currency.
+    shared_curr = pricing["shared_currency"]
+    # Zero-drift settlement: exact INR on Cashfree, exact native PayPal currency on PayPal when uniform
     if active_gateway == "cashfree":
-        if price_currency == "INR":
-            base_charge = round(final_native, 2)
+        if shared_curr == "INR":
+            base_charge = round(pricing["shared_native_final"], 2)
         else:
-            base_charge = round(_convert_between_currencies(final_native, price_currency, "INR", rates), 2) if final_native > 0 else 0.0
+            base_charge = round(pricing["items_final_inr"], 2)
         charge_amount = round(max(1.0, base_charge + bump_total_inr), 2)
         charge_currency = "INR"
         if charge_amount < 1.0:
             raise HTTPException(status_code=400, detail="Minimum Cashfree charge is ₹1.00 INR.")
     else:
         all_bump_match_native = verified_bumps and all(
-            str(b.get("currency") or "").upper() == price_currency for b in verified_bumps
+            str(b.get("currency") or "").upper() == shared_curr for b in verified_bumps
         )
-        if price_currency in PAYPAL_GLOBAL_CURRENCIES and (not verified_bumps or all_bump_match_native):
-            charge_currency = price_currency
-            base_charge = _round_currency_amount(final_native, price_currency) if final_native > 0 else 0.0
+        if shared_curr in PAYPAL_GLOBAL_CURRENCIES and (not verified_bumps or all_bump_match_native):
+            charge_currency = shared_curr
+            base_charge = _round_currency_amount(pricing["shared_native_final"], shared_curr)
             bump_in_charge = sum(float(b["offer_price"]) for b in verified_bumps)
             charge_amount = _round_currency_amount(base_charge + bump_in_charge, charge_currency)
             paypal_usd_amount = _convert_between_currencies(charge_amount, charge_currency, "USD", rates)
         else:
             charge_currency = "USD"
-            base_charge = round(_convert_between_currencies(final_native, price_currency, "USD", rates), 2) if final_native > 0 else 0.0
-            charge_amount = round(base_charge + bump_total_usd, 2)
+            charge_amount = round(pricing["items_final_usd"] + bump_total_usd, 2)
             paypal_usd_amount = charge_amount
         if paypal_usd_amount < 1.00:
             raise HTTPException(
@@ -13198,11 +13424,18 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
                 detail="PayPal requires a minimum of $1.00 USD. Please use Cashfree (INR / UPI) for this item.",
             )
 
-    prod_title = row_dict.get("product_title") or row_dict.get("filename") or "Digital Download"
-    if verified_bumps:
-        item_label = f"{prod_title} + {len(verified_bumps)} add-on{'s' if len(verified_bumps) > 1 else ''}"[:180]
+    if is_multi_item:
+        item_label = ", ".join(
+            f"{it['title']}" + (f" ×{it['quantity']}" if it["quantity"] > 1 else "")
+            for it in pricing["line_items"]
+        )
     else:
-        item_label = prod_title
+        prod_title = row_dict.get("product_title") or row_dict.get("filename") or "Digital Download"
+        item_label = f"{prod_title} ×{primary_qty}" if primary_qty > 1 else prod_title
+    if verified_bumps:
+        item_label = f"{item_label} + {len(verified_bumps)} add-on{'s' if len(verified_bumps) > 1 else ''}"
+    item_label = item_label[:180]
+
     escrow_result = await create_escrow_checkout({
         "creator_user_id": row_dict["user_id"],
         "creator_email": row_dict.get("creator_email") or "",
@@ -13227,6 +13460,7 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     dl_expires_at = (datetime.utcnow() + timedelta(hours=exp_hours)) if exp_hours > 0 else None
     bump_ids_json = json.dumps([int(b["offer_id"]) for b in verified_bumps])
     upsell_items_json = json.dumps(verified_bumps)
+    cart_items_json = json.dumps(pricing["line_items"])
     pp_offer_id_val = int(verified_pp_upsell["offer_id"]) if verified_pp_upsell else None
     recovery_tok_val = str(payload.get("recovery_token") or "").strip()[:120] or None
     try:
@@ -13235,15 +13469,17 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
                 creator_user_id, seller_id, seller_email, store_handle, store_name,
                 file_id, item_title, buyer_email, gateway, payment_provider,
                 amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
-                ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id, recovery_token
+                ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id, recovery_token,
+                quantity, cart_items_json
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (tx_ref) DO NOTHING
         """, (
             row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
             file_id, item_label, buyer_email, active_gateway, active_gateway,
             charge_amount, charge_currency, coupon["code"] if coupon else None,
-            tx_ref, unlock_token, ref_code_val, dl_expires_at, upsell_items_json, bump_ids_json, pp_offer_id_val, recovery_tok_val
+            tx_ref, unlock_token, ref_code_val, dl_expires_at, upsell_items_json, bump_ids_json, pp_offer_id_val, recovery_tok_val,
+            int(pricing["total_qty"]), cart_items_json
         ))
         conn.commit()
     except Exception:
@@ -13403,12 +13639,13 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         if token:
             cursor.execute("""
                 SELECT id, tx_ref, creator_user_id, buyer_email, file_id, upsell_items_json,
+                       COALESCE(cart_items_json, '[]') AS cart_items_json,
                        COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
                 WHERE unlock_token = %s AND status IN ('paid', 'completed')
-                  AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s)
+                  AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s OR COALESCE(cart_items_json, '[]') LIKE %s)
                 LIMIT 1
-            """, (token.strip(), file_id, f'%{file_id}%'))
+            """, (token.strip(), file_id, f'%{file_id}%', f'%{file_id}%'))
             cand = cursor.fetchone()
             if cand:
                 _ok_match = str(cand.get("file_id") or "") == str(file_id)
@@ -13418,18 +13655,25 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
                         _ok_match = any(isinstance(_x, dict) and str(_x.get("product_id") or "") == str(file_id) for _x in _items)
                     except Exception:
                         _ok_match = False
+                if not _ok_match:
+                    try:
+                        _citems = json.loads(str(cand.get("cart_items_json") or "[]"))
+                        _ok_match = any(isinstance(_x, dict) and str(_x.get("product_id") or "") == str(file_id) for _x in _citems)
+                    except Exception:
+                        _ok_match = False
                 if _ok_match:
                     order_row = cand
                     authorized = True
         if not authorized and tx_ref:
             cursor.execute("""
                 SELECT id, tx_ref, creator_user_id, buyer_email, file_id, upsell_items_json,
+                       COALESCE(cart_items_json, '[]') AS cart_items_json,
                        COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
                 WHERE tx_ref = %s AND status IN ('paid', 'completed')
-                  AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s)
+                  AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s OR COALESCE(cart_items_json, '[]') LIKE %s)
                 LIMIT 1
-            """, (tx_ref.strip(), file_id, f'%{file_id}%'))
+            """, (tx_ref.strip(), file_id, f'%{file_id}%', f'%{file_id}%'))
             cand2 = cursor.fetchone()
             if cand2:
                 _ok_match2 = str(cand2.get("file_id") or "") == str(file_id)
@@ -13437,6 +13681,12 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
                     try:
                         _items2 = json.loads(str(cand2.get("upsell_items_json") or "[]"))
                         _ok_match2 = any(isinstance(_x, dict) and str(_x.get("product_id") or "") == str(file_id) for _x in _items2)
+                    except Exception:
+                        _ok_match2 = False
+                if not _ok_match2:
+                    try:
+                        _citems2 = json.loads(str(cand2.get("cart_items_json") or "[]"))
+                        _ok_match2 = any(isinstance(_x, dict) and str(_x.get("product_id") or "") == str(file_id) for _x in _citems2)
                     except Exception:
                         _ok_match2 = False
                 if _ok_match2:
@@ -14811,6 +15061,11 @@ from routers.email_marketing import (
     create_email_marketing_router,
     upsert_email_subscriber,
 )
+from routers.social_links import (
+    init_social_links_db,
+    create_social_links_router,
+    parse_active_social_links,
+)
 from services.cart_recovery_worker import start_cart_recovery_worker, stop_cart_recovery_worker
 from services.webhook_dispatcher import emit_webhook_event
 
@@ -14842,6 +15097,7 @@ init_store_settings_db(get_db)
 init_upsells_db(get_db)
 init_cart_abandonment_db(get_db)
 init_email_marketing_db(get_db)
+init_social_links_db(get_db)
 
 _STORE_ROUTER_DEPS = {
     "get_db": get_db,
@@ -14864,6 +15120,7 @@ app.include_router(create_public_api_router(_STORE_ROUTER_DEPS))
 app.include_router(create_upsells_router(_STORE_ROUTER_DEPS))
 app.include_router(create_cart_abandonment_router(_STORE_ROUTER_DEPS))
 app.include_router(create_email_marketing_router(_STORE_ROUTER_DEPS))
+app.include_router(create_social_links_router(_STORE_ROUTER_DEPS))
 
 
 @app.on_event("startup")

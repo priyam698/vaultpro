@@ -228,6 +228,15 @@
           <button type="button" id="currBtnInr" onclick="setBuyerRegion('IN')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">IN &middot; &#8377; INR</button>
           <button type="button" id="currBtnUsd" onclick="setBuyerRegion('GLOBAL')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">Global &middot; $ USD</button>
         </div>
+        <button type="button" onclick="openWishlistDrawer()" aria-label="Open Wishlist" title="Saved Wishlist" class="keep-white relative inline-flex items-center justify-center w-9 h-9 rounded-xl transition cursor-pointer" style="background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); color: #ffffff !important;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span id="sfWishlistBadge" class="hidden keep-white absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#e11d48;color:#ffffff !important;">0</span>
+        </button>
+        <button type="button" onclick="openCartDrawer()" aria-label="Open Cart" title="Shopping Cart" class="keep-white relative inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl text-xs font-bold transition cursor-pointer" style="background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); color: #ffffff !important;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span class="hidden sm:inline">Cart</span>
+          <span id="sfCartBadge" class="hidden keep-white min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#6366f1;color:#ffffff !important;">0</span>
+        </button>
         <a href="/store/@{{ store.handle }}" class="keep-white hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition" style="background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); color: #ffffff !important;">
           &larr; Back to Store
         </a>
@@ -265,6 +274,17 @@
         <a id="sfUnlockedDownloadBtn" href="{{ unlocked_tx.download_url }}" class="keep-white w-full sm:w-auto px-6 py-3 rounded-xl font-black text-xs text-center" style="background: #059669; color: #ffffff !important;">Download Now &darr;</a>
         {% endif %}
       </div>
+      {% if unlocked_tx.cart_items and unlocked_tx.cart_items|length > 1 %}
+      <div class="rounded-2xl p-4 space-y-2 text-xs" style="background: #ffffff; border: 1px solid #a7f3d0;">
+        <div class="font-black uppercase tracking-wider text-[10px]" style="color: #065f46;">All Purchased Items ({{ unlocked_tx.quantity }} total)</div>
+        {% for ci in unlocked_tx.cart_items %}
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
+          <span class="font-bold" style="color: #0f172a;">{{ ci.title }}{% if ci.quantity > 1 %} <span class="font-mono" style="color:#4338ca;">&times;{{ ci.quantity }}</span>{% endif %}</span>
+          <a href="{{ ci.download_url }}" class="keep-white px-3.5 py-1.5 rounded-lg font-bold text-[11px]" style="background: #059669; color: #ffffff !important;">Download &darr;</a>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
       {% if unlocked_tx.bump_items %}
       <div class="rounded-2xl p-4 space-y-2 text-xs" style="background: #ffffff; border: 1px solid #a7f3d0;">
         <div class="font-black uppercase tracking-wider text-[10px]" style="color: #312e81;">Included Order Bump Add-Ons</div>
@@ -310,6 +330,16 @@
           <!-- Main Framed Preview Canvas (object-contain so thumbnail text is never cropped) -->
           <div class="relative flex-1 w-full rounded-2xl overflow-hidden flex items-center justify-center min-h-[280px] sm:min-h-[380px]" style="background: #f8fafc; border: 1px solid #e2e8f0;">
             <button type="button"
+                    data-wl-btn="{{ product.id }}"
+                    onclick="toggleWishlist(this.dataset.wlBtn, event)"
+                    title="Save to Wishlist"
+                    aria-label="Save to Wishlist"
+                    aria-pressed="false"
+                    class="absolute top-3 right-24 z-20 inline-flex items-center justify-center w-8 h-8 rounded-full shadow-sm cursor-pointer transition hover:scale-105"
+                    style="background: rgba(255,255,255,0.95); border: 1px solid #cbd5e1; color: #475569;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            </button>
+            <button type="button"
                     id="pdpShareTopBtn"
                     onclick="window.pdpCopyProductLink(this)"
                     title="Copy shareable product link"
@@ -347,9 +377,20 @@
       <!-- MIDDLE COLUMN: Product Details & Real Offers -->
       <div class="lg:col-span-4 pdp-card rounded-3xl p-5 sm:p-6 space-y-5">
         <div class="space-y-2.5 pb-4" style="border-bottom: 1px solid #e2e8f0;">
-          <a href="/store/@{{ store.handle }}" class="inline-flex items-center gap-1 text-xs font-bold hover:underline" style="color: #4f46e5;">
-            Visit the {{ store.display_name }} Store &rarr;
-          </a>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <a href="/store/@{{ store.handle }}" class="inline-flex items-center gap-1 text-xs font-bold hover:underline" style="color: #4f46e5;">
+              Visit the {{ store.display_name }} Store &rarr;
+            </a>
+            {% if social_links and social_links|length > 0 %}
+            <div class="flex flex-wrap items-center gap-1" aria-label="Creator social links">
+              {% for sl in social_links %}
+              <a href="{{ sl.url }}" target="_blank" rel="noopener noreferrer" title="{{ sl.label }}" aria-label="{{ sl.label }}" class="w-7 h-7 rounded-lg inline-flex items-center justify-center transition hover:-translate-y-0.5" style="background: #f8fafc; border: 1px solid #cbd5e1; color: {{ sl.color }};">
+                {{ sl.svg | safe }}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
           <h1 class="text-xl sm:text-2xl font-black leading-tight tracking-tight" style="color: #0f172a;">{{ product.title }}</h1>
           <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">{{ product.category }}</span>
@@ -449,7 +490,7 @@
           <div class="text-2xl font-black font-mono" style="color: #047857;">FREE</div>
           <div class="text-[11px] font-semibold mt-0.5" style="color: #475569;">Enter email to unlock instant download</div>
           {% else %}
-          <div class="text-3xl font-black font-mono price-display"
+          <div id="pdpBuyBoxPrice" class="text-3xl font-black font-mono price-display"
                style="color: #0f172a;"
                data-usd="{{ '%.2f'|format(product.price_usd) }}"
                data-inr="{{ '%.2f'|format(product.price_inr) if product.price_inr != (product.price_inr | int) else '%.0f'|format(product.price_inr) }}"
@@ -466,14 +507,32 @@
           <div class="text-[11px] leading-snug" style="color: #065f46;">Direct download immediately after payment &bull; Copy emailed for safekeeping.</div>
         </div>
 
+        <!-- Quantity Stepper (1-20) -->
+        <div class="flex items-center justify-between gap-2 rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <span class="text-xs font-bold" style="color: #334155;">Quantity</span>
+          <div class="inline-flex items-center rounded-lg overflow-hidden" style="background: #ffffff; border: 1px solid #cbd5e1;">
+            <button type="button" onclick="window.pdpStepQty(-1)" class="w-8 h-7 font-black text-sm cursor-pointer" style="color: #0f172a;" aria-label="Decrease quantity">&minus;</button>
+            <span id="pdpQtyDisplay" class="px-3 text-xs font-mono font-black" style="color: #0f172a;">1</span>
+            <button type="button" onclick="window.pdpStepQty(1)" class="w-8 h-7 font-black text-sm cursor-pointer" style="color: #0f172a;" aria-label="Increase quantity">+</button>
+          </div>
+        </div>
+
         <div class="space-y-2.5">
           {% if unlocked_tx and (unlocked_tx.file_id|string == product.id|string) %}
           <a href="{{ unlocked_tx.download_url }}" class="keep-white block w-full py-3.5 px-4 rounded-xl text-center text-sm font-black transition shadow-lg" style="background: #059669; color: #ffffff !important;">Download Now &darr;</a>
           {% else %}
-          <button type="button" onclick="openCheckoutModal('{{ product.id }}')" class="brand-btn keep-white w-full py-3.5 px-4 rounded-xl text-sm font-black transition cursor-pointer">
+          <button type="button" onclick="openCheckoutModal('{{ product.id }}', null, window._pdpQty || 1)" class="brand-btn keep-white w-full py-3.5 px-4 rounded-xl text-sm font-black transition cursor-pointer">
             {% if product.is_free %}Get Free Download{% else %}Unlock &amp; Download Now{% endif %}
           </button>
+          <button type="button" data-cart-pid="{{ product.id }}" onclick="addToCart(this.dataset.cartPid, window._pdpQty || 1, event)" class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold transition cursor-pointer" style="background: #fef3c7; border: 1px solid #f59e0b; color: #78350f;">
+            &#128722; Add to Cart
+          </button>
           {% endif %}
+
+          <button type="button" data-wl-btn="{{ product.id }}" onclick="toggleWishlist(this.dataset.wlBtn, event)" aria-pressed="false" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span data-wl-label>Add to Wishlist</span>
+          </button>
 
           <button type="button" onclick="window.pdpCopyProductLink(this)" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold transition cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
             Copy Shareable Product Link
@@ -567,6 +626,30 @@
   (function() {
     var gallery = {{ (product.gallery_images or []) | tojson }};
     var currentIdx = 0;
+    window._pdpQty = 1;
+
+    window.updatePdpBuyBoxLinePrice = function() {
+      var el = document.getElementById('pdpBuyBoxPrice');
+      if (!el) return;
+      var q = Math.max(1, Math.min(20, Number(window._pdpQty || 1)));
+      var usd = Number(el.dataset.usd || 0) * q;
+      var inr = Number(el.dataset.inr || 0) * q;
+      var rgn = (typeof buyerRegion !== 'undefined') ? buyerRegion : 'GLOBAL';
+      if (usd <= 0 && inr <= 0) {
+        el.textContent = 'FREE';
+      } else if (rgn === 'IN') {
+        el.textContent = (Math.abs(inr - Math.round(inr)) < 1e-6) ? ('₹' + Math.round(inr)) : ('₹' + inr.toFixed(2));
+      } else {
+        el.textContent = '$' + usd.toFixed(2);
+      }
+    };
+
+    window.pdpStepQty = function(delta) {
+      window._pdpQty = Math.max(1, Math.min(20, (window._pdpQty || 1) + Number(delta || 0)));
+      var d = document.getElementById('pdpQtyDisplay');
+      if (d) d.textContent = String(window._pdpQty);
+      window.updatePdpBuyBoxLinePrice();
+    };
 
     function showToast(msg) {
       var el = document.getElementById('pdpToast');
