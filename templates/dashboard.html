@@ -1673,9 +1673,18 @@ body {
                 </div>
                 <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade Plan</button>
               </div>
-              <div>
-                <label class="block font-bold mb-1.5" style="color: #0f172a;">Custom Email Receipt Message</label>
-                <textarea id="sfSetReceiptMsg" rows="3" maxlength="1200" placeholder="Thank you for supporting our studio! Reply to this email if you need help accessing your files." class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+              <div class="space-y-2">
+                <label for="sfSetReceiptMsg" class="block font-bold" style="color: #0f172a;">Custom Email Receipt Message</label>
+                <p class="text-[11px] leading-relaxed rounded-xl px-3.5 py-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">
+                  Automatically included in the receipt email sent to your customer after every purchase or free unlock. Use this space to share how to use your files/project, archive passwords, invite links to a private Discord, Telegram group, or newsletter, a thank-you coupon code for a second order, or support details.
+                </p>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[10px] font-mono uppercase font-bold mr-1" style="color: #64748b;">Quick insert:</span>
+                  <button type="button" onclick="insertReceiptTemplate('usage')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition hover:bg-indigo-50" style="background: #ffffff; border: 1px solid #cbd5e1; color: #312e81;">+ Usage &amp; Password</button>
+                  <button type="button" onclick="insertReceiptTemplate('community')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition hover:bg-indigo-50" style="background: #ffffff; border: 1px solid #cbd5e1; color: #312e81;">+ Community Invite</button>
+                  <button type="button" onclick="insertReceiptTemplate('coupon')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition hover:bg-indigo-50" style="background: #ffffff; border: 1px solid #cbd5e1; color: #312e81;">+ Thank-You Coupon</button>
+                </div>
+                <textarea id="sfSetReceiptMsg" rows="4" maxlength="1200" placeholder="Example: Unzip with password YOUR_PASS. Need help? Reply to this email. Join our private Discord: https://discord.gg/your-invite — or use code THANKYOU20 for 20% off your next order!" class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
               </div>
               <button type="button" onclick="saveSfAccountSettings('billing')" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Receipt Settings</button>
             </div>
@@ -9281,51 +9290,6 @@ function openEditStoreCoupon(promoId) {
   const maxEl = document.getElementById('sfCouponMaxUses');
   const expEl = document.getElementById('sfCouponExpiry');
   const scopeEl = document.getElementById('sfCouponScope');
-  const submitBtn = document.getElementById('sfCouponSubmitBtn');
-  const cancelBtn = document.getElementById('sfCouponCancelBtn');
-  const badge = document.getElementById('sfCouponEditingBadge');
-
-  if (codeEl) {
-    codeEl.value = coupon.code || '';
-    codeEl.disabled = true;
-    codeEl.readOnly = true;
-  }
-  if (pctEl) pctEl.value = coupon.discount_percent || '';
-  if (maxEl) maxEl.value = coupon.max_uses != null ? coupon.max_uses : '';
-  if (expEl) expEl.value = coupon.expires_at || '';
-
-  const scope = ['all', 'product', 'category'].includes(String(coupon.scope_type || 'all').toLowerCase())
-    ? String(coupon.scope_type).toLowerCase()
-    : 'all';
-  if (scopeEl) scopeEl.value = scope;
-
-  const { fids, cats } = _getCouponTargetListsFromObj(coupon);
-  sfCouponSelectedProducts = new Set(scope === 'product' ? fids : []);
-  sfCouponSelectedCategories = new Set(scope === 'category' ? cats : []);
-
-  onCouponScopeChange(true);
-  if (submitBtn) submitBtn.textContent = 'Save Changes';
-  if (cancelBtn) cancelBtn.classList.remove('hidden');
-  if (badge) badge.classList.remove('hidden');
-  renderStoreCouponsList();
-  codeEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-function cancelEditStoreCoupon() {
-  sfEditingPromoId = null;
-  sfCouponSelectedProducts.clear();
-  sfCouponSelectedCategories.clear();
-  _sfSetCouponMsg('');
-
-  const codeEl = document.getElementById('sfCouponCode');
-  if (codeEl) {
-    codeEl.value = '';
-    codeEl.disabled = false;
-    codeEl.readOnly = false;
-  }
-  const pctEl = document.getElementById('sfCouponPct');
-  if (pctEl) pctEl.value = '';
-  const maxEl = document.getElementById('sfCouponMaxUses');
   if (maxEl) maxEl.value = '';
   const expEl = document.getElementById('sfCouponExpiry');
   if (expEl) expEl.value = '';
@@ -10542,6 +10506,22 @@ function switchSfSettingsTab(tab) {
   document.querySelectorAll('[data-sf-spanel]').forEach(p => {
     p.classList.toggle('hidden', p.dataset.sfSpanel !== nextTab);
   });
+}
+
+function insertReceiptTemplate(kind) {
+  const ta = document.getElementById('sfSetReceiptMsg');
+  if (!ta) return;
+  const templates = {
+    usage: 'How to get started:\n1. Download and unzip the archive (Password: YOUR_PASSWORD).\n2. Open the included README file for quick setup instructions.\nNeed help? Simply reply to this email.',
+    community: 'Join our private community:\nDiscord: https://discord.gg/your-invite\nTelegram: https://t.me/your-group\nNewsletter: https://your-site.com/newsletter',
+    coupon: 'Thank you for your order!\nUse code THANKYOU20 at checkout for 20% off your next pack or digital drop from our store.'
+  };
+  const snippet = templates[kind];
+  if (!snippet) return;
+  const existing = ta.value.trim();
+  const nextVal = existing ? `${existing}\n\n${snippet}` : snippet;
+  ta.value = nextVal.slice(0, 1200);
+  ta.focus();
 }
 
 function _sfSettingsToast(msg, isErr) {

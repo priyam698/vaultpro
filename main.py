@@ -10684,6 +10684,23 @@ def send_buyer_invoice_email(invoice: dict) -> bool:
                 + "</div>"
             )
 
+        creator_note_raw = str(invoice.get("custom_receipt_message") or "").strip()
+        creator_note_html = ""
+        if creator_note_raw:
+            note_escaped = _esc_html(creator_note_raw)
+            note_linked = re.sub(
+                r"(https?://[^\s<>&\"']+)",
+                r'<a href="\1" target="_blank" rel="noopener noreferrer" style="color:#4F46E5;text-decoration:underline;word-break:break-all;">\1</a>',
+                note_escaped,
+            )
+            note_body = note_linked.replace("\r\n", "\n").replace("\n", "<br>")
+            creator_note_html = (
+                "<div style='border:1px solid #C7D2FE;background:#EEF2FF;border-radius:14px;padding:14px 16px;margin-bottom:18px;'>"
+                "<div style='font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#312E81;margin-bottom:6px;'>Note from the Creator</div>"
+                f"<div style='color:#1E293B;font-size:12px;line-height:1.6;'>{note_body}</div>"
+                "</div>"
+            )
+
         html_content = f"""
         <!DOCTYPE html>
         <html>
@@ -10752,6 +10769,8 @@ def send_buyer_invoice_email(invoice: dict) -> bool:
               </div>
 
               {delivery_extras_html}
+
+              {creator_note_html}
 
               {cta_block}
 
@@ -10838,6 +10857,36 @@ def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_
             LIMIT 1
         """, (clean_tx,))
         row = cursor.fetchone()
+        custom_receipt_msg = ""
+        if row:
+            try:
+                rd = dict(row)
+                owner_keys = [
+                    str(k).strip().lower()
+                    for k in [
+                        rd.get("seller_id"),
+                        rd.get("creator_user_id"),
+                        rd.get("seller_email"),
+                        rd.get("live_seller_email"),
+                    ]
+                    if k and str(k).strip()
+                ]
+                if owner_keys:
+                    cursor.execute(
+                        """
+                        SELECT custom_receipt_message
+                        FROM store_account_settings
+                        WHERE LOWER(user_id::text) = ANY(%s)
+                        ORDER BY updated_at DESC NULLS LAST
+                        LIMIT 1
+                        """,
+                        (list(dict.fromkeys(owner_keys)),),
+                    )
+                    s_row = cursor.fetchone()
+                    if s_row and s_row.get("custom_receipt_message"):
+                        custom_receipt_msg = str(s_row["custom_receipt_message"]).strip()
+            except Exception as sas_err:
+                print(f"[INVOICE RECEIPT NOTE NOTICE]: {sas_err}", flush=True)
     except Exception as ex:
         conn.rollback()
         print(f"[INVOICE FETCH NOTICE]: {ex}", flush=True)
@@ -10886,6 +10935,7 @@ def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_
         "delivery_access_url": str(r.get("delivery_access_url") or "").strip(),
         "delivery_notes": str(r.get("delivery_notes") or "").strip(),
         "sha256_hash": str(r.get("sha256_hash") or "").strip().lower(),
+        "custom_receipt_message": custom_receipt_msg,
     })
 
     # If atomic claim succeeded but Brevo failed transiently, release receipt_sent so retries can deliver it
