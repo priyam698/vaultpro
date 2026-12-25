@@ -15,3 +15,7 @@
    - `python -m compileall -q main.py routers`
    - Jinja2 parse check on all modified templates in `templates/`
    - `git diff --stat` to confirm no unintended mass deletions.
+
+## Windows & Speed Rules
+- Shell is Windows PowerShell 5.1: NEVER use '&&' to chain commands; use ';' or run one command per call.
+- When reading templates/dashboard.html or main.py, read at least 300 lines per call (limit=300+) after using Grep to find exact line numbers.
