@@ -12669,9 +12669,9 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
             LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
-            WHERE df.id::text = %s::text AND (df.is_listed = TRUE OR %s IS NOT NULL)
+            WHERE df.id::text = %s::text AND COALESCE(df.is_listed, FALSE) = TRUE
             LIMIT 1
-        """, (file_id, str(raw_upsell_offer_id) if raw_upsell_offer_id not in (None, "") else None))
+        """, (file_id,))
         row = cursor.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Product not found.")
@@ -12754,18 +12754,18 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
         if charge_amount < 1.0:
             raise HTTPException(status_code=400, detail="Minimum Cashfree charge is ₹1.00 INR.")
     else:
-        if price_currency in PAYPAL_GLOBAL_CURRENCIES:
+        all_bump_match_native = verified_bumps and all(
+            str(b.get("currency") or "").upper() == price_currency for b in verified_bumps
+        )
+        if price_currency in PAYPAL_GLOBAL_CURRENCIES and (not verified_bumps or all_bump_match_native):
             charge_currency = price_currency
             base_charge = _round_currency_amount(final_native, price_currency) if final_native > 0 else 0.0
-            bump_in_charge = sum(
-                _convert_between_currencies(float(b["offer_price"]), str(b["currency"]), charge_currency, rates)
-                for b in verified_bumps
-            )
+            bump_in_charge = sum(float(b["offer_price"]) for b in verified_bumps)
             charge_amount = _round_currency_amount(base_charge + bump_in_charge, charge_currency)
             paypal_usd_amount = _convert_between_currencies(charge_amount, charge_currency, "USD", rates)
         else:
             charge_currency = "USD"
-            base_charge = round(_convert_between_currencies(final_native, "INR", "USD", rates), 2) if final_native > 0 else 0.0
+            base_charge = round(_convert_between_currencies(final_native, price_currency, "USD", rates), 2) if final_native > 0 else 0.0
             charge_amount = round(base_charge + bump_total_usd, 2)
             paypal_usd_amount = charge_amount
         if paypal_usd_amount < 1.00:
@@ -12957,26 +12957,47 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
         authorized = False
         if token:
             cursor.execute("""
-                SELECT id, tx_ref, creator_user_id, buyer_email, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
+                SELECT id, tx_ref, creator_user_id, buyer_email, file_id, upsell_items_json,
+                       COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
                 WHERE unlock_token = %s AND status IN ('paid', 'completed')
                   AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s)
                 LIMIT 1
-            """, (token.strip(), file_id, f'%"product_id": "{file_id}"%'))
-            order_row = cursor.fetchone()
-            authorized = order_row is not None
+            """, (token.strip(), file_id, f'%{file_id}%'))
+            cand = cursor.fetchone()
+            if cand:
+                _ok_match = str(cand.get("file_id") or "") == str(file_id)
+                if not _ok_match:
+                    try:
+                        _items = json.loads(str(cand.get("upsell_items_json") or "[]"))
+                        _ok_match = any(isinstance(_x, dict) and str(_x.get("product_id") or "") == str(file_id) for _x in _items)
+                    except Exception:
+                        _ok_match = False
+                if _ok_match:
+                    order_row = cand
+                    authorized = True
         if not authorized and tx_ref:
             cursor.execute("""
-                SELECT id, tx_ref, creator_user_id, buyer_email, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
+                SELECT id, tx_ref, creator_user_id, buyer_email, file_id, upsell_items_json,
+                       COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
                 WHERE tx_ref = %s AND status IN ('paid', 'completed')
                   AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s)
                 LIMIT 1
-            """, (tx_ref.strip(), file_id, f'%"product_id": "{file_id}"%'))
-            order_row = cursor.fetchone()
-            if order_row:
-                authorized = True
-            else:
+            """, (tx_ref.strip(), file_id, f'%{file_id}%'))
+            cand2 = cursor.fetchone()
+            if cand2:
+                _ok_match2 = str(cand2.get("file_id") or "") == str(file_id)
+                if not _ok_match2:
+                    try:
+                        _items2 = json.loads(str(cand2.get("upsell_items_json") or "[]"))
+                        _ok_match2 = any(isinstance(_x, dict) and str(_x.get("product_id") or "") == str(file_id) for _x in _items2)
+                    except Exception:
+                        _ok_match2 = False
+                if _ok_match2:
+                    order_row = cand2
+                    authorized = True
+            if not authorized:
                 cursor.execute("""
                     SELECT payment_status FROM escrow_payment_sessions
                     WHERE tx_ref = %s AND file_id::text = %s::text AND payment_status = 'PAID'

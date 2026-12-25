@@ -11903,9 +11903,11 @@ async function rotateSfWebhookSecret() {
     trig.innerHTML = '<option value="">All Store Products</option>' + state.products.map(function(p) {
       return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' (' + esc(p.price_label) + ')</option>';
     }).join('');
-    off.innerHTML = '<option value="">Select a product...</option>' + state.products.map(function(p) {
-      return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' (' + esc(p.price_label) + ')</option>';
-    }).join('');
+    off.innerHTML = state.products.length
+      ? '<option value="">Select a published product...</option>' + state.products.map(function(p) {
+          return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' (' + esc(p.price_label) + ')</option>';
+        }).join('')
+      : '<option value="">No published storefront products yet — publish one first</option>';
     trig.value = curTrig;
     off.value = curOff;
   }
@@ -11939,11 +11941,17 @@ async function rotateSfWebhookSecret() {
       var stateBadge = o.is_active
         ? '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background:#dcfce7;color:#166534;">Active</span>'
         : '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background:#e2e8f0;color:#475569;">Paused</span>';
-      return '<div class="rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="background:#f8fafc;border:1px solid #e2e8f0;">' +
+      var warnBadge = o.eligibility_warning
+        ? '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background:#fef3c7;border:1px solid #fde68a;color:#92400e;">⚠ Hidden</span>'
+        : '';
+      var warnLine = o.eligibility_warning
+        ? '<div class="text-[11px] font-semibold mt-0.5" style="color:#92400e;">⚠ ' + esc(o.eligibility_warning) + '</div>'
+        : '';
+      return '<div class="rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="background:' + (o.eligibility_warning ? '#fffbeb' : '#f8fafc') + ';border:1px solid ' + (o.eligibility_warning ? '#fde68a' : '#e2e8f0') + ';">' +
         '<div class="min-w-0 space-y-1">' +
-          '<div class="flex flex-wrap items-center gap-1.5">' + typeBadge + stateBadge +
+          '<div class="flex flex-wrap items-center gap-1.5">' + typeBadge + stateBadge + warnBadge +
             '<span class="text-xs font-black" style="color:#0f172a;">' + esc(o.headline) + '</span>' +
-          '</div>' +
+          '</div>' + warnLine +
           '<div class="text-[11px]" style="color:#475569;">' + esc(o.trigger_product_title) + ' → <strong style="color:#0f172a;">' + esc(o.offer_product_title) + '</strong> · <span class="font-mono"><span class="line-through" style="color:#94a3b8;">' + esc(o.original_label) + '</span> <strong style="color:#4338ca;">' + esc(o.offer_label) + '</strong> (' + Number(o.discount_percent || 0) + '% off)</span></div>' +
           '<div class="text-[10px] font-mono" style="color:#64748b;">Views: ' + Number(o.views_count || 0) + ' · Conv: ' + Number(o.conversions_count || 0) + ' · Attach: ' + Number(o.attach_rate_pct || 0).toFixed(1) + '% · Rev: $' + Number(o.revenue_usd || 0).toFixed(2) + ' / ₹' + Math.round(Number(o.revenue_inr || 0)) + '</div>' +
         '</div>' +

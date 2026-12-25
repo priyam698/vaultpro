@@ -155,7 +155,62 @@ def _convert_amount(amount: float, src_curr: str, dst_curr: str, rates: Dict[str
     return usd_val * dr
 
 
+def deduplicate_prioritize_offers(
+    offers: List[Dict[str, Any]],
+    primary_product_id: str,
+    excluded_product_ids: Optional[set] = None,
+    limit: int = 3,
+) -> List[Dict[str, Any]]:
+    """
+    Filters & deduplicates offers by offer_product_id:
+      1. Excludes primary_product_id and any ID in excluded_product_ids.
+      2. Excludes offers whose offer product is explicitly unpublished/missing.
+      3. When multiple offers target the same offer_product_id, prioritizes
+         product-specific triggers (trigger_product_id == primary_product_id)
+         over wildcard triggers (trigger_product_id IS NULL / '').
+    """
+    prim = str(primary_product_id or "").strip()
+    excluded = {str(x).strip() for x in (excluded_product_ids or set()) if str(x).strip()}
+    if prim:
+        excluded.add(prim)
+
+    best_by_product: Dict[str, Tuple[int, int, Dict[str, Any]]] = {}
+    for o in (offers or []):
+        pid = str(o.get("offer_product_id") or "").strip()
+        if not pid or pid in excluded:
+            continue
+        if o.get("offer_product_is_listed") is False:
+            continue
+        trig = str(o.get("trigger_product_id") or "").strip()
+        if trig and trig != prim:
+            continue
+        is_specific = 0 if (trig and trig == prim) else 1  # 0 wins over 1 (wildcard)
+        oid = int(o.get("id") or 0)
+        prev = best_by_product.get(pid)
+        if prev is None or (is_specific, oid) < (prev[0], prev[1]):
+            best_by_product[pid] = (is_specific, oid, o)
+
+    ranked = sorted(best_by_product.values(), key=lambda t: (t[0], t[1]))
+    return [t[2] for t in ranked[: max(1, int(limit or 3))]]
+
+
 def _serialize_offer_with_pricing(row: dict, offer_prod: Optional[dict], trigger_prod: Optional[dict], rates: Dict[str, float]) -> dict:
+    offer_exists = bool(offer_prod and offer_prod.get("id") is not None)
+    offer_listed = bool(offer_exists and offer_prod.get("is_listed", False))
+    trig_id = str(row["trigger_product_id"]) if row.get("trigger_product_id") else None
+    trig_exists = (not trig_id) or bool(trigger_prod and trigger_prod.get("id") is not None)
+    trig_listed = (not trig_id) or bool(trig_exists and trigger_prod.get("is_listed", False))
+
+    warning = ""
+    if not offer_exists:
+        warning = "Offer product was deleted — hidden from storefront."
+    elif not offer_listed:
+        warning = "Offer product is unpublished — hidden from storefront."
+    elif trig_id and not trig_exists:
+        warning = "Trigger product was deleted — hidden from storefront."
+    elif trig_id and not trig_listed:
+        warning = "Trigger product is unpublished — hidden from storefront."
+
     p = offer_prod or {}
     curr, orig_price = _extract_product_price_tuple(p)
     disc_pct = max(0.0, min(95.0, float(row.get("discount_percent") or 0.0)))
@@ -173,12 +228,17 @@ def _serialize_offer_with_pricing(row: dict, offer_prod: Optional[dict], trigger
     return {
         "id": int(row["id"]),
         "offer_type": str(row.get("offer_type") or "order_bump"),
-        "trigger_product_id": str(row["trigger_product_id"]) if row.get("trigger_product_id") else None,
-        "trigger_product_title": str((trigger_prod or {}).get("product_title") or (trigger_prod or {}).get("filename") or "All Store Products") if row.get("trigger_product_id") else "All Store Products",
+        "trigger_product_id": trig_id,
+        "trigger_product_title": str((trigger_prod or {}).get("product_title") or (trigger_prod or {}).get("filename") or ("Deleted Product" if (trig_id and not trig_exists) else "All Store Products")) if trig_id else "All Store Products",
         "offer_product_id": str(row.get("offer_product_id") or ""),
-        "offer_product_title": str(p.get("product_title") or p.get("filename") or "Product"),
+        "offer_product_title": str(p.get("product_title") or p.get("filename") or ("Deleted Product" if not offer_exists else "Product")),
         "offer_product_cover": str(p.get("cover_image_url") or ""),
         "offer_product_ext": (str(p.get("filename") or "").rsplit(".", 1)[-1].upper() if "." in str(p.get("filename") or "") else "FILE"),
+        "offer_product_exists": offer_exists,
+        "offer_product_is_listed": offer_listed,
+        "trigger_product_exists": trig_exists,
+        "trigger_product_is_listed": trig_listed,
+        "eligibility_warning": warning,
         "headline": str(row.get("headline") or ""),
         "description": str(row.get("description") or ""),
         "badge_text": str(row.get("badge_text") or "ONE-TIME OFFER"),
@@ -231,27 +291,26 @@ def resolve_verified_checkout_bumps(
         """
         SELECT o.id, o.user_id, o.offer_type, o.trigger_product_id, o.offer_product_id,
                o.headline, o.discount_percent, o.is_active,
-               df.filename, df.product_title, df.price_currency, df.base_price, df.price_usd, df.is_free_lead_magnet
+               df.filename, df.product_title, df.price_currency, df.base_price, df.price_usd, df.is_free_lead_magnet,
+               COALESCE(df.is_listed, FALSE) AS offer_product_is_listed
         FROM store_upsell_offers o
         JOIN drive_files df ON df.id::text = o.offer_product_id::text
         WHERE o.id = ANY(%s)
           AND LOWER(o.user_id) = ANY(%s)
           AND o.offer_type = 'order_bump'
           AND COALESCE(o.is_active, TRUE) = TRUE
+          AND COALESCE(df.is_listed, FALSE) = TRUE
           AND o.offer_product_id::text <> %s::text
           AND (o.trigger_product_id IS NULL OR o.trigger_product_id = '' OR o.trigger_product_id::text = %s::text)
+        ORDER BY CASE WHEN o.trigger_product_id::text = %s::text THEN 0 ELSE 1 END, o.id ASC
         """,
-        (clean_ids, ident_keys, str(primary_file_id), str(primary_file_id)),
+        (clean_ids, ident_keys, str(primary_file_id), str(primary_file_id), str(primary_file_id)),
     )
-    rows = cursor.fetchall() or []
+    rows = [dict(r) for r in (cursor.fetchall() or [])]
+    rows = deduplicate_prioritize_offers(rows, str(primary_file_id), limit=10)
     verified: List[Dict[str, Any]] = []
-    seen_prods = set()
-    for r in rows:
-        rd = dict(r)
+    for rd in rows:
         pid = str(rd["offer_product_id"])
-        if pid in seen_prods:
-            continue
-        seen_prods.add(pid)
         curr, orig_price = _extract_product_price_tuple(rd)
         disc_pct = max(0.0, min(95.0, float(rd.get("discount_percent") or 0.0)))
         offer_price, savings = compute_discounted_offer_price(orig_price, disc_pct, curr)
@@ -297,6 +356,7 @@ def resolve_verified_post_purchase_upsell(
           AND LOWER(o.user_id) = ANY(%s)
           AND o.offer_type = 'post_purchase'
           AND COALESCE(o.is_active, TRUE) = TRUE
+          AND COALESCE(df.is_listed, FALSE) = TRUE
           AND o.offer_product_id::text = %s::text
         LIMIT 1
         """,
@@ -466,17 +526,30 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         if trigger_product_id and trigger_product_id == offer_product_id:
             raise HTTPException(status_code=400, detail="Offer product cannot be the same as the trigger product.")
 
-        # Validate ownership of offer_product_id (and trigger_product_id if set)
+        # Validate ownership & published eligibility of newly selected offer_product_id / trigger_product_id
+        # (Allow pausing/updating text on existing offers whose products were later unpublished.)
+        product_changed = (existing is None) or (
+            offer_product_id != str((existing or {}).get("offer_product_id") or "")
+        ) or (
+            trigger_product_id != (str(existing["trigger_product_id"]) if (existing or {}).get("trigger_product_id") else None)
+        )
         check_ids = [offer_product_id] + ([trigger_product_id] if trigger_product_id else [])
         cursor.execute(
-            "SELECT id::text AS id FROM drive_files WHERE id::text = ANY(%s) AND LOWER(user_id::text) = ANY(%s)",
+            "SELECT id::text AS id, COALESCE(is_listed, FALSE) AS is_listed FROM drive_files WHERE id::text = ANY(%s) AND LOWER(user_id::text) = ANY(%s)",
             (check_ids, ident_keys),
         )
-        owned_ids = {str(r["id"]) for r in (cursor.fetchall() or [])}
-        if offer_product_id not in owned_ids:
-            raise HTTPException(status_code=404, detail="Selected offer product not found in your Vault.")
-        if trigger_product_id and trigger_product_id not in owned_ids:
-            raise HTTPException(status_code=404, detail="Selected trigger product not found in your Vault.")
+        owned_map = {str(r["id"]): bool(r.get("is_listed", False)) for r in (cursor.fetchall() or [])}
+        if offer_product_id not in owned_map:
+            if existing is None or offer_product_id != str(existing.get("offer_product_id") or ""):
+                raise HTTPException(status_code=404, detail="Selected offer product not found in your Vault.")
+        elif product_changed and not owned_map[offer_product_id]:
+            raise HTTPException(status_code=400, detail="Offer product must be published on your storefront before attaching to an offer.")
+        if trigger_product_id:
+            if trigger_product_id not in owned_map:
+                if existing is None or trigger_product_id != (str(existing["trigger_product_id"]) if existing.get("trigger_product_id") else None):
+                    raise HTTPException(status_code=404, detail="Selected trigger product not found in your Vault.")
+            elif product_changed and not owned_map[trigger_product_id]:
+                raise HTTPException(status_code=400, detail="Trigger product must be published on your storefront (or choose 'All Store Products').")
 
         headline = _sanitize_text(payload.get("headline") if "headline" in payload else (existing or {}).get("headline") or "", 160)
         if not headline:
@@ -573,8 +646,11 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         base_usd_equiv = max(0.0, total_rev_usd_equiv - extra_usd_equiv)
         aov_lift = round((extra_usd_equiv / base_usd_equiv) * 100.0, 1) if (base_usd_equiv > 0 and extra_usd_equiv > 0) else 0.0
 
+        # Dashboard dropdowns ONLY list valid, published storefront products (never unpublished Vault files/drafts)
         products_out = []
         for p in prod_rows:
+            if not bool(p.get("is_listed", False)):
+                continue
             curr, price_val = _extract_product_price_tuple(p)
             products_out.append({
                 "id": str(p["id"]),
@@ -582,7 +658,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
                 "price": price_val,
                 "currency": curr,
                 "price_label": "FREE" if price_val <= 0 else _format_money(price_val, curr),
-                "is_listed": bool(p.get("is_listed", False)),
+                "is_listed": True,
                 "is_free": price_val <= 0,
             })
 
@@ -744,30 +820,37 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
             cur.execute(
                 """
                 SELECT o.*,
-                       df.filename AS _op_filename, df.product_title AS _op_title,
+                       df.id AS _op_id, df.filename AS _op_filename, df.product_title AS _op_title,
                        df.cover_image_url AS _op_cover, df.price_currency AS _op_curr,
                        df.base_price AS _op_base_price, df.price_usd AS _op_price_usd,
-                       df.is_free_lead_magnet AS _op_is_free
+                       df.is_free_lead_magnet AS _op_is_free,
+                       COALESCE(df.is_listed, FALSE) AS _op_is_listed
                 FROM store_upsell_offers o
                 JOIN drive_files df ON df.id::text = o.offer_product_id::text
+                LEFT JOIN drive_files tdf ON tdf.id::text = o.trigger_product_id::text
                 WHERE LOWER(o.user_id) = ANY(%s)
                   AND o.offer_type = 'order_bump'
                   AND COALESCE(o.is_active, TRUE) = TRUE
+                  AND COALESCE(df.is_listed, FALSE) = TRUE
                   AND o.offer_product_id::text <> %s::text
-                  AND (o.trigger_product_id IS NULL OR o.trigger_product_id = '' OR o.trigger_product_id::text = %s::text)
-                ORDER BY o.id ASC
-                LIMIT 3
+                  AND (
+                      o.trigger_product_id IS NULL
+                      OR o.trigger_product_id = ''
+                      OR (o.trigger_product_id::text = %s::text AND COALESCE(tdf.is_listed, FALSE) = TRUE)
+                  )
+                ORDER BY CASE WHEN o.trigger_product_id::text = %s::text THEN 0 ELSE 1 END, o.id ASC
                 """,
-                (ident_keys, str(product_id), str(product_id)),
+                (ident_keys, str(product_id), str(product_id), str(product_id)),
             )
             rows = cur.fetchall() or []
         finally:
             conn.close()
 
-        offers = []
+        serialized = []
         for r in rows:
             rd = dict(r)
             op = {
+                "id": rd.get("_op_id"),
                 "filename": rd.get("_op_filename"),
                 "product_title": rd.get("_op_title"),
                 "cover_image_url": rd.get("_op_cover"),
@@ -775,8 +858,10 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
                 "base_price": rd.get("_op_base_price"),
                 "price_usd": rd.get("_op_price_usd"),
                 "is_free_lead_magnet": rd.get("_op_is_free"),
+                "is_listed": bool(rd.get("_op_is_listed", False)),
             }
-            offers.append(_serialize_offer_with_pricing(rd, op, None, rates))
+            serialized.append(_serialize_offer_with_pricing(rd, op, None, rates))
+        offers = deduplicate_prioritize_offers(serialized, str(product_id), limit=3)
         return {"offers": offers}
 
     @router.get("/api/public/upsells/post-purchase")
@@ -784,6 +869,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         creator: str = Query(..., description="Store handle or creator user_id"),
         product_id: str = Query(..., description="Primary product file_id just purchased"),
         order_id: str = Query("", description="Optional order ID or tx_ref"),
+        unlock_token: str = Query("", description="Optional unlock_token for free unlocks"),
         purchased_product_ids: str = Query("", description="Optional comma-separated purchased product IDs"),
     ):
         rates = get_rates_fn()
@@ -798,16 +884,19 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
             _, ident_keys = _resolve_creator_ident_keys_public(cur, creator)
             if not ident_keys:
                 return {"offers": []}
-            if order_id:
+            if order_id or unlock_token:
                 cur.execute(
                     """
                     SELECT file_id, upsell_items_json
                     FROM store_leads_orders
-                    WHERE (id::text = %s::text OR tx_ref = %s)
+                    WHERE (
+                        (%s <> '' AND (id::text = %s::text OR tx_ref = %s))
+                        OR (%s <> '' AND unlock_token = %s)
+                    )
                       AND LOWER(creator_user_id::text) = ANY(%s)
                     LIMIT 1
                     """,
-                    (str(order_id), str(order_id), ident_keys),
+                    (str(order_id), str(order_id), str(order_id), str(unlock_token), str(unlock_token), ident_keys),
                 )
                 o_row = cur.fetchone()
                 if o_row:
@@ -820,30 +909,37 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
             cur.execute(
                 """
                 SELECT o.*,
-                       df.filename AS _op_filename, df.product_title AS _op_title,
+                       df.id AS _op_id, df.filename AS _op_filename, df.product_title AS _op_title,
                        df.cover_image_url AS _op_cover, df.price_currency AS _op_curr,
                        df.base_price AS _op_base_price, df.price_usd AS _op_price_usd,
-                       df.is_free_lead_magnet AS _op_is_free
+                       df.is_free_lead_magnet AS _op_is_free,
+                       COALESCE(df.is_listed, FALSE) AS _op_is_listed
                 FROM store_upsell_offers o
                 JOIN drive_files df ON df.id::text = o.offer_product_id::text
+                LEFT JOIN drive_files tdf ON tdf.id::text = o.trigger_product_id::text
                 WHERE LOWER(o.user_id) = ANY(%s)
                   AND o.offer_type = 'post_purchase'
                   AND COALESCE(o.is_active, TRUE) = TRUE
+                  AND COALESCE(df.is_listed, FALSE) = TRUE
                   AND NOT (o.offer_product_id::text = ANY(%s))
-                  AND (o.trigger_product_id IS NULL OR o.trigger_product_id = '' OR o.trigger_product_id::text = %s::text)
-                ORDER BY o.id ASC
-                LIMIT 2
+                  AND (
+                      o.trigger_product_id IS NULL
+                      OR o.trigger_product_id = ''
+                      OR (o.trigger_product_id::text = %s::text AND COALESCE(tdf.is_listed, FALSE) = TRUE)
+                  )
+                ORDER BY CASE WHEN o.trigger_product_id::text = %s::text THEN 0 ELSE 1 END, o.id ASC
                 """,
-                (ident_keys, list(excluded), str(product_id)),
+                (ident_keys, list(excluded), str(product_id), str(product_id)),
             )
             rows = cur.fetchall() or []
         finally:
             conn.close()
 
-        offers = []
+        serialized = []
         for r in rows:
             rd = dict(r)
             op = {
+                "id": rd.get("_op_id"),
                 "filename": rd.get("_op_filename"),
                 "product_title": rd.get("_op_title"),
                 "cover_image_url": rd.get("_op_cover"),
@@ -851,8 +947,10 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
                 "base_price": rd.get("_op_base_price"),
                 "price_usd": rd.get("_op_price_usd"),
                 "is_free_lead_magnet": rd.get("_op_is_free"),
+                "is_listed": bool(rd.get("_op_is_listed", False)),
             }
-            offers.append(_serialize_offer_with_pricing(rd, op, None, rates))
+            serialized.append(_serialize_offer_with_pricing(rd, op, None, rates))
+        offers = deduplicate_prioritize_offers(serialized, str(product_id), excluded_product_ids=excluded, limit=2)
         return {"offers": offers}
 
     @router.post("/api/public/upsells/{offer_id}/view")
@@ -876,10 +974,14 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         try:
             cur.execute(
                 """
-                UPDATE store_upsell_offers
+                UPDATE store_upsell_offers o
                 SET views_count = COALESCE(views_count, 0) + 1
-                WHERE id = %s AND COALESCE(is_active, TRUE) = TRUE
-                RETURNING user_id
+                FROM drive_files df
+                WHERE o.id = %s
+                  AND COALESCE(o.is_active, TRUE) = TRUE
+                  AND df.id::text = o.offer_product_id::text
+                  AND COALESCE(df.is_listed, FALSE) = TRUE
+                RETURNING o.user_id
                 """,
                 (offer_id,),
             )
