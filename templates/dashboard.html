@@ -2136,19 +2136,171 @@ body {
               </div>
             </div>
           </div>
-          <div data-sf-view-panel="cart-abandonment" class="sf-card hidden rounded-3xl p-7 space-y-4 text-center" style="background: #ffffff; border: 1px solid #e2e8f0;">
-            <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <div data-sf-view-panel="cart-abandonment" class="hidden space-y-5">
+            <!-- Header -->
+            <div class="sf-card rounded-3xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.10);">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-lg font-black" style="color: #0f172a;">Cart Abandonment Recovery</h3>
+                  <span id="sfCaBrevoBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;">Brevo Ready</span>
+                </div>
+                <p class="text-xs mt-0.5" style="color: #475569;">Automatically recover unfinished paid checkouts with timed Brevo emails, 1-click resume links, and optional promo incentives.</p>
+              </div>
+              <button type="button" onclick="window.loadStoreCartAbandonment()" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
             </div>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Sprint 2 · Preview</span>
-            <h3 class="text-lg font-black" style="color: #0f172a;">Cart Abandonment Recovery</h3>
-            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Automatically follow up with buyers who started checkout via Brevo recovery emails. Launching in Sprint 2.</p>
-            <div style="border-top: 1px solid #e2e8f0; margin: 0.5rem 0;"></div>
-            <ul class="text-xs space-y-2 max-w-md mx-auto text-left" style="color: #475569;">
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Brevo recovery email sequences</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Abandoned cart analytics</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Discount incentive triggers</span></li>
-            </ul>
+
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Abandoned Carts</div>
+                <div id="sfCaKpiOpen" class="text-2xl font-black mt-1" style="color: #0f172a;">0</div>
+                <div id="sfCaKpiRisk" class="text-[11px] mt-0.5" style="color: #64748b;">$0.00 / ₹0 at risk</div>
+              </div>
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Recovery Emails Sent</div>
+                <div id="sfCaKpiSent" class="text-2xl font-black mt-1" style="color: #4f46e5;">0</div>
+                <div class="text-[11px] mt-0.5" style="color: #64748b;">Automated + manual</div>
+              </div>
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Recovered Orders</div>
+                <div id="sfCaKpiRec" class="text-2xl font-black mt-1" style="color: #059669;">0</div>
+                <div id="sfCaKpiRate" class="text-[11px] font-semibold mt-0.5" style="color: #047857;">0.0% recovery rate</div>
+              </div>
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Revenue Recovered</div>
+                <div id="sfCaKpiRevUsd" class="text-xl font-black mt-1 font-mono" style="color: #059669;">$0.00</div>
+                <div id="sfCaKpiRevInr" class="text-[11px] mt-0.5 font-mono" style="color: #64748b;">₹0 INR</div>
+              </div>
+            </div>
+
+            <!-- Brevo Recovery Sequence Settings Card -->
+            <div class="sf-card rounded-3xl p-5 sm:p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+                <h4 class="text-sm font-black" style="color: #0f172a;">Brevo Recovery Sequence</h4>
+                <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer" style="color: #0f172a;">
+                  <input type="checkbox" id="sfCaEnabled" class="w-4 h-4 accent-indigo-600">
+                  <span>Auto-Recovery Enabled</span>
+                </label>
+              </div>
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
+                <div class="lg:col-span-7 space-y-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label for="sfCaDelayMins" class="block font-bold mb-1" style="color: #334155;">Email #1 Delay</label>
+                      <select id="sfCaDelayMins" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <option value="15">15 minutes</option>
+                        <option value="30" selected>30 minutes</option>
+                        <option value="60">1 hour</option>
+                        <option value="120">2 hours</option>
+                        <option value="360">6 hours</option>
+                        <option value="1440">24 hours</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block font-bold mb-1" style="color: #334155;">Minimum Cart Value (USD)</label>
+                      <input id="sfCaMinUsd" type="number" min="0" step="0.5" value="0" class="w-full rounded-xl px-3 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                    </div>
+                  </div>
+                  <div class="rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                    <label class="inline-flex items-center gap-2 font-bold cursor-pointer" style="color: #0f172a;">
+                      <input type="checkbox" id="sfCaSecondEnabled" class="w-4 h-4 accent-indigo-600">
+                      <span>Send 2nd Follow-Up Email</span>
+                    </label>
+                    <select id="sfCaSecondDelayHrs" class="rounded-lg px-2.5 py-1.5 text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                      <option value="12">After 12 hours</option>
+                      <option value="24" selected>After 24 hours</option>
+                      <option value="48">After 48 hours</option>
+                      <option value="72">After 72 hours</option>
+                    </select>
+                  </div>
+                  <div class="rounded-2xl p-3 space-y-2" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <label class="inline-flex items-center gap-2 font-bold cursor-pointer" style="color: #312e81;">
+                        <input type="checkbox" id="sfCaIncentiveEnabled" onchange="window.updateSfCaPreview()" class="w-4 h-4 accent-indigo-600">
+                        <span>Attach Discount Incentive Code</span>
+                      </label>
+                      <button type="button" onclick="switchSfView('discounts')" class="text-[11px] font-bold underline cursor-pointer" style="color: #4338ca;">Manage Promo Codes ↗</button>
+                    </div>
+                    <select id="sfCaCouponSelect" onchange="window.updateSfCaPreview()" class="w-full rounded-xl px-3 py-2 font-mono text-xs" style="background: #ffffff; border: 1px solid #c7d2fe; color: #0f172a;">
+                      <option value="">No incentive code selected</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="sfCaSubject" class="block font-bold mb-1" style="color: #334155;">Email Subject</label>
+                    <input id="sfCaSubject" type="text" maxlength="180" oninput="window.updateSfCaPreview()" placeholder="You left {{product_title}} in your cart at {{store_name}}" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
+                      <label for="sfCaBody" class="font-bold" style="color: #334155;">Email Message</label>
+                      <div class="flex flex-wrap gap-1">
+                        <button type="button" onclick="window.insertSfCaToken('{{store_name}}')" class="px-1.5 py-0.5 rounded text-[10px] font-mono cursor-pointer" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;">{{store_name}}</button>
+                        <button type="button" onclick="window.insertSfCaToken('{{product_title}}')" class="px-1.5 py-0.5 rounded text-[10px] font-mono cursor-pointer" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;">{{product_title}}</button>
+                        <button type="button" onclick="window.insertSfCaToken('{{discount_code}}')" class="px-1.5 py-0.5 rounded text-[10px] font-mono cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#4338ca;">{{discount_code}}</button>
+                      </div>
+                    </div>
+                    <textarea id="sfCaBody" rows="4" maxlength="2500" oninput="window.updateSfCaPreview()" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+                  </div>
+                  <div id="sfCaFeedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" id="sfCaSaveBtn" onclick="window.saveSfCaSettings(this)" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Settings</button>
+                    <button type="button" id="sfCaTestBtn" onclick="window.sendSfCaTestEmail(this)" class="px-4 py-2.5 rounded-xl font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Send Test Email</button>
+                  </div>
+                </div>
+
+                <!-- Live Email Preview -->
+                <div class="lg:col-span-5 space-y-2">
+                  <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Live Email Preview</div>
+                  <div class="rounded-2xl overflow-hidden" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                    <div class="px-4 py-3" style="background: #0e0b2b; color: #ffffff;">
+                      <div id="sfCaPrevStore" class="text-[10px] uppercase tracking-wider font-bold" style="color: #a9a4cc;">Your Store</div>
+                      <div id="sfCaPrevSubject" class="text-xs font-black mt-0.5 leading-snug">You left Sample Digital Pack in your cart</div>
+                    </div>
+                    <div class="p-4 space-y-3">
+                      <p id="sfCaPrevBody" class="text-[11px] leading-relaxed whitespace-pre-line" style="color: #334155;"></p>
+                      <div id="sfCaPrevDiscountBox" class="hidden rounded-xl p-2.5 text-center" style="background: #eef2ff; border: 1px dashed #6366f1;">
+                        <div class="text-[9px] font-bold uppercase" style="color: #4338ca;">Incentive Code</div>
+                        <div id="sfCaPrevCode" class="font-mono text-sm font-black" style="color: #312e81;"></div>
+                      </div>
+                      <div class="text-center">
+                        <span class="inline-block px-4 py-2 rounded-xl text-[11px] font-bold keep-white" style="background: #4f46e5; color: #ffffff;">Complete Your Purchase →</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Abandoned & Recovered Carts Table -->
+            <div class="sf-card rounded-3xl p-5 sm:p-6 space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2" style="border-bottom: 1px solid #e2e8f0;">
+                <h4 class="text-sm font-black" style="color: #0f172a;">Captured Carts</h4>
+                <div class="flex flex-wrap gap-1">
+                  <button type="button" data-ca-filter="all" onclick="window.setSfCaFilter('all')" class="sf-ca-filter px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#4f46e5;color:#ffffff;border:1px solid #4f46e5;">All</button>
+                  <button type="button" data-ca-filter="abandoned" onclick="window.setSfCaFilter('abandoned')" class="sf-ca-filter px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;">Abandoned</button>
+                  <button type="button" data-ca-filter="reminded" onclick="window.setSfCaFilter('reminded')" class="sf-ca-filter px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;">Reminded</button>
+                  <button type="button" data-ca-filter="recovered" onclick="window.setSfCaFilter('recovered')" class="sf-ca-filter px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;">Recovered</button>
+                  <button type="button" data-ca-filter="dismissed" onclick="window.setSfCaFilter('dismissed')" class="sf-ca-filter px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;">Dismissed</button>
+                </div>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr style="background: #f8fafc; color: #475569; border-bottom: 1px solid #e2e8f0;">
+                      <th class="px-3 py-2 font-bold">Buyer</th>
+                      <th class="px-3 py-2 font-bold">Product</th>
+                      <th class="px-3 py-2 font-bold">Amount</th>
+                      <th class="px-3 py-2 font-bold">Status</th>
+                      <th class="px-3 py-2 font-bold">Sent</th>
+                      <th class="px-3 py-2 font-bold">Captured</th>
+                      <th class="px-3 py-2 font-bold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfCaCartsBody">
+                    <tr><td colspan="7" class="px-3 py-6 text-center text-xs" style="color: #64748b;">No abandoned carts captured yet. Once buyers enter their email on a paid product checkout, they'll appear here automatically.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
           <div data-sf-view-panel="email-marketing" class="sf-card hidden rounded-3xl p-7 space-y-4 text-center" style="background: #ffffff; border: 1px solid #e2e8f0;">
             <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe;">
@@ -12109,6 +12261,297 @@ async function rotateSfWebhookSecret() {
       _origSwitchSfView(view);
       if (String(view || '').trim().toLowerCase() === 'upsells') {
         window.loadStoreUpsells();
+      }
+    };
+  }
+})();
+</script>
+<script>
+// Isolated Cart Abandonment Recovery Manager (IIFE, zero top-level const/let)
+(function() {
+  var state = { filter: 'all', storeName: 'Your Store', coupons: [], carts: [] };
+
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function showMsg(msg, isErr) {
+    var el = document.getElementById('sfCaFeedback');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.background = isErr ? '#ffe4e6' : '#dcfce7';
+    el.style.border = isErr ? '1px solid #fecdd3' : '1px solid #86efac';
+    el.style.color = isErr ? '#be123c' : '#166534';
+    el.classList.toggle('hidden', !msg);
+  }
+
+  function replaceToks(tpl, code) {
+    return String(tpl || '')
+      .replace(/\{\{store_name\}\}/g, state.storeName || 'Your Store')
+      .replace(/\{\{product_title\}\}/g, 'Sample Digital Pack')
+      .replace(/\{\{price\}\}/g, '$19.00 USD')
+      .replace(/\{\{discount_code\}\}/g, code || '');
+  }
+
+  window.insertSfCaToken = function(tok) {
+    var ta = document.getElementById('sfCaBody');
+    if (!ta) return;
+    ta.value = (ta.value || '') + tok;
+    ta.focus();
+    window.updateSfCaPreview();
+  };
+
+  window.updateSfCaPreview = function() {
+    var incOn = Boolean(document.getElementById('sfCaIncentiveEnabled')?.checked);
+    var code = incOn ? String(document.getElementById('sfCaCouponSelect')?.value || '').toUpperCase() : '';
+    var subj = document.getElementById('sfCaSubject')?.value || 'You left {{product_title}} in your cart at {{store_name}}';
+    var body = document.getElementById('sfCaBody')?.value || '';
+    var setT = function(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; };
+    setT('sfCaPrevStore', state.storeName || 'Your Store');
+    setT('sfCaPrevSubject', replaceToks(subj, code));
+    setT('sfCaPrevBody', replaceToks(body, code));
+    var dBox = document.getElementById('sfCaPrevDiscountBox');
+    var dCode = document.getElementById('sfCaPrevCode');
+    if (dBox && dCode) {
+      dCode.textContent = code;
+      dBox.classList.toggle('hidden', !code);
+    }
+  };
+
+  window.setSfCaFilter = function(f) {
+    state.filter = String(f || 'all');
+    var btns = document.querySelectorAll('.sf-ca-filter');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var active = b.getAttribute('data-ca-filter') === state.filter;
+      b.style.background = active ? '#4f46e5' : '#f8fafc';
+      b.style.border = active ? '1px solid #4f46e5' : '1px solid #cbd5e1';
+      b.style.color = active ? '#ffffff' : '#334155';
+    }
+    window.loadStoreCartAbandonment();
+  };
+
+  function statusBadgeHtml(st) {
+    var map = {
+      abandoned: ['#fef3c7', '#92400e', 'Abandoned'],
+      reminded_1: ['#eef2ff', '#3730a3', 'Reminded #1'],
+      reminded_2: ['#ede9fe', '#5b21b6', 'Reminded #2'],
+      recovered: ['#dcfce7', '#166534', 'Recovered'],
+      dismissed: ['#e2e8f0', '#475569', 'Dismissed'],
+      unsubscribed: ['#ffe4e6', '#be123c', 'Unsubscribed'],
+      expired: ['#f1f5f9', '#64748b', 'Expired']
+    };
+    var cfg = map[st] || ['#f1f5f9', '#475569', st || 'Open'];
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:' + cfg[0] + ';color:' + cfg[1] + ';">' + esc(cfg[2]) + '</span>';
+  }
+
+  function renderCarts(rows) {
+    var tbody = document.getElementById('sfCaCartsBody');
+    if (!tbody) return;
+    if (!rows || !rows.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-6 text-center text-xs" style="color: #64748b;">No carts found for this filter yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(function(c) {
+      var canAct = (c.status === 'abandoned' || c.status === 'reminded_1' || c.status === 'reminded_2');
+      return '<tr style="border-top:1px solid #e2e8f0;">' +
+        '<td class="px-3 py-2.5 font-mono text-[11px]" style="color:#0f172a;">' + esc(c.buyer_email) + '</td>' +
+        '<td class="px-3 py-2.5 font-semibold" style="color:#334155;">' + esc(c.product_title) + '</td>' +
+        '<td class="px-3 py-2.5 font-mono font-bold" style="color:#4338ca;">' + esc(c.amount_label) + '</td>' +
+        '<td class="px-3 py-2.5">' + statusBadgeHtml(c.status) + '</td>' +
+        '<td class="px-3 py-2.5 font-mono" style="color:#475569;">' + Number(c.reminder_count || 0) + '</td>' +
+        '<td class="px-3 py-2.5 font-mono text-[11px]" style="color:#64748b;">' + esc(c.created_at) + '</td>' +
+        '<td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">' +
+          (canAct ? '<button type="button" onclick="window.sendSfCaCartNow(' + Number(c.id) + ', this)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">Send Reminder</button>' : '') +
+          '<button type="button" data-url="' + esc(c.recovery_url) + '" onclick="window.copySfCaLink(this.dataset.url, this)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">Copy Link</button>' +
+          (canAct ? '<button type="button" onclick="window.dismissSfCaCart(' + Number(c.id) + ')" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#ffe4e6;border:1px solid #fecdd3;color:#be123c;">Dismiss</button>' : '') +
+        '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  window.copySfCaLink = function(url, btn) {
+    if (!url) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).catch(function() {});
+    }
+    if (btn) {
+      var orig = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(function() { btn.textContent = orig || 'Copy Link'; }, 1500);
+    }
+  };
+
+  window.loadStoreCartAbandonment = async function() {
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      if (!uid) return;
+      var res = await fetch('/api/store/cart-abandonment?status=' + encodeURIComponent(state.filter) + '&user_id=' + encodeURIComponent(uid), {
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      var data = await _dashSafeJson(res, 'Could not load cart abandonment data');
+      state.storeName = data.store_name || 'Your Store';
+      state.coupons = Array.isArray(data.coupons) ? data.coupons : [];
+      state.carts = Array.isArray(data.carts) ? data.carts : [];
+
+      var badge = document.getElementById('sfCaBrevoBadge');
+      if (badge) {
+        badge.textContent = data.brevo_configured ? 'Brevo Connected' : 'Brevo Key Missing';
+        badge.style.background = data.brevo_configured ? '#dcfce7' : '#fef3c7';
+        badge.style.border = data.brevo_configured ? '1px solid #86efac' : '1px solid #fde68a';
+        badge.style.color = data.brevo_configured ? '#166534' : '#92400e';
+      }
+
+      var s = data.summary || {};
+      var setT = function(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; };
+      setT('sfCaKpiOpen', String(s.abandoned_count || 0));
+      setT('sfCaKpiRisk', '$' + Number(s.at_risk_revenue_usd || 0).toFixed(2) + ' / ₹' + Math.round(Number(s.at_risk_revenue_inr || 0)) + ' at risk');
+      setT('sfCaKpiSent', String(s.emails_sent || 0));
+      setT('sfCaKpiRec', String(s.recovered_count || 0));
+      setT('sfCaKpiRate', Number(s.recovery_rate_pct || 0).toFixed(1) + '% recovery rate');
+      setT('sfCaKpiRevUsd', '$' + Number(s.recovered_revenue_usd || 0).toFixed(2));
+      setT('sfCaKpiRevInr', '₹' + Math.round(Number(s.recovered_revenue_inr || 0)) + ' INR');
+
+      var cfg = data.settings || {};
+      var cSel = document.getElementById('sfCaCouponSelect');
+      if (cSel) {
+        cSel.innerHTML = state.coupons.length
+          ? '<option value="">Select a promo code...</option>' + state.coupons.map(function(cp) {
+              return '<option value="' + esc(cp.code) + '">' + esc(cp.code) + ' (' + Number(cp.discount_percent || 0) + '% off)</option>';
+            }).join('')
+          : '<option value="">No active promo codes — create one in Discounts</option>';
+        cSel.value = cfg.incentive_coupon_code || '';
+      }
+
+      var setChk = function(id, v) { var el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+      var setVal = function(id, v) { var el = document.getElementById(id); if (el) el.value = v == null ? '' : String(v); };
+      setChk('sfCaEnabled', cfg.is_enabled);
+      setVal('sfCaDelayMins', cfg.delay_minutes || 30);
+      setVal('sfCaMinUsd', cfg.min_cart_value_usd || 0);
+      setChk('sfCaSecondEnabled', cfg.second_email_enabled);
+      setVal('sfCaSecondDelayHrs', cfg.second_delay_hours || 24);
+      setChk('sfCaIncentiveEnabled', cfg.incentive_enabled);
+      setVal('sfCaSubject', cfg.email_subject || '');
+      setVal('sfCaBody', cfg.email_body || '');
+
+      window.updateSfCaPreview();
+      renderCarts(state.carts);
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not load cart abandonment.', true);
+    }
+  };
+
+  window.saveSfCaSettings = async function(btn) {
+    var orig = btn ? btn.textContent : 'Save Settings';
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    showMsg('', false);
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/cart-abandonment/settings', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({
+          user_id: uid,
+          is_enabled: Boolean(document.getElementById('sfCaEnabled')?.checked),
+          delay_minutes: Number(document.getElementById('sfCaDelayMins')?.value || 30),
+          min_cart_value_usd: Number(document.getElementById('sfCaMinUsd')?.value || 0),
+          second_email_enabled: Boolean(document.getElementById('sfCaSecondEnabled')?.checked),
+          second_delay_hours: Number(document.getElementById('sfCaSecondDelayHrs')?.value || 24),
+          incentive_enabled: Boolean(document.getElementById('sfCaIncentiveEnabled')?.checked),
+          incentive_coupon_code: document.getElementById('sfCaCouponSelect')?.value || '',
+          email_subject: document.getElementById('sfCaSubject')?.value || '',
+          email_body: document.getElementById('sfCaBody')?.value || ''
+        })
+      });
+      await _dashSafeJson(res, 'Could not save settings');
+      showMsg('✓ Cart abandonment recovery settings saved!', false);
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not save settings.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.sendSfCaTestEmail = async function(btn) {
+    var orig = btn ? btn.textContent : 'Send Test Email';
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+    showMsg('', false);
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/cart-abandonment/send-test', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({
+          user_id: uid,
+          email_subject: document.getElementById('sfCaSubject')?.value || '',
+          email_body: document.getElementById('sfCaBody')?.value || '',
+          incentive_enabled: Boolean(document.getElementById('sfCaIncentiveEnabled')?.checked),
+          incentive_coupon_code: document.getElementById('sfCaCouponSelect')?.value || ''
+        })
+      });
+      var data = await _dashSafeJson(res, 'Could not send test email');
+      showMsg('✓ Test recovery email sent to ' + (data.sent_to || 'your email') + '!', false);
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not send test email.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.sendSfCaCartNow = async function(id, btn) {
+    var orig = btn ? btn.textContent : 'Send Reminder';
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+    showMsg('', false);
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/cart-abandonment/carts/' + encodeURIComponent(id) + '/send-now?user_id=' + encodeURIComponent(uid), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      var data = await _dashSafeJson(res, 'Could not send reminder');
+      showMsg('✓ Reminder email sent to ' + (data.sent_to || 'buyer') + '!', false);
+      await window.loadStoreCartAbandonment();
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not send reminder.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.dismissSfCaCart = async function(id) {
+    if (!window.confirm('Dismiss this abandoned cart? No further reminders will be sent.')) return;
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/cart-abandonment/carts/' + encodeURIComponent(id) + '/dismiss?user_id=' + encodeURIComponent(uid), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      await _dashSafeJson(res, 'Could not dismiss cart');
+      await window.loadStoreCartAbandonment();
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not dismiss cart.', true);
+    }
+  };
+
+  // Auto-load Cart Abandonment when tab opens
+  var _prevSwitch = window.switchSfView || (typeof switchSfView === 'function' ? switchSfView : null);
+  if (_prevSwitch) {
+    window.switchSfView = function(view) {
+      _prevSwitch(view);
+      if (String(view || '').trim().toLowerCase() === 'cart-abandonment') {
+        window.loadStoreCartAbandonment();
       }
     };
   }

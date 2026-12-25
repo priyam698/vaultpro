@@ -506,6 +506,7 @@
     </div>
     {% endif %}
 
+    <div id="sfRecoverBannerToast" class="hidden rounded-2xl px-4 py-3 text-xs font-semibold text-center" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;"></div>
     {% if payment_error %}
     <div class="obsidian-panel rounded-2xl p-4 border border-rose-500/40 bg-rose-500/10 text-rose-200 text-xs font-semibold text-center">
       Checkout notice: {{ payment_error }}
@@ -737,6 +738,7 @@
         <button id="cmCloseBtn" type="button" onclick="closeCheckoutModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-bold shrink-0 cursor-pointer">✕</button>
       </div>
 
+      <div id="cmRecoverNotice" class="hidden rounded-xl px-3.5 py-2 text-[11px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">Welcome back — your cart has been restored.</div>
       <p id="cmDesc" class="text-xs text-slate-300 leading-relaxed hidden"></p>
 
       <!-- Price Summary -->
@@ -870,6 +872,9 @@
     let activeBannerPostPurchaseOffers = [];
     let activeModalPostPurchaseOffers = [];
     const impressedUpsellKeys = new Set();
+    let activeRecoveryToken = '';
+    let _cartCaptureTimer = null;
+    let _pendingRecoverBumpIds = [];
 
     // Client-side timezone & locale refinement for geo-smart routing (IN default)
     (function refineRegion() {
@@ -1001,6 +1006,10 @@
       if (bumpsBox) { bumpsBox.classList.add('hidden'); bumpsBox.innerHTML = ''; }
       const ppWrap = document.getElementById('cmPostPurchaseUpsellWrap');
       if (ppWrap) { ppWrap.classList.add('hidden'); ppWrap.innerHTML = ''; }
+      const recN = document.getElementById('cmRecoverNotice');
+      if (recN) recN.classList.add('hidden');
+      activeRecoveryToken = '';
+      _pendingRecoverBumpIds = [];
       showCmError('');
     }
 
@@ -1078,6 +1087,14 @@
         const offers = Array.isArray(data.offers) ? data.offers : [];
         if (!activeProduct || activeProduct.id !== productId || activeUpsellOffer || !offers.length) return;
         activeCheckoutBumps = offers;
+        if (Array.isArray(_pendingRecoverBumpIds) && _pendingRecoverBumpIds.length) {
+          const validIds = new Set(offers.map(o => Number(o.id)));
+          _pendingRecoverBumpIds.forEach(bid => {
+            if (validIds.has(Number(bid))) selectedBumpOfferIds.add(Number(bid));
+          });
+          _pendingRecoverBumpIds = [];
+          updateModalPricingAndButtons();
+        }
         renderCheckoutOrderBumps();
         offers.forEach(o => _sfTrackUpsellViewOnce(o.id, `bump:${productId}`));
       } catch (_) {}
@@ -1427,7 +1444,8 @@
           body: JSON.stringify({
             file_id: activeProduct.id,
             buyer_email: email,
-            coupon_code: appliedCoupon ? appliedCoupon.code : ''
+            coupon_code: appliedCoupon ? appliedCoupon.code : '',
+            recovery_token: activeRecoveryToken || ''
           })
         });
         hidePreCheckoutControlsOnUnlock();
@@ -1475,6 +1493,27 @@
       }
     }
 
+    function captureAbandonedCartSilent() {
+      try {
+        if (!activeProduct || activeUpsellOffer || activeProduct.is_free) return;
+        const email = (document.getElementById('cmBuyerEmail')?.value || '').trim().toLowerCase();
+        if (!email || !email.includes('@') || !email.split('@')[1]?.includes('.')) return;
+        fetch('/api/public/cart/capture', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            product_id: activeProduct.id,
+            buyer_email: email,
+            currency: buyerRegion === 'IN' ? 'INR' : 'USD',
+            bump_offer_ids: Array.from(selectedBumpOfferIds),
+            promo_code: appliedCoupon ? appliedCoupon.code : ''
+          })
+        }).then(r => r.ok ? r.json() : null).then(d => {
+          if (d && d.recovery_token && !activeRecoveryToken) activeRecoveryToken = d.recovery_token;
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
     async function startPaidCheckout(gateway) {
       if (!activeProduct) return;
       showCmError('');
@@ -1483,6 +1522,7 @@
         showCmError('Please enter a valid email address for receipt and download delivery.');
         return;
       }
+      captureAbandonedCartSilent();
       try {
         const data = await _sfSafeFetchJson('/api/store/checkout', {
           method: 'POST',
@@ -1494,7 +1534,8 @@
             coupon_code: (!activeUpsellOffer && appliedCoupon) ? appliedCoupon.code : '',
             ref_code: getStoredRefCode(),
             bump_offer_ids: activeUpsellOffer ? [] : Array.from(selectedBumpOfferIds),
-            upsell_offer_id: activeUpsellOffer ? Number(activeUpsellOffer.id) : null
+            upsell_offer_id: activeUpsellOffer ? Number(activeUpsellOffer.id) : null,
+            recovery_token: activeRecoveryToken || ''
           })
         });
 
@@ -1685,8 +1726,54 @@
         hv.addEventListener('canplay', () => { hv.muted = true; hv.play().catch(() => {}); }, { once: true });
         hv.play().catch(() => {});
       }
+      const emailInputEl = document.getElementById('cmBuyerEmail');
+      if (emailInputEl) {
+        emailInputEl.addEventListener('blur', () => captureAbandonedCartSilent());
+        emailInputEl.addEventListener('input', () => {
+          clearTimeout(_cartCaptureTimer);
+          _cartCaptureTimer = setTimeout(() => captureAbandonedCartSilent(), 1200);
+        });
+      }
+
+      const recoverTok = (new URLSearchParams(window.location.search).get('recover') || '').trim();
       const targetProd = STORE_META.preselect_product || new URLSearchParams(window.location.search).get('product');
-      if (targetProd) {
+      if (recoverTok) {
+        (async function resumeAbandonedCart() {
+          const toast = document.getElementById('sfRecoverBannerToast');
+          try {
+            const res = await fetch(`/api/public/cart/recover/${encodeURIComponent(recoverTok)}`);
+            if (!res.ok) {
+              if (toast) { toast.textContent = 'That cart recovery link has expired or is no longer available.'; toast.classList.remove('hidden'); }
+              return;
+            }
+            const data = await res.json();
+            if (!data.valid) {
+              if (toast) {
+                toast.textContent = data.already_recovered
+                  ? `You already completed your order for ${data.product_title || 'this item'}. Check your email for the download link!`
+                  : `Sorry, ${data.product_title || 'this product'} is no longer available on the storefront.`;
+                toast.classList.remove('hidden');
+              }
+              return;
+            }
+            if (data.currency === 'INR' || data.currency === 'USD') {
+              setBuyerRegion(data.currency === 'INR' ? 'IN' : 'GLOBAL');
+            }
+            _pendingRecoverBumpIds = Array.isArray(data.bump_offer_ids) ? data.bump_offer_ids : [];
+            openCheckoutModal(data.product_id);
+            activeRecoveryToken = data.recovery_token || recoverTok;
+            const em = document.getElementById('cmBuyerEmail');
+            if (em && data.buyer_email) em.value = data.buyer_email;
+            const recN = document.getElementById('cmRecoverNotice');
+            if (recN) recN.classList.remove('hidden');
+            if (data.incentive_coupon_code) {
+              const ci = document.getElementById('cmCouponInput');
+              if (ci) ci.value = data.incentive_coupon_code;
+              setTimeout(() => { try { applyStoreCoupon(); } catch (_) {} }, 150);
+            }
+          } catch (_) {}
+        })();
+      } else if (targetProd) {
         setTimeout(() => openCheckoutModal(targetProd), 120);
       }
 

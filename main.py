@@ -576,6 +576,10 @@ def get_db():
 
 @app.on_event("shutdown")
 def shutdown_db_pool():
+    try:
+        stop_cart_recovery_worker()
+    except Exception:
+        pass
     _close_db_pool()
 
 PLAN_CONFIG = {
@@ -8440,7 +8444,7 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                 UPDATE store_leads_orders
                 SET status = 'paid'
                 WHERE tx_ref = %s AND status = 'pending'
-                RETURNING id, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, coupon_counted, gateway, item_title
+                RETURNING id, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, coupon_counted, gateway, item_title, recovery_token
                 """,
                 (tx_ref,),
             )
@@ -8462,6 +8466,17 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                     record_upsell_conversions_sync(cursor, dict(newly_paid), get_currency_rates_per_usd())
                 except Exception as _ue:
                     print(f"[UPSELL CONV NOTICE]: {_ue}", flush=True)
+                try:
+                    mark_abandoned_cart_recovered(
+                        get_db,
+                        str(newly_paid.get("creator_user_id") or ""),
+                        str(newly_paid.get("buyer_email") or ""),
+                        str(newly_paid.get("file_id") or ""),
+                        str(tx_ref or newly_paid.get("id") or ""),
+                        recovery_token=newly_paid.get("recovery_token"),
+                    )
+                except Exception:
+                    pass
                 try:
                     _wh_emit_order_paid(dict(newly_paid), tx_ref, provider_ref)
                 except Exception:
@@ -12601,6 +12616,17 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
         # Non-blocking exception-safe invoice email via BackgroundTasks
         background_tasks.add_task(_bg_safe_send_invoice, tx_ref, base_url)
         try:
+            mark_abandoned_cart_recovered(
+                get_db,
+                str(creator_uid),
+                buyer_email,
+                str(file_id),
+                tx_ref,
+                recovery_token=str(payload.get("recovery_token") or "").strip() or None,
+            )
+        except Exception:
+            pass
+        try:
             emit_webhook_event(get_db, str(creator_uid), "order.paid", {
                 "tx_ref": tx_ref,
                 "file_id": str(file_id),
@@ -12804,21 +12830,22 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     bump_ids_json = json.dumps([int(b["offer_id"]) for b in verified_bumps])
     upsell_items_json = json.dumps(verified_bumps)
     pp_offer_id_val = int(verified_pp_upsell["offer_id"]) if verified_pp_upsell else None
+    recovery_tok_val = str(payload.get("recovery_token") or "").strip()[:120] or None
     try:
         cursor.execute("""
             INSERT INTO store_leads_orders (
                 creator_user_id, seller_id, seller_email, store_handle, store_name,
                 file_id, item_title, buyer_email, gateway, payment_provider,
                 amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
-                ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id
+                ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id, recovery_token
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (tx_ref) DO NOTHING
         """, (
             row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
             file_id, item_label, buyer_email, active_gateway, active_gateway,
             charge_amount, charge_currency, coupon["code"] if coupon else None,
-            tx_ref, unlock_token, ref_code_val, dl_expires_at, upsell_items_json, bump_ids_json, pp_offer_id_val
+            tx_ref, unlock_token, ref_code_val, dl_expires_at, upsell_items_json, bump_ids_json, pp_offer_id_val, recovery_tok_val
         ))
         conn.commit()
     except Exception:
@@ -12884,7 +12911,7 @@ async def storefront_paid_return_download(
                     UPDATE store_leads_orders
                     SET status = 'paid'
                     WHERE tx_ref = %s AND file_id::text = %s::text AND status = 'pending'
-                    RETURNING id, tx_ref, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted, ref_code, gateway, item_title
+                    RETURNING id, tx_ref, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted, ref_code, gateway, item_title, recovery_token
                 """, (clean_tx, file_id))
                 newly_paid = cursor.fetchone()
                 if newly_paid:
@@ -12902,6 +12929,17 @@ async def storefront_paid_return_download(
                     except Exception as _ue:
                         print(f"[UPSELL CONV NOTICE]: {_ue}", flush=True)
                     conn.commit()
+                    try:
+                        mark_abandoned_cart_recovered(
+                            get_db,
+                            str(newly_paid.get("creator_user_id") or ""),
+                            str(newly_paid.get("buyer_email") or ""),
+                            str(file_id),
+                            clean_tx,
+                            recovery_token=newly_paid.get("recovery_token"),
+                        )
+                    except Exception:
+                        pass
                     try:
                         _wh_emit_order_paid(dict(newly_paid), clean_tx, "")
                     except Exception:
@@ -14356,6 +14394,12 @@ from routers.upsells import (
     resolve_verified_post_purchase_upsell,
     record_upsell_conversions_sync,
 )
+from routers.cart_abandonment import (
+    init_cart_abandonment_db,
+    create_cart_abandonment_router,
+    mark_abandoned_cart_recovered,
+)
+from services.cart_recovery_worker import start_cart_recovery_worker, stop_cart_recovery_worker
 from services.webhook_dispatcher import emit_webhook_event
 
 
@@ -14384,6 +14428,7 @@ def _wh_emit_order_paid(order_row: dict, tx_ref: str, provider_ref: str = "") ->
 init_store_onboarding_db(get_db)
 init_store_settings_db(get_db)
 init_upsells_db(get_db)
+init_cart_abandonment_db(get_db)
 
 _STORE_ROUTER_DEPS = {
     "get_db": get_db,
@@ -14404,6 +14449,19 @@ app.include_router(create_store_onboarding_router(_STORE_ROUTER_DEPS))
 app.include_router(create_store_settings_router(_STORE_ROUTER_DEPS))
 app.include_router(create_public_api_router(_STORE_ROUTER_DEPS))
 app.include_router(create_upsells_router(_STORE_ROUTER_DEPS))
+app.include_router(create_cart_abandonment_router(_STORE_ROUTER_DEPS))
+
+
+@app.on_event("startup")
+async def _start_background_cart_recovery():
+    def _base_url_fn():
+        return (
+            os.getenv("PUBLIC_BASE_URL", "").strip()
+            or os.getenv("APP_URL", "").strip()
+            or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+            or "https://zephyr-drive.onrender.com"
+        )
+    start_cart_recovery_worker(get_db, _base_url_fn)
 
 
 @app.get("/store-setup", response_class=HTMLResponse)
