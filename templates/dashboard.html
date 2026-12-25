@@ -284,16 +284,12 @@ body {
     /* COMPREHENSIVE LIGHT / DAY THEME HIGH-CONTRAST OVERRIDES        */
     /* ============================================================== */
     body.light-theme {
-      background-color: #f0f7ff;
+      background-color: #f6f7fb;
       color: #0f172a;
     }
 
     body.light-theme .site-mountain-backdrop {
-      background-color: #f0f7ff;
-      background-image: 
-        radial-gradient(ellipse 70% 60% at 10% 12%, rgba(56, 189, 248, 0.18) 0%, transparent 60%),
-        radial-gradient(ellipse 65% 55% at 90% 18%, rgba(99, 102, 241, 0.14) 0%, transparent 55%),
-        linear-gradient(180deg, #f8fbff 0%, #e6f2fb 100%);
+      background: radial-gradient(ellipse at top, #ffffff 0%, #f6f7fb 55%, #eff2f8 100%);
     }
 
     body.light-theme header {
@@ -541,13 +537,11 @@ body {
     /* A1 LIGHT THEME — STOREFRONT MANAGER, INPUTS, BUTTONS & MODALS         */
     /* ===================================================================== */
     body.light-theme {
-      background-color: #eef2f7 !important;
+      background-color: #f6f7fb !important;
     }
     body.light-theme .site-mountain-backdrop {
-      background-color: #eef2f7 !important;
-      background-image:
-        radial-gradient(ellipse 75% 45% at 15% 0%, rgba(16, 185, 129, 0.06) 0%, transparent 55%),
-        radial-gradient(ellipse 70% 45% at 88% 8%, rgba(79, 70, 229, 0.06) 0%, transparent 55%) !important;
+      background: radial-gradient(ellipse at top, #ffffff 0%, #f6f7fb 55%, #eff2f8 100%) !important;
+      background-color: #f6f7fb !important;
     }
     body.light-theme header {
       background: rgba(255, 255, 255, 0.88) !important;
@@ -670,7 +664,7 @@ body {
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf14">
   <script src="/static/js/zephyr-watchdog.js" defer></script>
-  <link rel="stylesheet" href="/static/storefront-theme.css?v=2">
+  <link rel="stylesheet" href="/static/storefront-theme.css?v=20261225_plansfix">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
   {% include '_aurora_bg.html' %}
@@ -908,30 +902,32 @@ body {
   </div>
 
   <!-- YOUR PLANS MODAL -->
-  <div id="plansModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 hidden p-4">
-    <div class="obsidian-card max-w-xl w-full rounded-3xl p-6 sm:p-8 relative border border-indigo-500/30 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto custom-scroll">
-      <div class="flex items-center justify-between border-b border-white/10 pb-4">
+  <div id="plansModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm hidden p-4">
+    <div class="plans-modal-shell obsidian-card max-w-xl w-full rounded-2xl relative flex flex-col max-h-[85vh] overflow-hidden shadow-2xl" style="background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a;">
+      <div class="plans-modal-header px-6 py-5 flex items-start justify-between gap-4 shrink-0" style="background: #ffffff; border-bottom: 1px solid #e2e8f0;">
         <div>
-          <h3 class="text-base font-black flex items-center gap-2">
+          <h3 class="text-base font-black flex items-center gap-2 text-slate-900" style="color: #0f172a !important;">
             <span>⚡</span>
-            <span>Your Subscriptions & Vault Tiers</span>
+            <span style="color: #0f172a !important;">Your Subscriptions &amp; Vault Tiers</span>
           </h3>
-          <p class="text-xs opacity-75 mt-0.5">Review your active subscriptions, stacked vault capacity, and control auto-renewal.</p>
+          <p class="text-xs mt-1" style="color: #475569;">Review your active subscriptions, stacked vault capacity, and control auto-renewal.</p>
         </div>
-        <button onclick="closePlansModal()" class="text-slate-400 hover:text-white text-xs font-bold cursor-pointer">✕</button>
+        <button type="button" onclick="closePlansModal()" aria-label="Close modal" class="plans-close-btn w-8 h-8 rounded-lg flex items-center justify-center text-base font-bold transition cursor-pointer shrink-0" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">&times;</button>
       </div>
 
-      <div class="space-y-4">
-        <div class="flex items-center justify-between text-xs font-bold">
-          <span class="uppercase tracking-wider text-indigo-400">Active Subscriptions & Stacked Vaults</span>
-          <span id="stackedCapacityBadge" class="text-[10px] font-mono px-2.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Total: 200 GB</span>
+      <div class="px-6 py-5 overflow-y-auto flex-1 space-y-6 custom-scroll">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="uppercase tracking-wider" style="color: #312e81;">Active Subscriptions &amp; Stacked Vaults</span>
+            <span id="stackedCapacityBadge" class="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full" style="background: #eef2ff; color: #312e81; border: 1px solid #c7d2fe;">Total: 200 GB</span>
+          </div>
+          <div id="activeSubsList" class="space-y-2.5"></div>
         </div>
-        <div id="activeSubsList" class="space-y-3"></div>
-      </div>
 
-      <div class="pt-4 border-t border-white/10 space-y-3">
-        <span class="text-xs font-bold uppercase tracking-wider opacity-75 block">Available Plans to Add</span>
-        <div id="availablePlansList" class="grid grid-cols-2 gap-2 text-xs"></div>
+        <div class="pt-4 space-y-3" style="border-top: 1px solid #e2e8f0;">
+          <span class="text-xs font-bold uppercase tracking-wider block" style="color: #312e81;">Available Plans to Add</span>
+          <div id="availablePlansList" class="grid grid-cols-2 gap-2 text-xs"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -1402,7 +1398,10 @@ body {
                 <h3 class="text-base font-black flex items-center gap-2" style="color: #0f172a;"><span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8z"/></svg></span><span>Zephyr AI Store Assistant</span></h3>
                 <p class="text-xs mt-0.5" style="color: #475569;">Pre-loaded with your storefront workflows, pricing, payouts &amp; growth prompts.</p>
               </div>
-              <span class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Powered by Zephyr Copilot</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="sfAiClearBtn" onclick="clearSfAssistantChat()" class="px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition hover:bg-slate-100" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">New Chat</button>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Powered by Zephyr Copilot</span>
+              </div>
             </div>
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="askSfAssistant('How do I price my digital product in INR and USD so both Cashfree and PayPal work smoothly?')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">💡 Price in INR &amp; USD</button>
@@ -1748,23 +1747,131 @@ body {
             <button type="button" onclick="switchSfView('affiliates')" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Open Affiliate Program</button>
           </div>
 
-      <!-- KPI Strip (Analytics View) -->
-      <div data-sf-card="analytics" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="obsidian-card rounded-2xl p-4 space-y-1">
-          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Free Leads Captured</div>
-          <div id="sfStatLeads" class="text-2xl font-black font-mono text-emerald-400">0</div>
+      <!-- Storefront Analytics View (Executive Real-Data Dashboard) -->
+      <div data-sf-card="analytics" class="hidden space-y-5">
+        <!-- Compact Header & Timeframe Filter -->
+        <div class="rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+          <div>
+            <h2 class="text-base sm:text-lg font-black tracking-tight" style="color: #0f172a;">Storefront Analytics</h2>
+            <p class="text-xs mt-0.5" style="color: #475569;">Real-time revenue, conversions, top digital products &amp; 100% direct payout rail breakdown.</p>
+          </div>
+          <div class="inline-flex items-center p-1 rounded-xl text-[11px] font-bold" style="background: #f1f5f9; border: 1px solid #e2e8f0;">
+            <button type="button" data-sf-an-range="7" onclick="setSfAnalyticsRange('7')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">7D</button>
+            <button type="button" data-sf-an-range="30" onclick="setSfAnalyticsRange('30')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: #4f46e5; color: #ffffff;">30D</button>
+            <button type="button" data-sf-an-range="90" onclick="setSfAnalyticsRange('90')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">90D</button>
+            <button type="button" data-sf-an-range="all" onclick="setSfAnalyticsRange('all')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">All Time</button>
+          </div>
         </div>
-        <div class="obsidian-card rounded-2xl p-4 space-y-1">
-          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Paid Orders</div>
-          <div id="sfStatOrders" class="text-2xl font-black font-mono text-indigo-400">0</div>
+
+        <!-- 4 KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #475569;">Free Leads Captured</div>
+            <div id="sfStatLeads" class="text-2xl font-black font-mono" style="color: #047857; font-variant-numeric: tabular-nums;">0</div>
+            <div class="text-[10px]" style="color: #64748b;">$0 lead magnet unlocks</div>
+          </div>
+          <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #475569;">Paid Orders</div>
+            <div id="sfStatOrders" class="text-2xl font-black font-mono" style="color: #4f46e5; font-variant-numeric: tabular-nums;">0</div>
+            <div class="text-[10px]" style="color: #64748b;">Completed checkouts</div>
+          </div>
+          <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #475569;">Revenue (USD)</div>
+            <div id="sfStatRevUsd" class="text-2xl font-black font-mono" style="color: #0f172a; font-variant-numeric: tabular-nums;">$0.00</div>
+            <div class="text-[10px]" style="color: #64748b;">PayPal global rail</div>
+          </div>
+          <div class="rounded-2xl p-4 space-y-1" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #475569;">Revenue (INR)</div>
+            <div id="sfStatRevInr" class="text-2xl font-black font-mono" style="color: #312e81; font-variant-numeric: tabular-nums;">₹0.00</div>
+            <div class="text-[10px]" style="color: #64748b;">Cashfree UPI &amp; bank</div>
+          </div>
         </div>
-        <div class="obsidian-card rounded-2xl p-4 space-y-1">
-          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Revenue (USD)</div>
-          <div id="sfStatRevUsd" class="text-2xl font-black font-mono text-white">$0.00</div>
+
+        <!-- Row 1: Revenue & Orders Trend (8 cols) + Performance & Payout Breakdown (4 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div class="lg:col-span-8 rounded-2xl p-5 flex flex-col justify-between space-y-4 relative" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-black" style="color: #0f172a;">Revenue &amp; Orders Trend</h3>
+                <p id="sfAnTrendSubtitle" class="text-[11px] mt-0.5" style="color: #475569;">Daily storefront activity for the selected period</p>
+              </div>
+              <div class="inline-flex items-center p-1 rounded-xl text-[11px] font-bold" style="background: #f1f5f9; border: 1px solid #e2e8f0;">
+                <button type="button" data-sf-an-metric="usd" onclick="setSfAnalyticsMetric('usd')" class="sf-an-metric-btn px-2.5 py-1 rounded-lg cursor-pointer transition" style="background: #4f46e5; color: #ffffff;">USD</button>
+                <button type="button" data-sf-an-metric="inr" onclick="setSfAnalyticsMetric('inr')" class="sf-an-metric-btn px-2.5 py-1 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">INR</button>
+                <button type="button" data-sf-an-metric="orders" onclick="setSfAnalyticsMetric('orders')" class="sf-an-metric-btn px-2.5 py-1 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">Orders</button>
+              </div>
+            </div>
+            <div id="sfAnChartContainer" class="relative w-full h-56 rounded-xl p-3 flex items-center justify-center" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+              <div id="sfAnChartTooltip" class="hidden pointer-events-none absolute z-20 px-2.5 py-1.5 rounded-lg text-[11px] font-mono shadow-lg" style="background: #0f172a; color: #ffffff; top: 8px; right: 12px;"></div>
+              <div id="sfAnTrendChart" class="w-full h-full"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-4 rounded-2xl p-5 flex flex-col justify-between space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+            <div class="space-y-3.5">
+              <div class="flex items-center justify-between gap-2 pb-2.5" style="border-bottom: 1px solid #f1f5f9;">
+                <h3 class="text-sm font-black" style="color: #0f172a;">Performance &amp; Payouts</h3>
+                <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold" style="background: #eef2ff; color: #312e81; border: 1px solid #c7d2fe;">0% FEE</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="rounded-xl p-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">AOV (USD)</div>
+                  <div id="sfAnAovUsd" class="text-base font-black font-mono mt-0.5" style="color: #0f172a; font-variant-numeric: tabular-nums;">$0.00</div>
+                </div>
+                <div class="rounded-xl p-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">AOV (INR)</div>
+                  <div id="sfAnAovInr" class="text-base font-black font-mono mt-0.5" style="color: #0f172a; font-variant-numeric: tabular-nums;">₹0.00</div>
+                </div>
+              </div>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-semibold">
+                  <span style="color: #475569;">Paid vs. Free Leads</span>
+                  <span id="sfAnPaidLeadRatioText" class="font-mono font-bold" style="color: #0f172a; font-variant-numeric: tabular-nums;">0% Paid · 0% Free</span>
+                </div>
+                <div class="w-full h-2 rounded-full overflow-hidden flex" style="background: #e2e8f0;">
+                  <div id="sfAnPaidBar" class="h-full transition-all duration-300" style="width: 0%; background: #4f46e5;"></div>
+                  <div id="sfAnLeadBar" class="h-full transition-all duration-300" style="width: 0%; background: #10b981;"></div>
+                </div>
+              </div>
+              <div class="space-y-2 pt-1">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Direct Payout Rail Split</div>
+                <div class="rounded-xl p-2.5 flex items-center justify-between text-xs" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <span class="font-bold" style="color: #0f172a;">PayPal (Global USD)</span>
+                  <span id="sfAnPaypalSplit" class="font-mono font-bold" style="color: #4f46e5; font-variant-numeric: tabular-nums;">0 · $0.00</span>
+                </div>
+                <div class="rounded-xl p-2.5 flex items-center justify-between text-xs" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <span class="font-bold" style="color: #0f172a;">Cashfree (UPI/INR)</span>
+                  <span id="sfAnCashfreeSplit" class="font-mono font-bold" style="color: #312e81; font-variant-numeric: tabular-nums;">0 · ₹0.00</span>
+                </div>
+              </div>
+            </div>
+            <div class="rounded-xl px-3 py-2 text-[11px] font-semibold text-center" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">
+              100% Creator Payout · 0% Zephyr Platform Fee
+            </div>
+          </div>
         </div>
-        <div class="obsidian-card rounded-2xl p-4 space-y-1">
-          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Revenue (INR)</div>
-          <div id="sfStatRevInr" class="text-2xl font-black font-mono text-sky-400">₹0.00</div>
+
+        <!-- Row 2: Top Performing Products (6 cols) + Recent Storefront Activity (6 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div class="lg:col-span-6 rounded-2xl p-5 space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+            <div class="flex items-center justify-between gap-2 pb-2" style="border-bottom: 1px solid #f1f5f9;">
+              <h3 class="text-sm font-black" style="color: #0f172a;">Top Performing Products</h3>
+              <span class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">By Revenue &amp; Units</span>
+            </div>
+            <div id="sfAnTopProductsList" class="space-y-2.5">
+              <div class="py-6 text-center text-xs" style="color: #64748b;">No product activity in this timeframe yet.</div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 rounded-2xl p-5 space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+            <div class="flex items-center justify-between gap-2 pb-2" style="border-bottom: 1px solid #f1f5f9;">
+              <h3 class="text-sm font-black" style="color: #0f172a;">Recent Storefront Activity</h3>
+              <button type="button" onclick="switchSfView('orders')" class="text-[11px] font-bold cursor-pointer hover:underline" style="color: #4f46e5;">View All Orders &rarr;</button>
+            </div>
+            <div id="sfAnRecentActivityList" class="space-y-2">
+              <div class="py-6 text-center text-xs" style="color: #64748b;">No orders or leads recorded yet.</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2428,7 +2535,18 @@ if (document.readyState === 'loading') {
 
     let currentAccountUserTier = "free";
     let currentAccountQuotaBytes = 5 * 1024**3;
-    window._latestActiveAddonGb = 0;
+    window._latestEffectiveGb = 5;
+
+    const DASH_TIER_RANK = { free: 0, micro: 1, lite: 2, essential: 3, plus: 4, creator: 5, pro: 6 };
+    function _syncDashboardTierBadges(resolvedTier) {
+      const cand = String(resolvedTier || 'free').trim().toLowerCase();
+      const tier = Object.prototype.hasOwnProperty.call(DASH_TIER_RANK, cand) ? cand : 'free';
+      currentAccountUserTier = tier;
+      const tb = document.getElementById("tierBadge");
+      if (tb) tb.innerText = `★ ${tier.toUpperCase()}`;
+      const tp = document.getElementById("tierPill");
+      if (tp) tp.innerText = `${tier.toUpperCase()} Plan`;
+    }
 
     function _getDashAccessToken() {
       const direct = sessionStorage.getItem('vp_token') || localStorage.getItem('vp_token');
@@ -2506,29 +2624,58 @@ if (document.readyState === 'loading') {
       return data;
     }
 
+    function _dashEscapeHtml(val) {
+      return String(val ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    const _DASH_SP_SYMBOLS = {
+      INR: '₹', USD: '$', EUR: '€', GBP: '£', CAD: 'C$', AUD: 'A$', SGD: 'S$', JPY: '¥',
+      CHF: 'CHF ', HKD: 'HK$', NZD: 'NZ$', SEK: 'SEK ', NOK: 'NOK ', DKK: 'DKK ',
+      PLN: 'PLN ', CZK: 'CZK ', HUF: 'HUF ', ILS: '₪', MXN: 'MX$', PHP: '₱', THB: '฿', TWD: 'NT$'
+    };
+    function _dashFormatStorePrice(amt, curr) {
+      if (typeof _formatStorePriceJs === 'function') {
+        return _formatStorePriceJs(amt, curr, false);
+      }
+      const code = String(curr || 'USD').toUpperCase();
+      const sym = _DASH_SP_SYMBOLS[code] || (code + ' ');
+      const num = Number(amt || 0);
+      const formatted = (code === 'JPY' || code === 'HUF' || code === 'TWD' || (code === 'INR' && Math.abs(num - Math.round(num)) < 1e-6))
+        ? Math.round(num).toLocaleString()
+        : num.toFixed(2);
+      return `${sym}${formatted}`;
+    }
+
     async function loadDriveData() {
-      const uid = currentUserId || localStorage.getItem('user_email') || '';
-      if (!uid) return;
+      const tbody = document.getElementById("filesTableBody");
+      let uid = currentUserId || localStorage.getItem('user_email') || '';
+      if (!uid && typeof _resolveDashAuthUid === 'function') {
+        try { uid = await _resolveDashAuthUid(); } catch (_) {}
+      }
+      if (!uid) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-500 font-semibold">Please sign in to view your encrypted Vault files.</td></tr>`;
+        return;
+      }
       // Isolated parallel quota & files calls — one failure never breaks the other
+      const authHeaders = _getDashAuthHeaders();
       const [quotaRes, filesRes] = await Promise.allSettled([
-        fetch(`/api/drive/quota?user_id=${encodeURIComponent(uid)}`).then(r => _dashSafeJson(r, 'Could not load quota')),
-        fetch(`/api/drive/files?user_id=${encodeURIComponent(uid)}`).then(r => _dashSafeJson(r, 'Could not load files'))
+        fetch(`/api/drive/quota?user_id=${encodeURIComponent(uid)}`, { credentials: 'same-origin', headers: authHeaders }).then(r => _dashSafeJson(r, 'Could not load quota')),
+        fetch(`/api/drive/files?user_id=${encodeURIComponent(uid)}`, { credentials: 'same-origin', headers: authHeaders }).then(r => _dashSafeJson(r, 'Could not load files'))
       ]);
 
       if (quotaRes.status === 'fulfilled' && quotaRes.value) {
         const data = quotaRes.value;
-        currentAccountUserTier = (data.tier || "free").toLowerCase();
+        const apiTier = (data.tier || "free").toLowerCase();
         const serverQuotaBytes = Number(data.quota_bytes || 0);
-        currentAccountQuotaBytes = serverQuotaBytes > 0 ? serverQuotaBytes : (5 * 1024**3);
+        const serverEffGb = Number(data.effective_gb || 0) || (serverQuotaBytes > 0 ? Math.round(serverQuotaBytes / (1024**3)) : 5);
+        currentAccountQuotaBytes = serverQuotaBytes > 0 ? serverQuotaBytes : (serverEffGb * 1024**3);
+        window._latestEffectiveGb = Math.min(3000, Math.max(5, serverEffGb));
         window.currentUsedBytes = Number(data.used_bytes || 0);
 
-        const tb = document.getElementById("tierBadge");
-        if (tb) tb.innerText = `★ ${currentAccountUserTier.toUpperCase()}`;
-        const tp = document.getElementById("tierPill");
-        if (tp) tp.innerText = `${currentAccountUserTier.toUpperCase()} Plan`;
+        _syncDashboardTierBadges(apiTier);
 
         if (typeof updateDashboardVaultDisplay === 'function') {
-          updateDashboardVaultDisplay(window._latestActiveAddonGb || 0);
+          updateDashboardVaultDisplay(window._latestEffectiveGb);
         } else {
           const usedDisplay = formatBytes(window.currentUsedBytes);
           const quotaDisplay = formatBytes(currentAccountQuotaBytes);
@@ -2542,49 +2689,64 @@ if (document.readyState === 'loading') {
         console.warn("Quota load error:", quotaRes.reason);
       }
 
-      if (filesRes.status === 'fulfilled' && Array.isArray(filesRes.value)) {
-        allFiles = filesRes.value;
-        renderFiles(allFiles);
-      } else {
-        const errMsg = filesRes.status === 'rejected' ? (filesRes.reason?.message || 'Failed to load files.') : 'Failed to load files.';
-        const tbody = document.getElementById("filesTableBody");
-        if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-500 font-semibold">${sfEscape(errMsg)}</td></tr>`;
+      if (filesRes.status === 'fulfilled') {
+        const rawList = Array.isArray(filesRes.value)
+          ? filesRes.value
+          : (Array.isArray(filesRes.value?.files) ? filesRes.value.files : null);
+        if (rawList !== null) {
+          allFiles = rawList;
+          try {
+            renderFiles(allFiles);
+          } catch (renderErr) {
+            console.error("renderFiles error:", renderErr);
+            if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-500 font-semibold">Unable to render Vault files: ${_dashEscapeHtml(renderErr?.message || 'Render error')}</td></tr>`;
+          }
+          return;
+        }
       }
+      const errMsg = filesRes.status === 'rejected' ? (filesRes.reason?.message || 'Failed to load files.') : 'Failed to load files.';
+      console.warn("Files load error:", errMsg);
+      if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-500 font-semibold">${_dashEscapeHtml(errMsg)}</td></tr>`;
     }
 
     function renderFiles(files) {
       const tbody = document.getElementById("filesTableBody");
-      if (!files.length) {
+      if (!tbody) return;
+      if (!files || !files.length) {
         tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center opacity-40">Your vault is empty. Upload your first document or media file above.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = files.map(f => {
+        const rawFilename = String(f.filename || 'Untitled');
+        const safeFilename = _dashEscapeHtml(rawFilename);
+        const jsFilename = rawFilename.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const safeId = _dashEscapeHtml(f.id);
         const listed = Boolean(f.is_listed);
         const isFree = Boolean(f.is_free_lead_magnet) || Number(f.base_price ?? f.price_usd ?? 0) <= 0;
         const fCurr = String(f.price_currency || 'USD').toUpperCase();
         const fAmt = Number(f.base_price ?? f.price_usd ?? 0);
-        const fBadgePrice = isFree ? 'STORE · FREE' : `STORE · ${_formatStorePriceJs(fAmt, fCurr, false)}`;
+        const fBadgePrice = isFree ? 'STORE · FREE' : `STORE · ${_dashFormatStorePrice(fAmt, fCurr)}`;
         const badgeHtml = listed
-          ? `<span class="ml-2 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">${fBadgePrice}</span>`
+          ? `<span class="ml-2 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">${_dashEscapeHtml(fBadgePrice)}</span>`
           : '';
         return `
         <tr class="hover:bg-white/[0.02] transition">
           <td class="py-3 px-4 font-medium text-white flex items-center gap-2.5">
             <span>📄</span>
-            <span class="truncate max-w-sm sm:max-w-md font-semibold">${f.filename}</span>
+            <span class="truncate max-w-sm sm:max-w-md font-semibold">${safeFilename}</span>
             ${badgeHtml}
           </td>
-          <td class="py-3 px-4 font-mono opacity-80">${f.size_mb} MB</td>
-          <td class="py-3 px-4 font-mono opacity-60">${f.created_at}</td>
+          <td class="py-3 px-4 font-mono opacity-80">${Number(f.size_mb || 0)} MB</td>
+          <td class="py-3 px-4 font-mono opacity-60">${_dashEscapeHtml(f.created_at || '')}</td>
           <td class="py-3 px-4 text-right space-x-1.5 shrink-0 whitespace-nowrap">
-            <button onclick="openDriveStudio('${f.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer">Open</button>
-            <button onclick="openStoreProductModal('${f.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 font-bold text-xs transition cursor-pointer" title="Publish or edit storefront listing">${listed ? 'Store ✓' : 'Publish'}</button>
-            ${listed ? `<button type="button" onclick="unpublishStoreProduct('${f.id}', false, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-300/70 font-bold text-xs transition cursor-pointer" title="Remove from public store (keeps file in Vault)">Unpublish</button>` : ''}
-            <button onclick="openRenameModal('${f.id}', '${f.filename.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Rename</button>
-            <button onclick="downloadFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Download</button>
-            <button onclick="deleteFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold transition cursor-pointer">Delete</button>
-            <button onclick="shareFile('${f.id}', '${f.filename.replace(/'/g, "\\'")}')" class="btn-share-file px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-semibold border border-sky-400/30 transition cursor-pointer" title="Direct Share to Apps / Copy Link">Share</button>
+            <button onclick="openDriveStudio('${safeId}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer">Open</button>
+            <button onclick="openStoreProductModal('${safeId}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 font-bold text-xs transition cursor-pointer" title="Publish or edit storefront listing">${listed ? 'Store ✓' : 'Publish'}</button>
+            ${listed ? `<button type="button" onclick="unpublishStoreProduct('${safeId}', false, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-300/70 font-bold text-xs transition cursor-pointer" title="Remove from public store (keeps file in Vault)">Unpublish</button>` : ''}
+            <button onclick="openRenameModal('${safeId}', '${jsFilename}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Rename</button>
+            <button onclick="downloadFile('${safeId}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Download</button>
+            <button onclick="deleteFile('${safeId}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold transition cursor-pointer">Delete</button>
+            <button onclick="shareFile('${safeId}', '${jsFilename}')" class="btn-share-file px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-semibold border border-sky-400/30 transition cursor-pointer" title="Direct Share to Apps / Copy Link">Share</button>
           </td>
         </tr>`;
       }).join('');
@@ -5756,7 +5918,7 @@ async function saveBrandingPreferences() {
                     renderFiles(allFiles);
                     window.currentUsedBytes = (window.currentUsedBytes || 0) + Number(newRow.size_bytes || file.size);
                     if (typeof updateDashboardVaultDisplay === 'function') {
-                        updateDashboardVaultDisplay(window._latestActiveAddonGb || 0);
+                        updateDashboardVaultDisplay(window._latestEffectiveGb || 5);
                     } else {
                         const qEl = document.getElementById("quotaDisplay");
                         const effMax = window.totalCapacityBytes || currentAccountQuotaBytes;
@@ -5815,18 +5977,33 @@ async function saveBrandingPreferences() {
       window.location.href = "/auth";
     }
     loadDriveData();
-    // Auto-sync effective vault capacity (base plan + active stacked add-ons) without shrinking below real quota
+    // Auto-sync unified backend entitlements (single source of truth, zero double-counting)
     fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
         .then(r => r.json())
-        .then(subs => {
-            let addonGbTotal = 0;
-            if (Array.isArray(subs) && subs.length) {
-                subs.forEach(s => {
-                    if (s && s.is_active) addonGbTotal += Math.max(0, Number(s.gb || 0));
-                });
-            }
-            window._latestActiveAddonGb = addonGbTotal;
-            updateDashboardVaultDisplay(addonGbTotal);
+        .then(payload => {
+            const subs = Array.isArray(payload) ? payload : (payload?.subscriptions || []);
+            let activeGbSum = 0;
+            let highestSubTier = 'free';
+            subs.forEach(s => {
+                if (s && s.is_active) {
+                    activeGbSum += Math.max(0, Number(s.gb || 0));
+                    const st = String(s.tier || 'free').trim().toLowerCase();
+                    if ((DASH_TIER_RANK[st] || 0) > (DASH_TIER_RANK[highestSubTier] || 0)) {
+                        highestSubTier = st;
+                    }
+                }
+            });
+            const effectiveGb = (!Array.isArray(payload) && Number(payload?.effective_gb) > 0)
+                ? Math.min(3000, Number(payload.effective_gb))
+                : Math.min(3000, activeGbSum > 0 ? activeGbSum : 5);
+            const resolvedTier = (!Array.isArray(payload) && payload?.tier)
+                ? String(payload.tier).toLowerCase()
+                : highestSubTier;
+
+            window._latestEffectiveGb = effectiveGb;
+            currentAccountQuotaBytes = effectiveGb * 1024 * 1024 * 1024;
+            updateDashboardVaultDisplay(effectiveGb);
+            _syncDashboardTierBadges(resolvedTier);
         })
         .catch(() => {});
   </script>
@@ -5856,24 +6033,20 @@ async function triggerAppInstall() {
         if (btn) btn.style.display = 'none';
     });
 
-   function effectiveVaultGb(addonGb) {
+   function effectiveVaultGb(backendEffectiveGb) {
+        const val = Number(backendEffectiveGb ?? window._latestEffectiveGb ?? 0);
+        if (val > 0) return Math.min(3000, Math.round(val * 100) / 100);
         const rawBase = Number(currentAccountQuotaBytes);
-        const baseGb = (rawBase > 0) ? (rawBase / (1024 * 1024 * 1024)) : 5;
-        const extraGb = Math.max(0, Number(addonGb) || 0);
-        const totalGb = Math.max(baseGb, baseGb + extraGb);
-        return Math.round(totalGb * 100) / 100;
+        const fallbackGb = (rawBase > 0) ? (rawBase / (1024 * 1024 * 1024)) : 5;
+        return Math.min(3000, Math.round(fallbackGb * 100) / 100);
     }
 
-    function updateDashboardVaultDisplay(stackedGb) {
-        const extraGb = Math.max(0, Number(stackedGb ?? window._latestActiveAddonGb ?? 0) || 0);
-        const effectiveGb = effectiveVaultGb(extraGb);
+    function updateDashboardVaultDisplay(backendEffectiveGb) {
+        const effectiveGb = effectiveVaultGb(backendEffectiveGb);
         const effectiveBytes = effectiveGb * 1024 * 1024 * 1024;
-        const baseBytes = (Number(currentAccountQuotaBytes) > 0)
-            ? Number(currentAccountQuotaBytes)
-            : (5 * 1024 * 1024 * 1024);
-        // Never shrink below the account's active base-plan quota; stacked add-ons only grow capacity.
+        window._latestEffectiveGb = effectiveGb;
         window.currentStackedGb = effectiveGb;
-        window.totalCapacityBytes = Math.max(baseBytes, effectiveBytes);
+        window.totalCapacityBytes = effectiveBytes;
         const usedBytes = typeof window.currentUsedBytes === 'number' ? window.currentUsedBytes : 0;
         const quotaEl = document.getElementById("quotaDisplay");
         if (quotaEl) {
@@ -5884,7 +6057,7 @@ async function triggerAppInstall() {
             const capText = Number.isInteger(effectiveGb) ? `${effectiveGb}.00 GB` : `${effectiveGb} GB`;
             quotaEl.innerText = `${usedPart} / ${capText}`;
         }
-        const pct = window.totalCapacityBytes > 0 ? Math.min(100, Math.round((usedBytes / window.totalCapacityBytes) * 100)) : 0;
+        const pct = effectiveBytes > 0 ? Math.min(100, Math.round((usedBytes / effectiveBytes) * 100)) : 0;
         const barEl = document.getElementById("quotaBar");
         if (barEl) barEl.style.width = `${pct}%`;
         const badgeEl = document.getElementById("stackedCapacityBadge");
@@ -5892,33 +6065,41 @@ async function triggerAppInstall() {
     }
 
     function openPlansModal() {
-        // 1. Fetch & render active subscriptions
+        // 1. Fetch & render active subscriptions using unified backend entitlements
         fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
             .then(r => r.json())
-            .then(subs => {
+            .then(payload => {
+                const subs = Array.isArray(payload) ? payload : (payload?.subscriptions || []);
                 const list = document.getElementById("activeSubsList");
-                let stackedGb = 0;
+                let activeGbSum = 0;
+                let highestSubTier = 'free';
 
-                if (!Array.isArray(subs) || !subs.length) {
-                    if (list) list.innerHTML = `<div class="p-3 text-xs text-slate-500 dark:text-slate-400">No active subscriptions found.</div>`;
-                    stackedGb = 0;
+                if (!subs.length) {
+                    if (list) list.innerHTML = `<div class="p-3.5 rounded-xl text-xs" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">No active subscriptions found.</div>`;
+                    activeGbSum = 0;
                 } else {
                     if (list) list.innerHTML = subs.map(s => {
-                        if (s && s.is_active) stackedGb += Math.max(0, Number(s.gb || 0));
+                        if (s && s.is_active) {
+                            activeGbSum += Math.max(0, Number(s.gb || 0));
+                            const st = String(s.tier || 'free').trim().toLowerCase();
+                            if ((DASH_TIER_RANK[st] || 0) > (DASH_TIER_RANK[highestSubTier] || 0)) {
+                                highestSubTier = st;
+                            }
+                        }
                         return `
-                            <div class="plans-active-box p-3.5 rounded-2xl flex items-center justify-between border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.02]">
-                                <div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-black text-slate-900 dark:text-white">${s.name} (${s.gb} GB)</span>
-                                        <span class="text-[9px] font-mono font-bold px-2 py-0.5 rounded ${s.is_active ? 'plans-badge-active bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'plans-badge-inactive bg-rose-500/15 text-rose-600 dark:text-rose-400'}">${s.is_active ? 'Active' : 'Expired'}</span>
+                            <div class="plans-active-box p-3.5 rounded-2xl flex items-center justify-between gap-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="plans-row-title text-xs font-extrabold text-slate-900" style="color: #0f172a !important;">${s.name} (${s.gb} GB)</span>
+                                        <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${s.is_active ? 'plans-badge-active' : 'plans-badge-inactive'}" style="${s.is_active ? 'background: #dcfce7; color: #166534; border: 1px solid #bbf7d0;' : 'background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3;'}">${s.is_active ? 'Active' : 'Expired'}</span>
                                     </div>
-                                    <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400">$${Number(s.price || 0).toFixed(2)} / month • Ends ${s.subscription_end_at}</span>
+                                    <span class="plans-row-meta text-[11px] font-mono block mt-0.5 text-slate-600" style="color: #475569 !important;">$${Number(s.price || 0).toFixed(2)} / month &bull; Ends ${s.subscription_end_at}</span>
                                 </div>
-                                <div class="flex items-center gap-2.5">
-                                    <span class="text-[10px] uppercase font-mono tracking-wider font-semibold text-slate-500 dark:text-slate-400 select-none">Auto-renew</span>
+                                <div class="flex items-center gap-2.5 shrink-0">
+                                    <span class="text-[10px] uppercase font-mono tracking-wider font-semibold select-none" style="color: #475569;">Auto-renew</span>
                                     <label class="relative inline-flex items-center cursor-pointer">
                                         <input type="checkbox" onchange="toggleAutoRenew('${s.id}', this.checked)" ${s.auto_renew ? 'checked' : ''} class="sr-only peer">
-                                        <div class="w-8 h-4 bg-slate-300 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
+                                        <div class="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
                                     </label>
                                 </div>
                             </div>
@@ -5926,11 +6107,19 @@ async function triggerAppInstall() {
                     }).join('');
                 }
 
-                window._latestActiveAddonGb = stackedGb;
-                const effectiveGb = effectiveVaultGb(stackedGb);
+                const effectiveGb = (!Array.isArray(payload) && Number(payload?.effective_gb) > 0)
+                    ? Math.min(3000, Number(payload.effective_gb))
+                    : Math.min(3000, activeGbSum > 0 ? activeGbSum : 5);
+                const resolvedTier = (!Array.isArray(payload) && payload?.tier)
+                    ? String(payload.tier).toLowerCase()
+                    : highestSubTier;
 
-                // Sync main dashboard widget, quotaBar, totalCapacityBytes & stackedCapacityBadge cleanly
-                updateDashboardVaultDisplay(stackedGb);
+                window._latestEffectiveGb = effectiveGb;
+                currentAccountQuotaBytes = effectiveGb * 1024 * 1024 * 1024;
+
+                // Sync main dashboard widget, quotaBar, totalCapacityBytes, stackedCapacityBadge & tier badges cleanly
+                updateDashboardVaultDisplay(effectiveGb);
+                _syncDashboardTierBadges(resolvedTier);
 
                 // Check if user has reached the 3 TB (3,000 GB) limit
                 if (effectiveGb >= 3000) {
@@ -5979,12 +6168,13 @@ function renderAvailablePlans(currentStackedGb) {
 
     // If already at or above 3 TB, stop purchase options and display limit banner
     if (currentStackedGb >= MAX_STORAGE_GB) {
+        availableList.className = "space-y-3";
         availableList.innerHTML = `
-            <div class="col-span-full p-6 rounded-2xl bg-red-950/40 border border-red-500/50 text-center animate-pulse">
+            <div class="p-6 rounded-2xl text-center" style="background: #fff1f2; border: 1px solid #fecdd3;">
                 <div class="text-3xl mb-2">🛑</div>
-                <h4 class="text-white font-bold text-base mb-1">Subscription Limit Reached</h4>
-                <p class="text-red-200/80 text-xs leading-relaxed max-w-md mx-auto">
-                    You have reached the maximum vault storage limit of <strong class="text-white">3 TB (3,000 GB)</strong>. 
+                <h4 class="font-bold text-base mb-1" style="color: #9f1239;">Subscription Limit Reached</h4>
+                <p class="text-xs leading-relaxed max-w-md mx-auto" style="color: #be123c;">
+                    You have reached the maximum vault storage limit of <strong>3 TB (3,000 GB)</strong>. 
                     New subscription requests for this account have been paused.
                 </p>
             </div>
@@ -6001,11 +6191,11 @@ function renderAvailablePlans(currentStackedGb) {
         // 3 TB Information Title & Grid Container
         availableList.className = "space-y-3";
         availableList.innerHTML = `
-            <div class="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-start gap-2.5 text-xs text-indigo-300">
-                <span class="text-sm">⚡</span>
+            <div class="plans-policy-callout p-3.5 rounded-2xl flex items-start gap-2.5 text-xs" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #1e1b4b;">
+                <span class="text-sm shrink-0">⚡</span>
                 <div>
-                    <span class="font-bold text-white block">Storage Stacking Policy (Max 3 TB):</span>
-                    <span class="text-[11px] text-slate-300">
+                    <span class="font-extrabold block" style="color: #1e1b4b;">Storage Stacking Policy (Max 3 TB):</span>
+                    <span class="text-[11px] leading-relaxed" style="color: #312e81;">
                         You can stack recurring plans up to a hard ceiling of <strong>3 TB (3,000 GB)</strong> per account. 
                         Further upgrades are blocked once your vault capacity reaches 3 TB. 
                         (Current capacity: <strong>${currentStackedGb} GB / 3,000 GB</strong>).
@@ -6013,24 +6203,25 @@ function renderAvailablePlans(currentStackedGb) {
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 ${plans.map(p => {
                     const exceeds3TB = (currentStackedGb + p.gb) > MAX_STORAGE_GB;
                     return `
-                        <div class="p-3.5 rounded-2xl border ${exceeds3TB ? 'opacity-50 border-slate-200 dark:border-white/5' : 'border-slate-200 dark:border-white/10 hover:border-indigo-500/50'} bg-slate-50 dark:bg-white/[0.03] flex flex-col justify-between transition shadow-sm">
+                        <div class="plans-available-card p-4 rounded-2xl flex flex-col justify-between transition shadow-sm ${exceeds3TB ? 'opacity-60' : ''}" style="background: #ffffff !important; border: 1px solid #e2e8f0 !important;">
                             <div>
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="font-bold text-slate-900 dark:text-white text-xs">${p.name}</span>
-                                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-bold">${p.gb} GB</span>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="plans-card-title font-extrabold text-xs text-slate-900" style="color: #0f172a !important;">${p.name}</span>
+                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold shrink-0" style="background: #eef2ff; color: #312e81 !important; border: 1px solid #c7d2fe;">${p.gb} GB</span>
                                 </div>
-                                <span class="text-[9px] uppercase tracking-wider font-mono font-bold text-indigo-600 dark:text-indigo-400 mt-0.5 block">${p.badge}</span>
-                                <p class="text-[10px] text-slate-600 dark:text-slate-400 mt-1 leading-snug">${p.desc}</p>
-                                <p class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 mt-2">${p.price}</p>
+                                <span class="text-[10px] uppercase tracking-wider font-mono font-bold mt-1 block" style="color: #4f46e5 !important;">${p.badge}</span>
+                                <p class="text-[11px] mt-1.5 leading-snug text-slate-600" style="color: #475569 !important;">${p.desc}</p>
+                                <p class="plans-card-price text-sm font-mono font-extrabold mt-2.5 text-slate-900" style="color: #0f172a !important;">${p.price}</p>
                             </div>
                             <button 
                                 onclick="startPlanCheckout('${p.id}', ${p.gb}, '${p.name}', this)" 
                                 ${exceeds3TB ? 'disabled' : ''} 
-                                class="mt-3 w-full py-2 px-2 rounded-xl ${exceeds3TB ? 'bg-slate-700 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer'} font-bold text-[11px] transition shadow-sm flex items-center justify-center gap-1.5">
+                                class="keep-white mt-3 w-full py-2.5 px-3 rounded-xl font-bold text-[11px] transition shadow-sm flex items-center justify-center gap-1.5 ${exceeds3TB ? 'cursor-not-allowed' : 'cursor-pointer'}"
+                                style="${exceeds3TB ? 'background: #e2e8f0; color: #64748b; border: 1px solid #cbd5e1;' : 'background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff; border: 1px solid #312e81;'}">
                                 ${exceeds3TB ? 'Exceeds 3 TB Limit' : `Pay & Add (${p.price.split('/')[0]})`}
                             </button>
                         </div>
@@ -6042,7 +6233,7 @@ function renderAvailablePlans(currentStackedGb) {
 
    async function startPlanCheckout(planId, planGb, planName, btnElem) {
         const MAX_STORAGE_GB = 3000;
-        const currentGb = window.currentStackedGb || 245;
+        const currentGb = Number(window.currentStackedGb || window._latestEffectiveGb || 0);
 
         // 1. Storage ceiling check (3 TB max)
         if ((currentGb + planGb) > MAX_STORAGE_GB) {
@@ -6052,6 +6243,7 @@ function renderAvailablePlans(currentStackedGb) {
 
         // 2. Button loading state
         const originalHtml = btnElem ? btnElem.innerHTML : `Pay & Add`;
+        let redirecting = false;
         if (btnElem) {
             btnElem.disabled = true;
             btnElem.innerHTML = `<span class="animate-pulse">Connecting to Dodo...</span>`;
@@ -6059,40 +6251,48 @@ function renderAvailablePlans(currentStackedGb) {
 
         try {
             // 3. Request Dodo Payments Checkout Session
-           // 3. Request Dodo Payments Checkout Session
-      const userEmail = localStorage.getItem("user_email") || localStorage.getItem("zephyr_user_email") || "priyamrana069@gmail.com";
-      const res = await fetch("/api/dodo/create-checkout-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: currentUserId || userEmail,
-          email: userEmail,
-          user_email: userEmail,
-          plan_id: planId,
-          plan_name: planName,
-          storage_gb: planGb,
-          is_stackable: true,
-          return_url: window.location.origin + "/dashboard"
-        })
-      });
+            const userEmail = (window._dashSessionUser && window._dashSessionUser.email)
+                || localStorage.getItem("user_email")
+                || localStorage.getItem("zephyr_user_email")
+                || "";
+            const res = await fetch("/api/dodo/create-checkout-session", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: _getDashAuthHeaders({ "Content-Type": "application/json" }),
+                body: JSON.stringify({
+                    user_id: currentUserId || userEmail,
+                    email: userEmail,
+                    user_email: userEmail,
+                    plan_id: planId,
+                    plan_name: planName,
+                    storage_gb: planGb,
+                    is_stackable: true,
+                    return_url: window.location.origin + "/dashboard"
+                })
+            });
 
-            const data = await res.json();
+            const rawText = await res.text();
+            let data = {};
+            try {
+                data = rawText ? JSON.parse(rawText) : {};
+            } catch (_) {
+                data = { detail: rawText ? rawText.slice(0, 240) : `HTTP ${res.status}` };
+            }
 
             // Redirect to test.checkout.dodopayments.com / checkout.dodopayments.com
             const checkoutUrl = data.checkout_url || data.url || data.payment_link;
             if (res.ok && checkoutUrl) {
+                redirecting = true;
                 window.location.href = checkoutUrl;
-            } else {
-                alert(data.detail || data.error || "Unable to initiate Dodo checkout session.");
-                if (btnElem) {
-                    btnElem.disabled = false;
-                    btnElem.innerHTML = originalHtml;
-                }
+                return;
             }
+            const errMsg = data.detail || (typeof data.error === 'string' ? data.error : data.error?.message) || data.message || `Unable to initiate Dodo checkout session (HTTP ${res.status}).`;
+            alert(errMsg);
         } catch (err) {
             console.error("Dodo payment error:", err);
-            alert("Payment gateway error. Please try again.");
-            if (btnElem) {
+            alert(err?.message ? `Dodo payment error: ${err.message}` : "Payment gateway error. Please try again.");
+        } finally {
+            if (btnElem && !redirecting) {
                 btnElem.disabled = false;
                 btnElem.innerHTML = originalHtml;
             }
@@ -7646,6 +7846,7 @@ function renderStorefrontManager() {
       </tr>`;
     }).join('');
   }
+  if (typeof renderSfAnalytics === 'function') renderSfAnalytics();
 }
 
 function setBannerMediaMode(mode, silent) {
@@ -9347,6 +9548,8 @@ function switchSfView(view) {
   if (window._activeSfView === 'home') {
     syncSfHomeKpis();
     renderSfSalesChart(window._sfChartDays || 7);
+  } else if (window._activeSfView === 'analytics') {
+    renderSfAnalytics();
   } else if (window._activeSfView === 'customers') {
     renderSfCustomers();
   } else if (window._activeSfView === 'account-settings') {
@@ -9369,6 +9572,272 @@ function syncSfHomeKpis() {
   setTxt('sfHomeKpiRevUsd', `$${revUsd.toFixed(2)}`);
   setTxt('sfHomeKpiRevInr', `₹${revInr.toFixed(2)} INR`);
   setTxt('sfHomeKpiLeads', String(leads));
+}
+
+// =============================================================================
+// EXECUTIVE STOREFRONT ANALYTICS (REAL BACKEND DATA, ZERO MOCKS)
+// =============================================================================
+window._sfAnalyticsRange = '30';
+window._sfAnalyticsMetric = 'usd';
+
+function setSfAnalyticsRange(range) {
+  window._sfAnalyticsRange = String(range || '30');
+  document.querySelectorAll('.sf-an-range-btn').forEach(btn => {
+    const active = btn.dataset.sfAnRange === window._sfAnalyticsRange;
+    btn.style.background = active ? '#4f46e5' : 'transparent';
+    btn.style.color = active ? '#ffffff' : '#334155';
+  });
+  renderSfAnalytics();
+}
+
+function setSfAnalyticsMetric(metric) {
+  window._sfAnalyticsMetric = metric || 'usd';
+  document.querySelectorAll('.sf-an-metric-btn').forEach(btn => {
+    const active = btn.dataset.sfAnMetric === window._sfAnalyticsMetric;
+    btn.style.background = active ? '#4f46e5' : 'transparent';
+    btn.style.color = active ? '#ffffff' : '#334155';
+  });
+  renderSfAnalytics();
+}
+
+function _parseSfOrderDate(raw) {
+  if (!raw) return null;
+  const iso = String(raw).trim().replace(' ', 'T');
+  const d = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function renderSfAnalytics() {
+  const allLedger = Array.isArray(sfState.ledger) ? sfState.ledger : [];
+  const range = window._sfAnalyticsRange || '30';
+  const metric = window._sfAnalyticsMetric || 'usd';
+
+  let cutoff = null;
+  if (range !== 'all') {
+    const days = Math.max(1, Number(range) || 30);
+    cutoff = new Date(Date.now() - days * 86400000);
+  }
+  const filtered = cutoff
+    ? allLedger.filter(o => {
+        const dt = _parseSfOrderDate(o.created_at);
+        return dt ? dt >= cutoff : true;
+      })
+    : allLedger;
+
+  let leadsCount = 0;
+  let paidCount = 0;
+  let revUsd = 0;
+  let revInr = 0;
+  let ppCount = 0;
+  let ppUsd = 0;
+  let cfCount = 0;
+  let cfInr = 0;
+  let usdPaidOrders = 0;
+  let inrPaidOrders = 0;
+
+  const prodMap = new Map();
+  const dayMap = new Map();
+
+  filtered.forEach(o => {
+    const gw = String(o.gateway || 'free').toLowerCase();
+    const status = String(o.status || '').toLowerCase();
+    const curr = String(o.currency || 'USD').toUpperCase();
+    const amt = Number(o.amount || 0);
+    const isCompleted = status === 'paid' || status === 'completed';
+    const isFree = gw === 'free' || amt <= 0;
+    const dayKey = String(o.created_at || '').slice(0, 10) || 'Unknown';
+
+    if (!dayMap.has(dayKey)) dayMap.set(dayKey, { date: dayKey, usd: 0, inr: 0, orders: 0, leads: 0 });
+    const dBucket = dayMap.get(dayKey);
+
+    if (isFree) {
+      leadsCount += 1;
+      dBucket.leads += 1;
+    } else if (isCompleted) {
+      paidCount += 1;
+      dBucket.orders += 1;
+      if (curr === 'INR') {
+        revInr += amt;
+        inrPaidOrders += 1;
+        dBucket.inr += amt;
+      } else {
+        revUsd += amt;
+        usdPaidOrders += 1;
+        dBucket.usd += amt;
+      }
+      if (gw === 'paypal') { ppCount += 1; ppUsd += amt; }
+      else if (gw === 'cashfree') { cfCount += 1; cfInr += amt; }
+    }
+
+    const pTitle = String(o.product_title || 'Digital Product').trim();
+    if (!prodMap.has(pTitle)) prodMap.set(pTitle, { title: pTitle, units: 0, leads: 0, usd: 0, inr: 0 });
+    const pEntry = prodMap.get(pTitle);
+    if (isFree) {
+      pEntry.leads += 1;
+    } else if (isCompleted) {
+      pEntry.units += 1;
+      if (curr === 'INR') pEntry.inr += amt;
+      else pEntry.usd += amt;
+    }
+  });
+
+  // Update 4 KPI cards dynamically for the active timeframe
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  if (range === 'all' && !filtered.length && sfState.stats) {
+    setTxt('sfStatLeads', String(sfState.stats.total_leads ?? 0));
+    setTxt('sfStatOrders', String(sfState.stats.paid_orders ?? 0));
+    setTxt('sfStatRevUsd', `$${Number(sfState.stats.revenue_usd || 0).toFixed(2)}`);
+    setTxt('sfStatRevInr', `₹${Number(sfState.stats.revenue_inr || 0).toFixed(2)}`);
+  } else {
+    setTxt('sfStatLeads', String(leadsCount));
+    setTxt('sfStatOrders', String(paidCount));
+    setTxt('sfStatRevUsd', `$${revUsd.toFixed(2)}`);
+    setTxt('sfStatRevInr', `₹${revInr.toFixed(2)}`);
+  }
+
+  // Performance & Payout Breakdown
+  const aovUsd = usdPaidOrders > 0 ? (revUsd / usdPaidOrders) : 0;
+  const aovInr = inrPaidOrders > 0 ? (revInr / inrPaidOrders) : 0;
+  setTxt('sfAnAovUsd', `$${aovUsd.toFixed(2)}`);
+  setTxt('sfAnAovInr', `₹${aovInr.toFixed(2)}`);
+
+  const totalInteractions = paidCount + leadsCount;
+  const paidPct = totalInteractions > 0 ? Math.round((paidCount / totalInteractions) * 100) : 0;
+  const leadPct = totalInteractions > 0 ? (100 - paidPct) : 0;
+  setTxt('sfAnPaidLeadRatioText', `${paidPct}% Paid · ${leadPct}% Free`);
+  const paidBar = document.getElementById('sfAnPaidBar');
+  const leadBar = document.getElementById('sfAnLeadBar');
+  if (paidBar) paidBar.style.width = `${paidPct}%`;
+  if (leadBar) leadBar.style.width = `${leadPct}%`;
+
+  setTxt('sfAnPaypalSplit', `${ppCount} · $${ppUsd.toFixed(2)}`);
+  setTxt('sfAnCashfreeSplit', `${cfCount} · ₹${cfInr.toFixed(2)}`);
+
+  // Responsive SVG Revenue & Orders Trend Chart
+  const chartEl = document.getElementById('sfAnTrendChart');
+  const subEl = document.getElementById('sfAnTrendSubtitle');
+  if (subEl) {
+    subEl.textContent = range === 'all' ? 'All-time storefront activity' : `Last ${range} days storefront activity`;
+  }
+  if (chartEl) {
+    const daysToShow = range === 'all' ? Math.max(14, dayMap.size) : Number(range);
+    let series = [];
+    if (range === 'all') {
+      series = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+    } else {
+      const today = new Date();
+      for (let i = daysToShow - 1; i >= 0; i--) {
+        const d = new Date(today.getTime() - i * 86400000).toISOString().slice(0, 10);
+        series.push(dayMap.get(d) || { date: d, usd: 0, inr: 0, orders: 0, leads: 0 });
+      }
+    }
+
+    const vals = series.map(s => metric === 'usd' ? s.usd : (metric === 'inr' ? s.inr : (s.orders + s.leads)));
+    const hasData = vals.some(v => v > 0);
+    if (!series.length || !hasData) {
+      chartEl.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center text-center px-4">
+        <div class="text-xs font-bold" style="color: #0f172a;">No ${metric.toUpperCase()} activity in this timeframe yet</div>
+        <div class="text-[11px] mt-1" style="color: #64748b;">Share your storefront link or publish a Vault drop to see live trend bars here.</div>
+      </div>`;
+    } else {
+      const W = 680, H = 180, padX = 16, padY = 18;
+      const maxV = Math.max(1, ...vals);
+      const step = (W - padX * 2) / Math.max(1, series.length);
+      const barW = Math.max(4, Math.min(26, step * 0.65));
+      const bars = series.map((pt, idx) => {
+        const v = vals[idx];
+        const barH = v > 0 ? Math.max(6, Math.round((v / maxV) * (H - padY * 2))) : 3;
+        const x = padX + idx * step + (step - barW) / 2;
+        const y = H - padY - barH;
+        const fill = v > 0 ? '#4f46e5' : '#e2e8f0';
+        const tip = `${pt.date} · $${pt.usd.toFixed(2)} · ₹${pt.inr.toFixed(2)} · ${pt.orders} orders / ${pt.leads} leads`;
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH}" rx="4" fill="${fill}" style="cursor:pointer;transition:opacity .15s" onmouseenter="showSfAnTooltip('${sfEscape(tip)}')" onmouseleave="hideSfAnTooltip()" />`;
+      }).join('');
+      const labelStep = Math.max(1, Math.ceil(series.length / 6));
+      const labels = series.map((pt, idx) => {
+        if (idx % labelStep !== 0 && idx !== series.length - 1) return '';
+        const x = padX + idx * step + step / 2;
+        return `<text x="${x.toFixed(1)}" y="${H - 3}" text-anchor="middle" font-size="9" font-family="monospace" fill="#64748b">${sfEscape(pt.date.slice(5))}</text>`;
+      }).join('');
+      chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="w-full h-full overflow-visible">
+        <line x1="${padX}" y1="${H - padY}" x2="${W - padX}" y2="${H - padY}" stroke="#cbd5e1" stroke-width="1" />
+        ${bars}
+        ${labels}
+      </svg>`;
+    }
+  }
+
+  // Row 2 Left: Top Performing Products
+  const topEl = document.getElementById('sfAnTopProductsList');
+  if (topEl) {
+    const prods = Array.from(prodMap.values())
+      .sort((a, b) => ((b.usd + b.inr / 84) - (a.usd + a.inr / 84)) || ((b.units + b.leads) - (a.units + a.leads)))
+      .slice(0, 5);
+    if (!prods.length) {
+      topEl.innerHTML = `<div class="py-6 text-center text-xs" style="color: #64748b;">No product sales or leads in this period yet.</div>`;
+    } else {
+      const maxScore = Math.max(1, ...prods.map(p => (p.usd + p.inr / 84) || (p.units + p.leads)));
+      topEl.innerHTML = prods.map(p => {
+        const score = (p.usd + p.inr / 84) || (p.units + p.leads);
+        const pct = Math.max(8, Math.min(100, Math.round((score / maxScore) * 100)));
+        const moneyParts = [p.usd > 0 ? `$${p.usd.toFixed(2)}` : '', p.inr > 0 ? `₹${p.inr.toFixed(2)}` : ''].filter(Boolean).join(' + ') || 'Free';
+        const cntLabel = [p.units > 0 ? `${p.units} sold` : '', p.leads > 0 ? `${p.leads} leads` : ''].filter(Boolean).join(' · ') || '0';
+        return `<div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-bold truncate" style="color: #0f172a;">${sfEscape(p.title)}</span>
+            <span class="font-mono font-extrabold shrink-0" style="color: #0f172a; font-variant-numeric: tabular-nums;">${sfEscape(moneyParts)}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background: #f1f5f9;">
+              <div class="h-full rounded-full" style="width: ${pct}%; background: #4f46e5;"></div>
+            </div>
+            <span class="text-[10px] font-mono shrink-0" style="color: #64748b;">${sfEscape(cntLabel)}</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  // Row 2 Right: Recent Storefront Activity
+  const actEl = document.getElementById('sfAnRecentActivityList');
+  if (actEl) {
+    const recent = filtered.slice(0, 6);
+    if (!recent.length) {
+      actEl.innerHTML = `<div class="py-6 text-center text-xs" style="color: #64748b;">No orders or leads recorded in this timeframe yet.</div>`;
+    } else {
+      actEl.innerHTML = recent.map(o => {
+        const gw = String(o.gateway || 'free').toLowerCase();
+        const curr = String(o.currency || 'USD').toUpperCase();
+        const amtText = gw === 'free' ? '$0 FREE' : `${curr === 'INR' ? '₹' : '$'}${Number(o.amount || 0).toFixed(2)}`;
+        const railLabel = gw === 'paypal' ? 'PayPal' : (gw === 'cashfree' ? 'Cashfree' : 'Free');
+        const railStyle = gw === 'free'
+          ? 'background:#dcfce7;color:#166534;border:1px solid #bbf7d0;'
+          : 'background:#eef2ff;color:#312e81;border:1px solid #c7d2fe;';
+        return `<div class="rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="min-w-0">
+            <div class="font-bold truncate" style="color: #0f172a;">${sfEscape(o.product_title)}</div>
+            <div class="text-[10px] truncate" style="color: #475569;">${sfEscape(o.buyer_email)} · <span class="font-mono">${sfEscape(String(o.created_at || '').slice(0, 10))}</span></div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold" style="${railStyle}">${railLabel}</span>
+            <span class="font-mono font-black" style="color: #0f172a; font-variant-numeric: tabular-nums;">${sfEscape(amtText)}</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+}
+
+function showSfAnTooltip(text) {
+  const tip = document.getElementById('sfAnChartTooltip');
+  if (!tip) return;
+  tip.textContent = text;
+  tip.classList.remove('hidden');
+}
+
+function hideSfAnTooltip() {
+  const tip = document.getElementById('sfAnChartTooltip');
+  if (tip) tip.classList.add('hidden');
 }
 
 async function loadStoreOnboarding() {
@@ -9599,6 +10068,86 @@ function renderSfCustomers() {
 }
 
 // ----------------- AI Store Assistant -----------------
+window.sfAiHistory = window.sfAiHistory || [];
+
+function _renderSfMarkdown(rawText) {
+  const safe = sfEscape(String(rawText || '').replace(/\r\n/g, '\n'));
+  const formatInline = (line) => {
+    let out = line;
+    // Inline code first so asterisks/brackets inside code are preserved
+    const codeTokens = [];
+    out = out.replace(/`([^`]+)`/g, (_, code) => {
+      const idx = codeTokens.length;
+      codeTokens.push(`<code class="px-1.5 py-0.5 rounded font-mono text-[11px]" style="background:#f1f5f9;color:#312e81;border:1px solid #e2e8f0;">${code}</code>`);
+      return `@@SFCODE${idx}@@`;
+    });
+    // Markdown links [label](url) — allow only http(s) or relative / paths
+    out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+      const trimmedUrl = url.replace(/&amp;/g, '&').trim();
+      const isSafeUrl = /^(https?:\/\/|\/)/i.test(trimmedUrl);
+      if (!isSafeUrl) return label;
+      return `<a href="${sfEscape(trimmedUrl)}" target="_blank" rel="noopener noreferrer" class="underline font-semibold" style="color:#4f46e5;">${label}</a>`;
+    });
+    // Bold and italic
+    out = out.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold" style="color:#0f172a;">$1</strong>');
+    out = out.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+    // Restore inline code
+    out = out.replace(/@@SFCODE(\d+)@@/g, (_, i) => codeTokens[Number(i)] || '');
+    return out;
+  };
+
+  const lines = safe.split('\n');
+  let html = '';
+  let inUl = false;
+  let inOl = false;
+  const closeLists = () => {
+    if (inUl) { html += '</ul>'; inUl = false; }
+    if (inOl) { html += '</ol>'; inOl = false; }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      closeLists();
+      continue;
+    }
+    const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (ulMatch) {
+      if (inOl) { html += '</ol>'; inOl = false; }
+      if (!inUl) { html += '<ul class="list-disc pl-4 space-y-1 my-1.5">'; inUl = true; }
+      html += `<li>${formatInline(ulMatch[1])}</li>`;
+      continue;
+    }
+    const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    if (olMatch) {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (!inOl) { html += '<ol class="list-decimal pl-4 space-y-1 my-1.5">'; inOl = true; }
+      html += `<li>${formatInline(olMatch[1])}</li>`;
+      continue;
+    }
+    closeLists();
+    const hMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+    if (hMatch) {
+      html += `<div class="font-bold text-[12px] mt-2 mb-1" style="color:#0f172a;">${formatInline(hMatch[1])}</div>`;
+    } else {
+      html += `<p class="leading-relaxed my-1">${formatInline(trimmed)}</p>`;
+    }
+  }
+  closeLists();
+  return html || '<p class="leading-relaxed">No response received.</p>';
+}
+
+function clearSfAssistantChat() {
+  window.sfAiHistory = [];
+  const log = document.getElementById('sfAiChatLog');
+  if (log) {
+    log.innerHTML = `<div class="text-xs leading-relaxed" style="color: #475569;">Ask me anything about setting up your Zephyr storefront, video banners, promo codes, E-Sign licenses, taxes, shipping, or direct payouts.</div>`;
+  }
+  const input = document.getElementById('sfAiChatInput');
+  if (input) input.focus();
+}
+
 async function askSfAssistant(presetPrompt) {
   const input = document.getElementById('sfAiChatInput');
   const log = document.getElementById('sfAiChatLog');
@@ -9606,22 +10155,50 @@ async function askSfAssistant(presetPrompt) {
   const question = (presetPrompt || input?.value || '').trim();
   if (!question || !log) return;
   if (!presetPrompt && input) input.value = '';
-  log.insertAdjacentHTML('beforeend', `<div class="ml-auto max-w-[85%] rounded-2xl px-3.5 py-2 text-xs font-semibold keep-white" style="background: #4f46e5; color: #ffffff;">${sfEscape(question)}</div>`);
+  log.insertAdjacentHTML(
+    'beforeend',
+    `<div class="w-fit max-w-[78%] ml-auto rounded-2xl px-3.5 py-2 text-xs font-semibold keep-white shadow-sm" style="background: #4f46e5; color: #ffffff;">${sfEscape(question)}</div>`
+  );
   const waitId = `sfAiWait_${Date.now()}`;
-  log.insertAdjacentHTML('beforeend', `<div id="${waitId}" class="max-w-[85%] rounded-2xl px-3.5 py-2 text-xs" style="background: #ffffff; border: 1px solid #e2e8f0; color: #64748b;">Thinking...</div>`);
+  log.insertAdjacentHTML(
+    'beforeend',
+    `<div id="${waitId}" class="w-fit max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs" style="background: #ffffff; border: 1px solid #e2e8f0; color: #64748b;"><span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full animate-pulse" style="background:#4f46e5;"></span><span class="w-1.5 h-1.5 rounded-full animate-pulse" style="background:#7c3aed;animation-delay:0.15s;"></span><span class="w-1.5 h-1.5 rounded-full animate-pulse" style="background:#06b6d4;animation-delay:0.3s;"></span><span class="ml-1 font-medium">Thinking...</span></span></div>`
+  );
   log.scrollTop = log.scrollHeight;
   if (btn) btn.disabled = true;
+  const historySnapshot = (window.sfAiHistory || []).slice(-10);
   try {
+    let headers = _getDashAuthHeaders({ 'Content-Type': 'application/json' });
+    if (typeof getAuthHeaders === 'function') {
+      try {
+        const fresh = await getAuthHeaders();
+        headers = { ...fresh, 'Content-Type': 'application/json' };
+      } catch (_) {}
+    }
     const res = await fetch('/api/support/chat', {
       method: 'POST',
       credentials: 'include',
-      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ message: question, page: '/dashboard?tab=storefront', user_email: localStorage.getItem('user_email') || '' })
+      headers,
+      body: JSON.stringify({
+        message: question,
+        history: historySnapshot,
+        page: '/dashboard?tab=storefront',
+        user_email: localStorage.getItem('user_email') || ''
+      })
     });
     const data = await res.json();
     const reply = data.reply || data.response || data.answer || data.message || 'Sorry, I could not generate a response right now.';
     const waitEl = document.getElementById(waitId);
-    if (waitEl) { waitEl.style.color = '#0f172a'; waitEl.innerHTML = sfEscape(reply).replace(/\n/g, '<br>'); }
+    if (waitEl) {
+      waitEl.classList.remove('w-fit');
+      waitEl.style.color = '#334155';
+      waitEl.innerHTML = _renderSfMarkdown(reply);
+    }
+    window.sfAiHistory.push({ role: 'user', content: question });
+    window.sfAiHistory.push({ role: 'assistant', content: reply });
+    if (window.sfAiHistory.length > 20) {
+      window.sfAiHistory = window.sfAiHistory.slice(-20);
+    }
   } catch (err) {
     const waitEl = document.getElementById(waitId);
     if (waitEl) { waitEl.style.color = '#be123c'; waitEl.textContent = 'Could not reach Zephyr Copilot right now.'; }

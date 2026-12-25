@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zephyr-cache-v1';
+const CACHE_NAME = 'zephyr-cache-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
