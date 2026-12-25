@@ -489,6 +489,20 @@
         {% endif %}
       </div>
       {% endif %}
+      {% if unlocked_tx.bump_items %}
+      <div class="rounded-2xl border border-indigo-400/30 bg-white/80 p-4 space-y-2.5 text-xs">
+        <div class="font-black text-indigo-900 uppercase tracking-wider text-[10px]">Included Order Bump Add-Ons</div>
+        <div class="space-y-2">
+          {% for bi in unlocked_tx.bump_items %}
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2">
+            <span class="font-bold text-slate-900">{{ bi.title }}</span>
+            <a href="{{ bi.download_url }}" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 keep-white text-white font-bold text-[11px] transition">Download Add-On ↓</a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      <div id="sfPostPurchaseUpsellWrap" class="hidden rounded-2xl border border-violet-300 bg-white/90 p-4 sm:p-5 space-y-3 text-slate-900"></div>
     </div>
     {% endif %}
 
@@ -751,6 +765,9 @@
         <div id="cmCouponStatus" class="hidden text-[11px] font-semibold"></div>
       </div>
 
+      <!-- Order Bumps (Server-Verified 1-Click Add-Ons) -->
+      <div id="cmBumpsContainer" class="hidden space-y-2"></div>
+
       <div id="cmErrorBox" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-300 font-semibold"></div>
 
       <!-- Free Unlock Action -->
@@ -844,6 +861,9 @@
     let activeCategory = 'ALL';
     let activeProduct = null;
     let appliedCoupon = null;
+    let activeCheckoutBumps = [];
+    let selectedBumpOfferIds = new Set();
+    let activeUpsellOffer = null;
 
     // Client-side timezone & locale refinement for geo-smart routing (IN default)
     (function refineRegion() {
@@ -931,13 +951,35 @@
       box.classList.remove('hidden');
     }
 
-    function openCheckoutModal(fileId) {
-      const prod = STORE_PRODUCTS.find(p => p.id === fileId);
+    function openCheckoutModal(fileId, upsellOffer) {
+      let prod = STORE_PRODUCTS.find(p => p.id === fileId);
+      activeUpsellOffer = upsellOffer || null;
+      if (!prod && activeUpsellOffer) {
+        prod = {
+          id: activeUpsellOffer.offer_product_id,
+          title: activeUpsellOffer.offer_product_title || activeUpsellOffer.headline,
+          filename: activeUpsellOffer.offer_product_title || 'Special Offer',
+          category: activeUpsellOffer.badge_text || 'One-Time Offer',
+          ext: activeUpsellOffer.offer_product_ext || 'FILE',
+          size_label: 'Special Offer',
+          description: activeUpsellOffer.description || '',
+          price_currency: activeUpsellOffer.currency || 'USD',
+          price_usd: Number(activeUpsellOffer.offer_usd || 0),
+          price_inr: Number(activeUpsellOffer.offer_inr || 0),
+          native_label: activeUpsellOffer.offer_label,
+          paypal_currency: (String(activeUpsellOffer.currency || 'USD').toUpperCase() === 'INR') ? 'USD' : String(activeUpsellOffer.currency || 'USD').toUpperCase(),
+          paypal_label: `$${Number(activeUpsellOffer.offer_usd || 0).toFixed(2)} USD`,
+          paypal_eligible: Number(activeUpsellOffer.offer_usd || 0) >= 1.0,
+          is_free: Number(activeUpsellOffer.offer_price || 0) <= 0
+        };
+      }
       if (!prod) return;
       activeProduct = prod;
       appliedCoupon = null;
+      activeCheckoutBumps = [];
+      selectedBumpOfferIds = new Set();
 
-      document.getElementById('cmCategory').textContent = prod.category || 'Digital Product';
+      document.getElementById('cmCategory').textContent = activeUpsellOffer ? (activeUpsellOffer.badge_text || 'ONE-TIME OFFER') : (prod.category || 'Digital Product');
       document.getElementById('cmTitle').textContent = prod.title || prod.filename;
       document.getElementById('cmMeta').textContent = `${prod.ext} • ${prod.size_label}`;
       const descEl = document.getElementById('cmDesc');
@@ -947,6 +989,8 @@
       document.getElementById('cmCouponInput').value = '';
       document.getElementById('cmCouponStatus').classList.add('hidden');
       document.getElementById('cmUnlockedBox').classList.add('hidden');
+      const _bumpsBox = document.getElementById('cmBumpsContainer');
+      if (_bumpsBox) { _bumpsBox.classList.add('hidden'); _bumpsBox.innerHTML = ''; }
       const _extBox = document.getElementById('cmDeliveryExtras');
       if (_extBox) _extBox.classList.add('hidden');
       showCmError('');
@@ -956,6 +1000,72 @@
       const modal = document.getElementById('checkoutModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+
+      if (!activeUpsellOffer && STORE_META.handle) {
+        loadCheckoutOrderBumps(prod.id);
+      }
+    }
+
+    function _sfEsc(val) {
+      return String(val == null ? '' : val).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    async function loadCheckoutOrderBumps(productId) {
+      const box = document.getElementById('cmBumpsContainer');
+      if (!box) return;
+      try {
+        const res = await fetch(`/api/public/upsells/checkout?creator=${encodeURIComponent(STORE_META.handle)}&product_id=${encodeURIComponent(productId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const offers = Array.isArray(data.offers) ? data.offers : [];
+        if (!activeProduct || activeProduct.id !== productId || !offers.length) return;
+        activeCheckoutBumps = offers;
+        renderCheckoutOrderBumps();
+        offers.forEach(o => {
+          fetch(`/api/public/upsells/${encodeURIComponent(o.id)}/view`, { method: 'POST' }).catch(() => {});
+        });
+      } catch (_) {}
+    }
+
+    function renderCheckoutOrderBumps() {
+      const box = document.getElementById('cmBumpsContainer');
+      if (!box) return;
+      if (!activeCheckoutBumps.length) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = activeCheckoutBumps.map(o => {
+        const checked = selectedBumpOfferIds.has(Number(o.id));
+        const origTxt = buyerRegion === 'IN' ? `₹${Number(o.original_inr || 0).toFixed(0)}` : `$${Number(o.original_usd || 0).toFixed(2)}`;
+        const offerTxt = buyerRegion === 'IN' ? `₹${Number(o.offer_inr || 0).toFixed(0)}` : `$${Number(o.offer_usd || 0).toFixed(2)}`;
+        return `
+          <label class="block rounded-2xl p-3 cursor-pointer transition border-2" style="background: ${checked ? '#eef2ff' : '#fffbeb'}; border-style: dashed; border-color: ${checked ? '#4f46e5' : '#f59e0b'}; color: #0f172a;">
+            <div class="flex items-start gap-2.5">
+              <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOrderBump(${Number(o.id)})" class="mt-0.5 w-4 h-4 accent-indigo-600 shrink-0 cursor-pointer">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider" style="background: #fef3c7; color: #92400e;">${_sfEsc(o.badge_text || 'ONE-TIME OFFER')}</span>
+                  <span class="font-mono text-[11px] font-black" style="color: #4338ca;">
+                    <span class="line-through mr-1" style="color: #94a3b8;">${origTxt}</span>${offerTxt}
+                  </span>
+                </div>
+                <div class="text-xs font-black leading-snug" style="color: #0f172a;">${_sfEsc(o.headline)}</div>
+                ${o.description ? `<div class="text-[11px] leading-snug" style="color: #475569;">${_sfEsc(o.description)}</div>` : ''}
+              </div>
+            </div>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleOrderBump(offerId) {
+      const id = Number(offerId);
+      if (selectedBumpOfferIds.has(id)) selectedBumpOfferIds.delete(id);
+      else selectedBumpOfferIds.add(id);
+      renderCheckoutOrderBumps();
+      updateModalPricingAndButtons();
     }
 
     function closeCheckoutModal() {
@@ -979,15 +1089,29 @@
       const baseNativeLabel = activeProduct.native_label || (nativeCurr === 'INR' ? `₹${baseInr}` : `$${baseUsd.toFixed(2)}`);
       const basePpLabel = activeProduct.paypal_label || `$${baseUsd.toFixed(2)} USD`;
 
-      const finalUsd = appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd;
-      const finalInr = appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr;
-      const finalPpCurr = String((appliedCoupon ? appliedCoupon.paypal_currency : activeProduct.paypal_currency) || 'USD').toUpperCase();
-      const finalPpLabel = appliedCoupon ? (appliedCoupon.paypal_label || `$${finalUsd.toFixed(2)} USD`) : basePpLabel;
-      const finalNativeLabel = appliedCoupon ? (appliedCoupon.final_native_label || finalPpLabel) : baseNativeLabel;
-      const paypalEligible = appliedCoupon
-        ? Boolean(appliedCoupon.paypal_eligible)
-        : (activeProduct.paypal_eligible !== undefined ? Boolean(activeProduct.paypal_eligible) : (finalUsd >= 1.0));
-      const isFreeNow = activeProduct.is_free || (appliedCoupon ? Boolean(appliedCoupon.is_free_now) : (finalUsd <= 0 && finalInr <= 0));
+      let bumpAddUsd = 0;
+      let bumpAddInr = 0;
+      activeCheckoutBumps.forEach(o => {
+        if (selectedBumpOfferIds.has(Number(o.id))) {
+          bumpAddUsd += Number(o.offer_usd || 0);
+          bumpAddInr += Number(o.offer_inr || 0);
+        }
+      });
+
+      const finalUsd = (appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd) + bumpAddUsd;
+      const finalInr = (appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr) + bumpAddInr;
+      const hasBumpsSelected = selectedBumpOfferIds.size > 0;
+      const finalPpCurr = hasBumpsSelected ? 'USD' : String((appliedCoupon ? appliedCoupon.paypal_currency : activeProduct.paypal_currency) || 'USD').toUpperCase();
+      const finalPpLabel = hasBumpsSelected
+        ? `$${finalUsd.toFixed(2)} USD`
+        : (appliedCoupon ? (appliedCoupon.paypal_label || `$${finalUsd.toFixed(2)} USD`) : basePpLabel);
+      const finalNativeLabel = hasBumpsSelected
+        ? (nativeCurr === 'INR' ? `₹${finalInr.toFixed(0)}` : `$${finalUsd.toFixed(2)} USD`)
+        : (appliedCoupon ? (appliedCoupon.final_native_label || finalPpLabel) : baseNativeLabel);
+      const paypalEligible = hasBumpsSelected
+        ? (finalUsd >= 1.0)
+        : (appliedCoupon ? Boolean(appliedCoupon.paypal_eligible) : (activeProduct.paypal_eligible !== undefined ? Boolean(activeProduct.paypal_eligible) : (finalUsd >= 1.0)));
+      const isFreeNow = !hasBumpsSelected && (activeProduct.is_free || (appliedCoupon ? Boolean(appliedCoupon.is_free_now) : (finalUsd <= 0 && finalInr <= 0)));
 
       const fmtInr = n => {
         const num = Number(n || 0);
@@ -1009,7 +1133,7 @@
         return;
       }
 
-      couponWrap.classList.remove('hidden');
+      couponWrap.classList.toggle('hidden', Boolean(activeUpsellOffer));
       freeActions.classList.add('hidden');
       paidActions.classList.remove('hidden');
       finalEl.textContent = buyerRegion === 'IN'
@@ -1221,8 +1345,10 @@
             file_id: activeProduct.id,
             buyer_email: email,
             gateway,
-            coupon_code: appliedCoupon ? appliedCoupon.code : '',
-            ref_code: getStoredRefCode()
+            coupon_code: (!activeUpsellOffer && appliedCoupon) ? appliedCoupon.code : '',
+            ref_code: getStoredRefCode(),
+            bump_offer_ids: activeUpsellOffer ? [] : Array.from(selectedBumpOfferIds),
+            upsell_offer_id: activeUpsellOffer ? Number(activeUpsellOffer.id) : null
           })
         });
 
@@ -1409,6 +1535,52 @@
       const targetProd = STORE_META.preselect_product || new URLSearchParams(window.location.search).get('product');
       if (targetProd) {
         setTimeout(() => openCheckoutModal(targetProd), 120);
+      }
+
+      // Post-purchase upsell loader on verified unlock banner
+      if (STORE_META.unlocked_tx && STORE_META.unlocked_tx.file_id && STORE_META.handle) {
+        (async function loadPostPurchaseUpsell() {
+          const wrap = document.getElementById('sfPostPurchaseUpsellWrap');
+          if (!wrap) return;
+          try {
+            const tx = STORE_META.unlocked_tx;
+            const purchasedIds = [tx.file_id].concat((tx.bump_items || []).map(b => b.product_id)).filter(Boolean).join(',');
+            const res = await fetch(
+              `/api/public/upsells/post-purchase?creator=${encodeURIComponent(STORE_META.handle)}&product_id=${encodeURIComponent(tx.file_id)}&order_id=${encodeURIComponent(tx.tx_ref || tx.order_id || '')}&purchased_product_ids=${encodeURIComponent(purchasedIds)}`
+            );
+            if (!res.ok) return;
+            const data = await res.json();
+            const offers = Array.isArray(data.offers) ? data.offers : [];
+            if (!offers.length) return;
+            const offer = offers[0];
+            window._activePostPurchaseOffer = offer;
+            fetch(`/api/public/upsells/${encodeURIComponent(offer.id)}/view`, { method: 'POST' }).catch(() => {});
+            const origTxt = buyerRegion === 'IN' ? `₹${Number(offer.original_inr || 0).toFixed(0)}` : `$${Number(offer.original_usd || 0).toFixed(2)}`;
+            const offerTxt = buyerRegion === 'IN' ? `₹${Number(offer.offer_inr || 0).toFixed(0)}` : `$${Number(offer.offer_usd || 0).toFixed(2)}`;
+            wrap.innerHTML = `
+              <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="space-y-1 min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider" style="background: #ede9fe; color: #5b21b6;">${_sfEsc(offer.badge_text || 'SPECIAL ONE-TIME OFFER')}</span>
+                    ${Number(offer.discount_percent || 0) > 0 ? `<span class="text-[10px] font-mono font-bold" style="color: #059669;">Save ${Number(offer.discount_percent)}%</span>` : ''}
+                  </div>
+                  <div class="text-sm font-black" style="color: #0f172a;">${_sfEsc(offer.headline)}</div>
+                  ${offer.description ? `<p class="text-xs leading-snug" style="color: #475569;">${_sfEsc(offer.description)}</p>` : ''}
+                </div>
+                <div class="flex items-center gap-3 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
+                  <div class="text-right font-mono">
+                    <div class="text-[10px] line-through" style="color: #94a3b8;">${origTxt}</div>
+                    <div class="text-base font-black" style="color: #4338ca;">${offerTxt}</div>
+                  </div>
+                  <button type="button" onclick="openCheckoutModal(window._activePostPurchaseOffer.offer_product_id, window._activePostPurchaseOffer)" class="px-4 py-2.5 rounded-xl font-black text-xs keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #ffffff;">
+                    Claim Offer →
+                  </button>
+                </div>
+              </div>
+            `;
+            wrap.classList.remove('hidden');
+          } catch (_) {}
+        })();
       }
     });
   </script>

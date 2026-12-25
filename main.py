@@ -8459,6 +8459,10 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                         )
                 promoted_store_tx = tx_ref
                 try:
+                    record_upsell_conversions_sync(cursor, dict(newly_paid), get_currency_rates_per_usd())
+                except Exception as _ue:
+                    print(f"[UPSELL CONV NOTICE]: {_ue}", flush=True)
+                try:
                     _wh_emit_order_paid(dict(newly_paid), tx_ref, provider_ref)
                 except Exception:
                     pass
@@ -11765,6 +11769,30 @@ async def unpublish_storefront_product(file_id: str, request: Request):
             body = await request.json()
             if isinstance(body, dict):
                 explicit_uid = body.get("user_id")
+        except Exception:
+            explicit_uid = None
+
+    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
+    uid = str(user_dict["user_id"])
+    ident_keys = _user_ident_keys(user_dict, explicit_uid or "")
+
+    def _unpublish_sync():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                UPDATE drive_files
+                SET is_listed = FALSE
+                WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
+                RETURNING id
+                """,
+                (str(file_id), ident_keys),
+            )
+            row = cursor.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
+            conn.commit()
             return str(row["id"])
         except HTTPException:
             conn.rollback()
@@ -12187,6 +12215,7 @@ async def public_creator_storefront(request: Request, handle: str):
             try:
                 cursor.execute("""
                     SELECT o.id, o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                           o.upsell_items_json,
                            COALESCE(o.download_count, 0) AS download_count,
                            o.download_expires_at, o.esign_signed_at, o.esign_signer_name,
                            COALESCE(df.product_title, df.filename, 'Your Download') AS product_title,
@@ -12206,6 +12235,21 @@ async def public_creator_storefront(request: Request, handle: str):
 
         u_row = await asyncio.to_thread(_lookup_unlocked_tx, q_tx_ref, store["user_id"])
         if u_row:
+            _bump_items_out = []
+            try:
+                _raw_bumps = json.loads(str(u_row.get("upsell_items_json") or "[]"))
+                if isinstance(_raw_bumps, list):
+                    for _bi in _raw_bumps:
+                        if isinstance(_bi, dict) and _bi.get("product_id"):
+                            _bpid = str(_bi["product_id"])
+                            _bump_items_out.append({
+                                "offer_id": _bi.get("offer_id"),
+                                "product_id": _bpid,
+                                "title": str(_bi.get("title") or "Bonus Add-On"),
+                                "download_url": f"/api/store/download/{urllib.parse.quote(_bpid)}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
+                            })
+            except Exception:
+                _bump_items_out = []
             unlocked_tx = {
                 "order_id": u_row.get("id"),
                 "tx_ref": u_row["tx_ref"],
@@ -12214,6 +12258,7 @@ async def public_creator_storefront(request: Request, handle: str):
                 "amount": round(float(u_row.get("amount") or 0.0), 2),
                 "currency": str(u_row.get("currency") or "USD").upper(),
                 "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
+                "bump_items": _bump_items_out,
                 "delivery_access_url": str(u_row.get("delivery_access_url") or "").strip(),
                 "delivery_notes": str(u_row.get("delivery_notes") or "").strip(),
                 "sha256_hash": str(u_row.get("sha256_hash") or "").strip().lower(),
@@ -12597,17 +12642,23 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     buyer_email = str(payload.get("buyer_email") or "").strip().lower()
     raw_coupon = str(payload.get("coupon_code") or payload.get("promo_code") or "").strip().upper()
     preferred_gateway = str(payload.get("gateway") or "").strip().lower()
+    raw_bump_ids = payload.get("bump_offer_ids") if isinstance(payload.get("bump_offer_ids"), list) else []
+    raw_upsell_offer_id = payload.get("upsell_offer_id")
 
     if not file_id:
         raise HTTPException(status_code=400, detail="Missing product file_id.")
     if not buyer_email or "@" not in buyer_email or "." not in buyer_email.split("@")[-1]:
         raise HTTPException(status_code=400, detail="Please enter a valid email address for receipt & download delivery.")
 
+    rates = await asyncio.to_thread(get_currency_rates_per_usd)
+    verified_bumps = []
+    verified_pp_upsell = None
     conn = get_db()
     cursor = conn.cursor()
     try:
         cursor.execute("""
             SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.price_currency, df.base_price, df.is_free_lead_magnet,
+                   df.download_link_expiry_hours,
                    u.email AS creator_email, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
                    u.payout_method, u.payout_details, u.stripe_payouts_enabled,
                    u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
@@ -12618,29 +12669,47 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
             LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
-            WHERE df.id::text = %s::text AND df.is_listed = TRUE
+            WHERE df.id::text = %s::text AND (df.is_listed = TRUE OR %s IS NOT NULL)
             LIMIT 1
-        """, (file_id,))
+        """, (file_id, str(raw_upsell_offer_id) if raw_upsell_offer_id not in (None, "") else None))
         row = cursor.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Product not found.")
 
         row_dict = dict(row)
+        creator_ident_keys = _user_ident_keys(row_dict)
         price_currency, base_price, _, is_free_item = _extract_product_pricing(row_dict)
-        coupon = validate_promo_for_file(cursor, row_dict["user_id"], raw_coupon, file_id) if raw_coupon else None
-        final_native = 0.0 if is_free_item else _compute_discounted_amount(base_price, coupon, price_currency)
+
+        # Server-verified post-purchase upsell discount (never trusts client amounts)
+        if raw_upsell_offer_id not in (None, ""):
+            verified_pp_upsell = resolve_verified_post_purchase_upsell(
+                cursor, creator_ident_keys, raw_upsell_offer_id, file_id, rates
+            )
+            if not verified_pp_upsell:
+                raise HTTPException(status_code=400, detail="Selected special offer is no longer active.")
+            final_native = 0.0 if is_free_item else float(verified_pp_upsell["offer_price"])
+            coupon = None
+        else:
+            coupon = validate_promo_for_file(cursor, row_dict["user_id"], raw_coupon, file_id) if raw_coupon else None
+            final_native = 0.0 if is_free_item else _compute_discounted_amount(base_price, coupon, price_currency)
+            if raw_bump_ids:
+                verified_bumps = resolve_verified_checkout_bumps(
+                    cursor, creator_ident_keys, file_id, raw_bump_ids, rates
+                )
     finally:
         conn.close()
 
-    # If free or 100% discounted by coupon, route directly to free unlock
-    if final_native <= 0.0:
+    bump_total_usd = round(sum(float(b.get("amount_usd") or 0.0) for b in verified_bumps), 2)
+    bump_total_inr = round(sum(float(b.get("amount_inr") or 0.0) for b in verified_bumps), 2)
+
+    # If free or 100% discounted by coupon AND no paid bumps attached, route directly to free unlock
+    if final_native <= 0.0 and bump_total_usd <= 0.0 and bump_total_inr <= 0.0:
         return await store_free_unlock(request, {
             "file_id": file_id,
             "buyer_email": buyer_email,
             "coupon_code": raw_coupon,
         }, background_tasks)
 
-    rates = await asyncio.to_thread(get_currency_rates_per_usd)
     payout = _extract_creator_payout_summary(row_dict)
     if not payout["is_paid_tier"]:
         raise HTTPException(
@@ -12674,22 +12743,30 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
         active_gateway = payout["payout_method"]
 
     # Zero-drift settlement: exact INR on Cashfree, exact native PayPal currency on PayPal
+    # Server-verified order bumps are added cleanly in the settlement currency.
     if active_gateway == "cashfree":
         if price_currency == "INR":
-            charge_amount = round(final_native, 2)
+            base_charge = round(final_native, 2)
         else:
-            charge_amount = round(max(1.0, _convert_between_currencies(final_native, price_currency, "INR", rates)), 2)
+            base_charge = round(_convert_between_currencies(final_native, price_currency, "INR", rates), 2) if final_native > 0 else 0.0
+        charge_amount = round(max(1.0, base_charge + bump_total_inr), 2)
         charge_currency = "INR"
         if charge_amount < 1.0:
             raise HTTPException(status_code=400, detail="Minimum Cashfree charge is ₹1.00 INR.")
     else:
         if price_currency in PAYPAL_GLOBAL_CURRENCIES:
             charge_currency = price_currency
-            charge_amount = _round_currency_amount(final_native, price_currency)
-            paypal_usd_amount = _convert_between_currencies(charge_amount, price_currency, "USD", rates)
+            base_charge = _round_currency_amount(final_native, price_currency) if final_native > 0 else 0.0
+            bump_in_charge = sum(
+                _convert_between_currencies(float(b["offer_price"]), str(b["currency"]), charge_currency, rates)
+                for b in verified_bumps
+            )
+            charge_amount = _round_currency_amount(base_charge + bump_in_charge, charge_currency)
+            paypal_usd_amount = _convert_between_currencies(charge_amount, charge_currency, "USD", rates)
         else:
             charge_currency = "USD"
-            charge_amount = round(_convert_between_currencies(final_native, "INR", "USD", rates), 2)
+            base_charge = round(_convert_between_currencies(final_native, "INR", "USD", rates), 2) if final_native > 0 else 0.0
+            charge_amount = round(base_charge + bump_total_usd, 2)
             paypal_usd_amount = charge_amount
         if paypal_usd_amount < 1.00:
             raise HTTPException(
@@ -12698,11 +12775,15 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             )
 
     prod_title = row_dict.get("product_title") or row_dict.get("filename") or "Digital Download"
+    if verified_bumps:
+        item_label = f"{prod_title} + {len(verified_bumps)} add-on{'s' if len(verified_bumps) > 1 else ''}"[:180]
+    else:
+        item_label = prod_title
     escrow_result = await create_escrow_checkout({
         "creator_user_id": row_dict["user_id"],
         "creator_email": row_dict.get("creator_email") or "",
         "file_id": file_id,
-        "file_name": prod_title,
+        "file_name": item_label,
         "price_usd": charge_amount,
         "currency": charge_currency,
         "gateway": active_gateway,
@@ -12720,21 +12801,24 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     ref_code_val = str(payload.get("ref_code") or request.cookies.get("zephyr_ref") or "").strip().upper()[:64] or None
     exp_hours = int(row_dict.get("download_link_expiry_hours") or 168)
     dl_expires_at = (datetime.utcnow() + timedelta(hours=exp_hours)) if exp_hours > 0 else None
+    bump_ids_json = json.dumps([int(b["offer_id"]) for b in verified_bumps])
+    upsell_items_json = json.dumps(verified_bumps)
+    pp_offer_id_val = int(verified_pp_upsell["offer_id"]) if verified_pp_upsell else None
     try:
         cursor.execute("""
             INSERT INTO store_leads_orders (
                 creator_user_id, seller_id, seller_email, store_handle, store_name,
                 file_id, item_title, buyer_email, gateway, payment_provider,
                 amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
-                ref_code, download_expires_at
+                ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s)
             ON CONFLICT (tx_ref) DO NOTHING
-        """.replace("'pending', FALSE, FALSE, %s, %s)", "%s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s)"), (
+        """, (
             row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
-            file_id, prod_title, buyer_email, active_gateway, active_gateway,
+            file_id, item_label, buyer_email, active_gateway, active_gateway,
             charge_amount, charge_currency, coupon["code"] if coupon else None,
-            tx_ref, unlock_token, ref_code_val, dl_expires_at
+            tx_ref, unlock_token, ref_code_val, dl_expires_at, upsell_items_json, bump_ids_json, pp_offer_id_val
         ))
         conn.commit()
     except Exception:
@@ -12813,6 +12897,10 @@ async def storefront_paid_return_download(
                         if c_row and _increment_coupon_atomic(cursor, c_row["id"], newly_paid["creator_user_id"]):
                             cursor.execute("UPDATE store_leads_orders SET coupon_counted = TRUE WHERE id::text = %s::text", (newly_paid["id"],))
                     _record_affiliate_conversion_sync(cursor, dict(newly_paid), str(newly_paid["creator_user_id"]))
+                    try:
+                        record_upsell_conversions_sync(cursor, dict(newly_paid), get_currency_rates_per_usd())
+                    except Exception as _ue:
+                        print(f"[UPSELL CONV NOTICE]: {_ue}", flush=True)
                     conn.commit()
                     try:
                         _wh_emit_order_paid(dict(newly_paid), clean_tx, "")
@@ -12871,18 +12959,20 @@ async def store_authorized_download(file_id: str, tx_ref: str = "", token: str =
             cursor.execute("""
                 SELECT id, tx_ref, creator_user_id, buyer_email, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
-                WHERE file_id::text = %s::text AND unlock_token = %s AND status IN ('paid', 'completed')
+                WHERE unlock_token = %s AND status IN ('paid', 'completed')
+                  AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s)
                 LIMIT 1
-            """, (file_id, token.strip()))
+            """, (token.strip(), file_id, f'%"product_id": "{file_id}"%'))
             order_row = cursor.fetchone()
             authorized = order_row is not None
         if not authorized and tx_ref:
             cursor.execute("""
                 SELECT id, tx_ref, creator_user_id, buyer_email, COALESCE(download_count, 0) AS download_count, download_expires_at, esign_signed_at
                 FROM store_leads_orders
-                WHERE tx_ref = %s AND file_id::text = %s::text AND status IN ('paid', 'completed')
+                WHERE tx_ref = %s AND status IN ('paid', 'completed')
+                  AND (file_id::text = %s::text OR COALESCE(upsell_items_json, '[]') LIKE %s)
                 LIMIT 1
-            """, (tx_ref.strip(), file_id))
+            """, (tx_ref.strip(), file_id, f'%"product_id": "{file_id}"%'))
             order_row = cursor.fetchone()
             if order_row:
                 authorized = True
@@ -14238,6 +14328,13 @@ async def save_storefront_domain_and_pixels(request: Request, payload: dict):
 from routers.store_onboarding import init_store_onboarding_db, create_store_onboarding_router
 from routers.store_settings import init_store_settings_db, create_store_settings_router
 from routers.public_api import create_public_api_router
+from routers.upsells import (
+    init_upsells_db,
+    create_upsells_router,
+    resolve_verified_checkout_bumps,
+    resolve_verified_post_purchase_upsell,
+    record_upsell_conversions_sync,
+)
 from services.webhook_dispatcher import emit_webhook_event
 
 
@@ -14265,6 +14362,7 @@ def _wh_emit_order_paid(order_row: dict, tx_ref: str, provider_ref: str = "") ->
 
 init_store_onboarding_db(get_db)
 init_store_settings_db(get_db)
+init_upsells_db(get_db)
 
 _STORE_ROUTER_DEPS = {
     "get_db": get_db,
@@ -14278,11 +14376,13 @@ _STORE_ROUTER_DEPS = {
     "payout_summary": _extract_creator_payout_summary,
     "invalidate_store_cache": _invalidate_store_cache_by_handle,
     "sanitize_url": _sanitize_external_url,
+    "get_currency_rates": get_currency_rates_per_usd,
 }
 
 app.include_router(create_store_onboarding_router(_STORE_ROUTER_DEPS))
 app.include_router(create_store_settings_router(_STORE_ROUTER_DEPS))
 app.include_router(create_public_api_router(_STORE_ROUTER_DEPS))
+app.include_router(create_upsells_router(_STORE_ROUTER_DEPS))
 
 
 @app.get("/store-setup", response_class=HTMLResponse)

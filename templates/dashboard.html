@@ -2008,20 +2008,133 @@ body {
           </div>
 
           <!-- VIEW: SPRINT 2 MARKETING PREVIEWS -->
-          <div data-sf-view-panel="upsells" class="sf-card hidden rounded-3xl p-7 space-y-4 text-center" style="background: #ffffff; border: 1px solid #e2e8f0;">
-            <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <div data-sf-view-panel="upsells" class="hidden space-y-5">
+            <!-- Header -->
+            <div class="sf-card rounded-3xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.10);">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-lg font-black" style="color: #0f172a;">Upsells &amp; Order Bumps</h3>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;">Live</span>
+                </div>
+                <p class="text-xs mt-0.5" style="color: #475569;">Add 1-click checkout order bumps and post-purchase one-time offers with server-verified pricing.</p>
+              </div>
+              <button type="button" onclick="window.loadStoreUpsells()" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
             </div>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Sprint 2 · Preview</span>
-            <h3 class="text-lg font-black" style="color: #0f172a;">Upsells &amp; Order Bumps</h3>
-            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Boost average order value with 1-click checkout order bumps and post-purchase upsells. Launching in Sprint 2.</p>
-            <div style="border-top: 1px solid #e2e8f0; margin: 0.5rem 0;"></div>
-            <ul class="text-xs space-y-2 max-w-md mx-auto text-left" style="color: #475569;">
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>One-click checkout order bumps</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Post-purchase upsell funnels</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>AOV analytics &amp; revenue lift</span></li>
-            </ul>
-            <button type="button" onclick="switchSfView('discounts')" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Use Promo Codes Now</button>
+
+            <!-- 4 KPI Summary Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Active Offers</div>
+                <div id="sfUpKpiActive" class="text-2xl font-black mt-1" style="color: #0f172a;">0</div>
+                <div id="sfUpKpiTotalSub" class="text-[11px] mt-0.5" style="color: #64748b;">0 total created</div>
+              </div>
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Offer Views</div>
+                <div id="sfUpKpiViews" class="text-2xl font-black mt-1" style="color: #0f172a;">0</div>
+                <div class="text-[11px] mt-0.5" style="color: #64748b;">Checkout &amp; receipt</div>
+              </div>
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Conversions / Attach</div>
+                <div id="sfUpKpiConvs" class="text-2xl font-black mt-1" style="color: #4f46e5;">0</div>
+                <div id="sfUpKpiAttach" class="text-[11px] font-semibold mt-0.5" style="color: #4338ca;">0.0% attach rate</div>
+              </div>
+              <div class="sf-card rounded-2xl p-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Extra Revenue Added</div>
+                <div id="sfUpKpiRev" class="text-xl font-black mt-1 font-mono" style="color: #059669;">$0.00</div>
+                <div id="sfUpKpiAov" class="text-[11px] mt-0.5" style="color: #64748b;">₹0 INR · +0.0% AOV</div>
+              </div>
+            </div>
+
+            <!-- Create / Edit Offer Panel -->
+            <div class="sf-card rounded-3xl p-5 sm:p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0;">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+                <div class="flex items-center gap-2">
+                  <h4 id="sfUpFormTitle" class="text-sm font-black" style="color: #0f172a;">Create New Offer</h4>
+                  <span id="sfUpEditingBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold" style="background: #fef3c7; color: #92400e;">Editing</span>
+                </div>
+                <div class="flex gap-1.5">
+                  <button type="button" data-up-type="order_bump" onclick="window.setSfUpsellType('order_bump')" class="sf-up-type-btn px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer" style="background: #4f46e5; border: 1px solid #4f46e5; color: #ffffff;">Checkout Order Bump</button>
+                  <button type="button" data-up-type="post_purchase" onclick="window.setSfUpsellType('post_purchase')" class="sf-up-type-btn px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Post-Purchase Upsell</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 space-y-3 text-xs">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label for="sfUpTriggerSelect" class="block font-bold mb-1" style="color: #334155;">Trigger Product</label>
+                      <select id="sfUpTriggerSelect" onchange="window.updateSfUpsellPreview()" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <option value="">All Store Products</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="sfUpOfferSelect" class="block font-bold mb-1" style="color: #334155;">Offer Product</label>
+                      <select id="sfUpOfferSelect" onchange="window.updateSfUpsellPreview()" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <option value="">Select a product...</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label for="sfUpDiscountInput" class="block font-bold mb-1" style="color: #334155;">Discount % (0–95)</label>
+                      <input id="sfUpDiscountInput" type="number" min="0" max="95" step="1" value="30" oninput="window.updateSfUpsellPreview()" class="w-full rounded-xl px-3 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                      <div id="sfUpPricePreview" class="text-[11px] font-mono font-bold mt-1" style="color: #4338ca;">Select an offer product to preview price</div>
+                    </div>
+                    <div>
+                      <label for="sfUpBadgeInput" class="block font-bold mb-1" style="color: #334155;">Badge Text</label>
+                      <input id="sfUpBadgeInput" type="text" maxlength="60" value="ONE-TIME OFFER" oninput="window.updateSfUpsellPreview()" placeholder="ONE-TIME OFFER" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                    </div>
+                  </div>
+                  <div>
+                    <label for="sfUpHeadlineInput" class="block font-bold mb-1" style="color: #334155;">Headline</label>
+                    <input id="sfUpHeadlineInput" type="text" maxlength="160" oninput="window.updateSfUpsellPreview()" placeholder="Add the Bonus Preset Pack for 30% Off!" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <label for="sfUpDescInput" class="block font-bold mb-1" style="color: #334155;">Short Description</label>
+                    <textarea id="sfUpDescInput" rows="2" maxlength="600" oninput="window.updateSfUpsellPreview()" placeholder="One-click add-on delivered instantly with your order." class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+                  </div>
+                  <div id="sfUpFeedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    <button type="button" id="sfUpSaveBtn" onclick="window.saveSfUpsellOffer(this)" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Offer</button>
+                    <button type="button" id="sfUpCancelBtn" onclick="window.cancelEditSfUpsell()" class="hidden px-4 py-2.5 rounded-xl font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">Cancel Edit</button>
+                  </div>
+                </div>
+
+                <!-- Live Checkout Preview -->
+                <div class="lg:col-span-5 space-y-2">
+                  <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Live Checkout Preview</div>
+                  <div id="sfUpLivePreviewCard" class="rounded-2xl p-4 space-y-2" style="background: #fffbeb; border: 2px dashed #f59e0b; color: #0f172a;">
+                    <div class="flex items-start gap-2.5">
+                      <input type="checkbox" checked disabled class="mt-0.5 w-4 h-4 accent-indigo-600 shrink-0">
+                      <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                          <span id="sfUpPrevBadge" class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase" style="background: #fef3c7; color: #92400e;">ONE-TIME OFFER</span>
+                          <span class="font-mono text-[11px] font-black" style="color: #4338ca;">
+                            <span id="sfUpPrevOrig" class="line-through mr-1" style="color: #94a3b8;">$20.00</span><span id="sfUpPrevFinal">$14.00</span>
+                          </span>
+                        </div>
+                        <div id="sfUpPrevHeadline" class="text-xs font-black leading-snug" style="color: #0f172a;">Add the Bonus Preset Pack for 30% Off!</div>
+                        <div id="sfUpPrevDesc" class="text-[11px] leading-snug" style="color: #475569;">One-click add-on delivered instantly with your order.</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="sfUpPrevPlacementNote" class="text-[11px] rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">
+                    Shown as a 1-click checkbox directly above the Pay button on checkout.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Your Offers List -->
+            <div class="sf-card rounded-3xl p-5 sm:p-6 space-y-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+              <div class="flex items-center justify-between gap-2 pb-2" style="border-bottom: 1px solid #e2e8f0;">
+                <h4 class="text-sm font-black" style="color: #0f172a;">Your Offers</h4>
+                <span id="sfUpListCount" class="text-[11px] font-mono font-bold" style="color: #64748b;">0 offers</span>
+              </div>
+              <div id="sfUpOffersList" class="space-y-2.5">
+                <div class="rounded-2xl p-6 text-center text-xs" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #64748b;">No offers yet. Create your first checkout order bump or post-purchase upsell above.</div>
+              </div>
+            </div>
           </div>
           <div data-sf-view-panel="cart-abandonment" class="sf-card hidden rounded-3xl p-7 space-y-4 text-center" style="background: #ffffff; border: 1px solid #e2e8f0;">
             <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe;">
@@ -11696,6 +11809,300 @@ async function rotateSfWebhookSecret() {
     document.addEventListener('DOMContentLoaded', populateDynamicUrlsAndSnippets);
   } else {
     populateDynamicUrlsAndSnippets();
+  }
+})();
+</script>
+<script>
+// Isolated Upsells & Order Bumps Manager (IIFE, zero top-level const/let)
+(function() {
+  var state = { offers: [], products: [], offerType: 'order_bump', editingId: null };
+
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function fmtMoney(amount, curr) {
+    var code = String(curr || 'USD').toUpperCase();
+    var symMap = { INR: '₹', USD: '$', EUR: '€', GBP: '£', CAD: 'C$', AUD: 'A$', SGD: 'S$', JPY: '¥' };
+    var sym = symMap[code] || (code + ' ');
+    var num = Number(amount || 0);
+    if (code === 'JPY' || code === 'HUF' || code === 'TWD' || (code === 'INR' && Math.abs(num - Math.round(num)) < 1e-6)) {
+      return sym + Math.round(num);
+    }
+    return sym + num.toFixed(2);
+  }
+
+  function showMsg(msg, isErr) {
+    var el = document.getElementById('sfUpFeedback');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.background = isErr ? '#ffe4e6' : '#dcfce7';
+    el.style.border = isErr ? '1px solid #fecdd3' : '1px solid #86efac';
+    el.style.color = isErr ? '#be123c' : '#166534';
+    el.classList.toggle('hidden', !msg);
+  }
+
+  window.setSfUpsellType = function(type) {
+    state.offerType = (type === 'post_purchase') ? 'post_purchase' : 'order_bump';
+    var btns = document.querySelectorAll('.sf-up-type-btn');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var active = b.getAttribute('data-up-type') === state.offerType;
+      b.style.background = active ? '#4f46e5' : '#f8fafc';
+      b.style.border = active ? '1px solid #4f46e5' : '1px solid #cbd5e1';
+      b.style.color = active ? '#ffffff' : '#334155';
+    }
+    var card = document.getElementById('sfUpLivePreviewCard');
+    var note = document.getElementById('sfUpPrevPlacementNote');
+    if (state.offerType === 'post_purchase') {
+      if (card) { card.style.background = '#f5f3ff'; card.style.border = '2px solid #8b5cf6'; }
+      if (note) note.textContent = 'Shown as a Special One-Time Offer card on the buyer receipt/unlock screen after payment.';
+    } else {
+      if (card) { card.style.background = '#fffbeb'; card.style.border = '2px dashed #f59e0b'; }
+      if (note) note.textContent = 'Shown as a 1-click checkbox directly above the Pay button on checkout.';
+    }
+    window.updateSfUpsellPreview();
+  };
+
+  window.updateSfUpsellPreview = function() {
+    var offerId = (document.getElementById('sfUpOfferSelect')?.value || '');
+    var disc = Math.max(0, Math.min(95, Number(document.getElementById('sfUpDiscountInput')?.value || 0)));
+    var badge = (document.getElementById('sfUpBadgeInput')?.value || '').trim() || 'ONE-TIME OFFER';
+    var headline = (document.getElementById('sfUpHeadlineInput')?.value || '').trim() || 'Add the Bonus Preset Pack for 30% Off!';
+    var desc = (document.getElementById('sfUpDescInput')?.value || '').trim() || 'One-click add-on delivered instantly with your order.';
+
+    var prod = null;
+    for (var i = 0; i < state.products.length; i++) {
+      if (String(state.products[i].id) === String(offerId)) { prod = state.products[i]; break; }
+    }
+    var orig = prod ? Number(prod.price || 0) : 20;
+    var curr = prod ? (prod.currency || 'USD') : 'USD';
+    var discPrice = orig * (1 - disc / 100);
+    var pricePrev = document.getElementById('sfUpPricePreview');
+    if (pricePrev) {
+      pricePrev.textContent = prod
+        ? (fmtMoney(orig, curr) + ' → ' + fmtMoney(discPrice, curr) + ' (' + disc + '% off)')
+        : 'Select an offer product to preview price';
+    }
+    var setT = function(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; };
+    setT('sfUpPrevBadge', badge);
+    setT('sfUpPrevOrig', fmtMoney(orig, curr));
+    setT('sfUpPrevFinal', fmtMoney(discPrice, curr));
+    setT('sfUpPrevHeadline', headline);
+    setT('sfUpPrevDesc', desc);
+  };
+
+  function renderDropdowns() {
+    var trig = document.getElementById('sfUpTriggerSelect');
+    var off = document.getElementById('sfUpOfferSelect');
+    if (!trig || !off) return;
+    var curTrig = trig.value;
+    var curOff = off.value;
+    trig.innerHTML = '<option value="">All Store Products</option>' + state.products.map(function(p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' (' + esc(p.price_label) + ')</option>';
+    }).join('');
+    off.innerHTML = '<option value="">Select a product...</option>' + state.products.map(function(p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' (' + esc(p.price_label) + ')</option>';
+    }).join('');
+    trig.value = curTrig;
+    off.value = curOff;
+  }
+
+  function renderKpis(summary) {
+    var s = summary || {};
+    var setT = function(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; };
+    setT('sfUpKpiActive', String(s.active_offers || 0));
+    setT('sfUpKpiTotalSub', String(s.total_offers || 0) + ' total created');
+    setT('sfUpKpiViews', String(s.total_views || 0));
+    setT('sfUpKpiConvs', String(s.total_conversions || 0));
+    setT('sfUpKpiAttach', Number(s.attach_rate_pct || 0).toFixed(1) + '% attach rate');
+    setT('sfUpKpiRev', '$' + Number(s.extra_revenue_usd || 0).toFixed(2));
+    setT('sfUpKpiAov', '₹' + Math.round(Number(s.extra_revenue_inr || 0)) + ' INR · +' + Number(s.aov_lift_pct || 0).toFixed(1) + '% AOV');
+  }
+
+  function renderOffers() {
+    var wrap = document.getElementById('sfUpOffersList');
+    var cnt = document.getElementById('sfUpListCount');
+    if (cnt) cnt.textContent = state.offers.length + (state.offers.length === 1 ? ' offer' : ' offers');
+    if (!wrap) return;
+    if (!state.offers.length) {
+      wrap.innerHTML = '<div class="rounded-2xl p-6 text-center text-xs" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #64748b;">No offers yet. Create your first checkout order bump or post-purchase upsell above.</div>';
+      return;
+    }
+    wrap.innerHTML = state.offers.map(function(o) {
+      var isBump = o.offer_type === 'order_bump';
+      var typeBadge = isBump
+        ? '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background:#fef3c7;color:#92400e;">Order Bump</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background:#ede9fe;color:#5b21b6;">Post-Purchase</span>';
+      var stateBadge = o.is_active
+        ? '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background:#dcfce7;color:#166534;">Active</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background:#e2e8f0;color:#475569;">Paused</span>';
+      return '<div class="rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="background:#f8fafc;border:1px solid #e2e8f0;">' +
+        '<div class="min-w-0 space-y-1">' +
+          '<div class="flex flex-wrap items-center gap-1.5">' + typeBadge + stateBadge +
+            '<span class="text-xs font-black" style="color:#0f172a;">' + esc(o.headline) + '</span>' +
+          '</div>' +
+          '<div class="text-[11px]" style="color:#475569;">' + esc(o.trigger_product_title) + ' → <strong style="color:#0f172a;">' + esc(o.offer_product_title) + '</strong> · <span class="font-mono"><span class="line-through" style="color:#94a3b8;">' + esc(o.original_label) + '</span> <strong style="color:#4338ca;">' + esc(o.offer_label) + '</strong> (' + Number(o.discount_percent || 0) + '% off)</span></div>' +
+          '<div class="text-[10px] font-mono" style="color:#64748b;">Views: ' + Number(o.views_count || 0) + ' · Conv: ' + Number(o.conversions_count || 0) + ' · Attach: ' + Number(o.attach_rate_pct || 0).toFixed(1) + '% · Rev: $' + Number(o.revenue_usd || 0).toFixed(2) + ' / ₹' + Math.round(Number(o.revenue_inr || 0)) + '</div>' +
+        '</div>' +
+        '<div class="flex flex-wrap items-center gap-1.5 shrink-0">' +
+          '<button type="button" onclick="window.toggleSfUpsellActive(' + Number(o.id) + ', ' + (o.is_active ? 'false' : 'true') + ')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#ffffff;border:1px solid #cbd5e1;color:#334155;">' + (o.is_active ? 'Pause' : 'Activate') + '</button>' +
+          '<button type="button" onclick="window.editSfUpsellOffer(' + Number(o.id) + ')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">Edit</button>' +
+          '<button type="button" onclick="window.deleteSfUpsellOffer(' + Number(o.id) + ')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#ffe4e6;border:1px solid #fecdd3;color:#be123c;">Delete</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  window.loadStoreUpsells = async function() {
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      if (!uid) return;
+      var res = await fetch('/api/store/upsells?user_id=' + encodeURIComponent(uid), {
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      var data = await _dashSafeJson(res, 'Could not load upsells');
+      state.offers = Array.isArray(data.offers) ? data.offers : [];
+      state.products = Array.isArray(data.products) ? data.products : [];
+      renderDropdowns();
+      renderKpis(data.summary);
+      renderOffers();
+      window.updateSfUpsellPreview();
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not load upsells.', true);
+    }
+  };
+
+  window.editSfUpsellOffer = function(id) {
+    var o = null;
+    for (var i = 0; i < state.offers.length; i++) {
+      if (Number(state.offers[i].id) === Number(id)) { o = state.offers[i]; break; }
+    }
+    if (!o) return;
+    state.editingId = o.id;
+    window.setSfUpsellType(o.offer_type);
+    document.getElementById('sfUpTriggerSelect').value = o.trigger_product_id || '';
+    document.getElementById('sfUpOfferSelect').value = o.offer_product_id || '';
+    document.getElementById('sfUpDiscountInput').value = String(o.discount_percent || 0);
+    document.getElementById('sfUpBadgeInput').value = o.badge_text || 'ONE-TIME OFFER';
+    document.getElementById('sfUpHeadlineInput').value = o.headline || '';
+    document.getElementById('sfUpDescInput').value = o.description || '';
+    document.getElementById('sfUpFormTitle').textContent = 'Edit Offer #' + o.id;
+    document.getElementById('sfUpEditingBadge').classList.remove('hidden');
+    document.getElementById('sfUpCancelBtn').classList.remove('hidden');
+    document.getElementById('sfUpSaveBtn').textContent = 'Update Offer';
+    window.updateSfUpsellPreview();
+    document.getElementById('sfUpFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  window.cancelEditSfUpsell = function() {
+    state.editingId = null;
+    document.getElementById('sfUpTriggerSelect').value = '';
+    document.getElementById('sfUpOfferSelect').value = '';
+    document.getElementById('sfUpDiscountInput').value = '30';
+    document.getElementById('sfUpBadgeInput').value = 'ONE-TIME OFFER';
+    document.getElementById('sfUpHeadlineInput').value = '';
+    document.getElementById('sfUpDescInput').value = '';
+    document.getElementById('sfUpFormTitle').textContent = 'Create New Offer';
+    document.getElementById('sfUpEditingBadge').classList.add('hidden');
+    document.getElementById('sfUpCancelBtn').classList.add('hidden');
+    document.getElementById('sfUpSaveBtn').textContent = 'Save Offer';
+    window.setSfUpsellType('order_bump');
+    showMsg('', false);
+  };
+
+  window.saveSfUpsellOffer = async function(btn) {
+    var targetBtn = btn || document.getElementById('sfUpSaveBtn');
+    var orig = targetBtn ? targetBtn.textContent : 'Save Offer';
+    showMsg('', false);
+    var trigVal = document.getElementById('sfUpTriggerSelect')?.value || '';
+    var offVal = document.getElementById('sfUpOfferSelect')?.value || '';
+    if (!offVal) { showMsg('Please select an offer product.', true); return; }
+    if (trigVal && trigVal === offVal) { showMsg('Offer product cannot be the same as the trigger product.', true); return; }
+    var headline = (document.getElementById('sfUpHeadlineInput')?.value || '').trim();
+    if (!headline) { showMsg('Please enter an offer headline.', true); return; }
+
+    if (targetBtn) { targetBtn.disabled = true; targetBtn.textContent = 'Saving...'; targetBtn.style.opacity = '0.7'; }
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var payload = {
+        user_id: uid,
+        offer_type: state.offerType,
+        trigger_product_id: trigVal || null,
+        offer_product_id: offVal,
+        discount_percent: Number(document.getElementById('sfUpDiscountInput')?.value || 0),
+        badge_text: (document.getElementById('sfUpBadgeInput')?.value || 'ONE-TIME OFFER').trim(),
+        headline: headline,
+        description: (document.getElementById('sfUpDescInput')?.value || '').trim()
+      };
+      var isEdit = state.editingId !== null;
+      var res = await fetch(isEdit ? ('/api/store/upsells/' + encodeURIComponent(state.editingId)) : '/api/store/upsells', {
+        method: isEdit ? 'PATCH' : 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify(payload)
+      });
+      await _dashSafeJson(res, 'Could not save offer');
+      window.cancelEditSfUpsell();
+      showMsg(isEdit ? '✓ Offer updated!' : '✓ Offer created and live on your storefront!', false);
+      await window.loadStoreUpsells();
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not save offer.', true);
+    } finally {
+      if (targetBtn) { targetBtn.disabled = false; targetBtn.textContent = state.editingId !== null ? 'Update Offer' : 'Save Offer'; targetBtn.style.opacity = ''; }
+    }
+  };
+
+  window.toggleSfUpsellActive = async function(id, nextActive) {
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/upsells/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid, is_active: Boolean(nextActive) })
+      });
+      await _dashSafeJson(res, 'Could not update offer');
+      await window.loadStoreUpsells();
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not update offer.', true);
+    }
+  };
+
+  window.deleteSfUpsellOffer = async function(id) {
+    if (!window.confirm('Delete this offer?')) return;
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/upsells/' + encodeURIComponent(id) + '?user_id=' + encodeURIComponent(uid), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      await _dashSafeJson(res, 'Could not delete offer');
+      if (Number(state.editingId) === Number(id)) window.cancelEditSfUpsell();
+      showMsg('Offer deleted.', false);
+      await window.loadStoreUpsells();
+    } catch (err) {
+      showMsg(err && err.message ? err.message : 'Could not delete offer.', true);
+    }
+  };
+
+  // Auto-load Upsells when creator opens the tab
+  if (typeof switchSfView === 'function') {
+    var _origSwitchSfView = switchSfView;
+    window.switchSfView = function(view) {
+      _origSwitchSfView(view);
+      if (String(view || '').trim().toLowerCase() === 'upsells') {
+        window.loadStoreUpsells();
+      }
+    };
   }
 })();
 </script>
