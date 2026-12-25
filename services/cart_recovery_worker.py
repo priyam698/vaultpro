@@ -127,8 +127,8 @@ def render_recovery_email_html(
 <body style="margin:0;padding:24px;background:#f6f5ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden;">
     <div style="background:#0e0b2b;padding:20px 24px;color:#ffffff;">
-      <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#a9a4cc;font-weight:700;">{safe_store}</div>
-      <div style="font-size:18px;font-weight:900;margin-top:4px;">Your cart is saved</div>
+      <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#c7d2fe;font-weight:700;">{safe_store}</div>
+      <div style="font-size:18px;font-weight:900;margin-top:4px;color:#ffffff;">Your cart is saved</div>
     </div>
     <div style="padding:24px;">
       {test_banner}

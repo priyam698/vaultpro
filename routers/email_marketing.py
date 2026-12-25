@@ -291,7 +291,7 @@ def render_broadcast_email_html(
         <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden;">
           <tr>
             <td style="background:#0e0b2b;padding:20px 24px;color:#ffffff;">
-              <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#a9a4cc;font-weight:700;">{safe_store}</div>
+              <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#c7d2fe;font-weight:700;">{safe_store}</div>
               <div style="font-size:18px;font-weight:900;margin-top:4px;color:#ffffff;">New Update From Our Store</div>
             </td>
           </tr>
@@ -325,6 +325,25 @@ def render_broadcast_email_html(
 </html>"""
 
 
+def _row_to_dict(cursor, row: Any) -> Dict[str, Any]:
+    """Safely converts either a RealDictRow/dict OR a plain tuple row to a dict."""
+    if row is None:
+        return {}
+    if isinstance(row, dict) or hasattr(row, "keys"):
+        return dict(row)
+    desc = getattr(cursor, "description", None) or []
+    cols = [d[0] for d in desc]
+    if cols and len(cols) == len(row):
+        return dict(zip(cols, row))
+    return {}
+
+
+def _rows_to_dicts(cursor, rows: Any) -> List[Dict[str, Any]]:
+    if not rows:
+        return []
+    return [_row_to_dict(cursor, r) for r in rows]
+
+
 def _sync_audience_from_orders(cursor, canonical_uid: str, ident_keys: List[str]) -> None:
     """
     Merges paid buyers & $0 lead-magnet unlockers from store_leads_orders into store_email_subscribers.
@@ -340,15 +359,15 @@ def _sync_audience_from_orders(cursor, canonical_uid: str, ident_keys: List[str]
             OR LOWER(COALESCE(seller_id, '')) = ANY(%s)
             OR LOWER(COALESCE(seller_email, '')) = ANY(%s)
         )
-          AND COALESCE(buyer_email, '') LIKE '%@%'
+          AND POSITION('@' IN COALESCE(buyer_email, '')) > 0
           AND LOWER(COALESCE(status, '')) IN ('paid', 'completed')
         GROUP BY LOWER(buyer_email)
         """,
         (ident_keys, ident_keys, ident_keys),
     )
-    rows = cursor.fetchall() or []
+    rows = _rows_to_dicts(cursor, cursor.fetchall())
     for r in rows:
-        email = str(r["email"] or "").strip().lower()
+        email = str(r.get("email") or "").strip().lower()
         if not _EMAIL_RE.match(email):
             continue
         src = "paid_buyer" if bool(r.get("is_paid")) else "lead_magnet"
@@ -440,7 +459,7 @@ def _resolve_segment_recipients(
             """,
             (ident_keys, ident_keys, ident_keys, ident_keys, pid, f"%{pid}%"),
         )
-    return [dict(r) for r in (cursor.fetchall() or [])]
+    return _rows_to_dicts(cursor, cursor.fetchall())
 
 
 def _public_base_url(request: Request) -> str:
@@ -556,9 +575,9 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
             "SELECT handle, display_name FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
             (ident_keys,),
         )
-        cs = cursor.fetchone()
-        handle = str((cs or {}).get("handle") or "").strip().lstrip("@")
-        store_name = str((cs or {}).get("display_name") or user_dict.get("brand_title") or (f"@{handle}" if handle else "Zephyr Store"))
+        cs = _row_to_dict(cursor, cursor.fetchone())
+        handle = str(cs.get("handle") or "").strip().lstrip("@")
+        store_name = str(cs.get("display_name") or user_dict.get("brand_title") or (f"@{handle}" if handle else "Zephyr Store"))
         store_url = f"{base_url}/store/@{handle}" if handle else base_url
         return handle, store_name, store_url
 
@@ -611,17 +630,17 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
             cur.execute(
                 """
                 SELECT
-                    COUNT(*) FILTER (WHERE status = 'subscribed') AS active_subs,
-                    COUNT(*) FILTER (WHERE status = 'subscribed' AND source = 'paid_buyer') AS paid_buyers,
-                    COUNT(*) FILTER (WHERE status = 'subscribed' AND source = 'lead_magnet') AS lead_magnets,
-                    COUNT(*) FILTER (WHERE status = 'subscribed' AND source IN ('manual', 'csv_import')) AS manual_leads,
-                    COUNT(*) FILTER (WHERE status = 'unsubscribed') AS unsubscribed
+                    COALESCE(COUNT(*) FILTER (WHERE status = 'subscribed'), 0) AS active_subs,
+                    COALESCE(COUNT(*) FILTER (WHERE status = 'subscribed' AND source = 'paid_buyer'), 0) AS paid_buyers,
+                    COALESCE(COUNT(*) FILTER (WHERE status = 'subscribed' AND source = 'lead_magnet'), 0) AS lead_magnets,
+                    COALESCE(COUNT(*) FILTER (WHERE status = 'subscribed' AND source IN ('manual', 'csv_import')), 0) AS manual_leads,
+                    COALESCE(COUNT(*) FILTER (WHERE status = 'unsubscribed'), 0) AS unsubscribed
                 FROM store_email_subscribers
                 WHERE LOWER(user_id) = ANY(%s)
                 """,
                 (ident_keys,),
             )
-            sub_stats = dict(cur.fetchone() or {})
+            sub_stats = _row_to_dict(cur, cur.fetchone())
 
             cur.execute(
                 """
@@ -632,7 +651,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                 """,
                 (ident_keys,),
             )
-            campaigns = [_serialize_campaign(dict(r)) for r in (cur.fetchall() or [])]
+            campaigns = [_serialize_campaign(r) for r in _rows_to_dicts(cur, cur.fetchall())]
 
             cur.execute(
                 """
@@ -644,8 +663,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                 (ident_keys,),
             )
             products = []
-            for p in (cur.fetchall() or []):
-                pd = dict(p)
+            for pd in _rows_to_dicts(cur, cur.fetchall()):
                 curr, price_val = _extract_product_price_tuple(pd)
                 products.append({
                     "id": str(pd["id"]),
@@ -664,8 +682,9 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                 (ident_keys,),
             )
             coupons = [
-                {"code": str(r["code"]).upper(), "discount_percent": float(r.get("discount_percent") or 0)}
-                for r in (cur.fetchall() or [])
+                {"code": str(r.get("code") or "").upper(), "discount_percent": float(r.get("discount_percent") or 0)}
+                for r in _rows_to_dicts(cur, cur.fetchall())
+                if r.get("code")
             ]
         finally:
             conn.close()
@@ -754,7 +773,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                 """,
                 tuple(params),
             )
-            rows = cur.fetchall() or []
+            rows = _rows_to_dicts(cur, cur.fetchall())
         finally:
             conn.close()
 
@@ -762,7 +781,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
             "subscribers": [
                 {
                     "id": int(r["id"]),
-                    "email": str(r["email"]),
+                    "email": str(r.get("email") or ""),
                     "name": str(r.get("name") or ""),
                     "source": str(r.get("source") or "manual"),
                     "status": str(r.get("status") or "subscribed"),
@@ -892,7 +911,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                 "SELECT email, name, source, status, created_at FROM store_email_subscribers WHERE LOWER(user_id) = ANY(%s) ORDER BY created_at DESC",
                 (ident_keys,),
             )
-            rows = cur.fetchall() or []
+            rows = _rows_to_dicts(cur, cur.fetchall())
         finally:
             conn.close()
 
@@ -901,7 +920,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         writer.writerow(["email", "name", "source", "status", "joined_at"])
         for r in rows:
             writer.writerow([
-                sanitize_csv_cell(r.get("email")),
+                sanitize_csv_cell(r.get("email") or ""),
                 sanitize_csv_cell(r.get("name") or ""),
                 sanitize_csv_cell(r.get("source") or ""),
                 sanitize_csv_cell(r.get("status") or ""),
@@ -968,7 +987,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                     """,
                     (name, subject, preview_text, body_text, featured_product_id, cta_label, cta_url, coupon_code, segment_type, segment_product_id, int(cid), ident_keys),
                 )
-                row = cur.fetchone()
+                row = _row_to_dict(cur, cur.fetchone())
                 if not row:
                     raise HTTPException(status_code=404, detail="Editable draft campaign not found.")
             else:
@@ -984,11 +1003,11 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                     """,
                     (uid, name, subject, preview_text, body_text, featured_product_id, cta_label, cta_url, coupon_code, segment_type, segment_product_id),
                 )
-                row = cur.fetchone()
+                row = _row_to_dict(cur, cur.fetchone())
             conn.commit()
         finally:
             conn.close()
-        return {"success": True, "campaign": _serialize_campaign(dict(row))}
+        return {"success": True, "campaign": _serialize_campaign(row)}
 
     @router.post("/api/store/email-marketing/campaigns/preview-count")
     async def preview_segment_count(request: Request, payload: dict):
@@ -1023,17 +1042,15 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         cur = conn.cursor()
         try:
             cur.execute("SELECT * FROM store_email_campaigns WHERE id=%s AND LOWER(user_id)=ANY(%s) LIMIT 1", (campaign_id, ident_keys))
-            camp = cur.fetchone()
-            if not camp:
+            c = _row_to_dict(cur, cur.fetchone())
+            if not c:
                 raise HTTPException(status_code=404, detail="Campaign not found.")
-            c = dict(camp)
             handle, store_name, store_url = _store_ctx(cur, ident_keys, user_dict, base)
             feat_title, feat_price, feat_url = "", "", store_url
             if c.get("featured_product_id"):
                 cur.execute("SELECT id, filename, product_title, price_currency, base_price, price_usd, is_free_lead_magnet FROM drive_files WHERE id::text=%s::text LIMIT 1", (str(c["featured_product_id"]),))
-                fp = cur.fetchone()
-                if fp:
-                    fpd = dict(fp)
+                fpd = _row_to_dict(cur, cur.fetchone())
+                if fpd:
                     fc, fv = _extract_product_price_tuple(fpd)
                     feat_title = str(fpd.get("product_title") or fpd.get("filename") or "")
                     feat_price = "FREE" if fv <= 0 else _format_money(fv, fc)
@@ -1085,10 +1102,9 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                 """,
                 (campaign_id, ident_keys),
             )
-            camp = cur.fetchone()
-            if not camp:
+            c = _row_to_dict(cur, cur.fetchone())
+            if not c:
                 raise HTTPException(status_code=409, detail="Campaign is not a draft or is already sending/sent.")
-            c = dict(camp)
 
             recipients = _resolve_segment_recipients(cur, ident_keys, c.get("segment_type") or "all_subscribers", c.get("segment_product_id"))
             if not recipients:
@@ -1100,9 +1116,8 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
             feat_title, feat_price, feat_url = "", "", store_url
             if c.get("featured_product_id"):
                 cur.execute("SELECT id, filename, product_title, price_currency, base_price, price_usd, is_free_lead_magnet FROM drive_files WHERE id::text=%s::text LIMIT 1", (str(c["featured_product_id"]),))
-                fp = cur.fetchone()
-                if fp:
-                    fpd = dict(fp)
+                fpd = _row_to_dict(cur, cur.fetchone())
+                if fpd:
                     fc, fv = _extract_product_price_tuple(fpd)
                     feat_title = str(fpd.get("product_title") or fpd.get("filename") or "")
                     feat_price = "FREE" if fv <= 0 else _format_money(fv, fc)
@@ -1184,9 +1199,9 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                     """,
                     (tok,),
                 )
-                row = cur.fetchone()
+                row = _row_to_dict(cur, cur.fetchone())
                 if row:
-                    is_first = int(row["open_count"] or 0) == 1
+                    is_first = int(row.get("open_count") or 0) == 1
                     cur.execute(
                         """
                         UPDATE store_email_campaigns
@@ -1227,9 +1242,9 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                 """,
                 (tok,),
             )
-            row = cur.fetchone()
+            row = _row_to_dict(cur, cur.fetchone())
             if row:
-                is_first = int(row["click_count"] or 0) == 1
+                is_first = int(row.get("click_count") or 0) == 1
                 cur.execute(
                     """
                     UPDATE store_email_campaigns
@@ -1240,14 +1255,14 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
                     """,
                     (1 if is_first else 0, row["campaign_id"]),
                 )
-                c_row = cur.fetchone()
+                c_row = _row_to_dict(cur, cur.fetchone())
                 cur.execute(
                     "SELECT handle FROM creator_stores WHERE LOWER(user_id::text) = LOWER(%s) LIMIT 1",
-                    (str(row["user_id"]),),
+                    (str(row.get("user_id") or ""),),
                 )
-                cs = cur.fetchone()
-                fallback = f"https://zephyr-drive.onrender.com/store/@{cs['handle']}" if (cs and cs.get("handle")) else "https://zephyr-drive.onrender.com"
-                dest_url = validate_safe_cta_url((c_row or {}).get("cta_url"), fallback)
+                cs = _row_to_dict(cur, cur.fetchone())
+                fallback = f"https://zephyr-drive.onrender.com/store/@{cs['handle']}" if cs.get("handle") else "https://zephyr-drive.onrender.com"
+                dest_url = validate_safe_cta_url(c_row.get("cta_url"), fallback)
             conn.commit()
         except Exception:
             if conn:
