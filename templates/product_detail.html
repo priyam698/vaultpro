@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if not_found %}Product Not Found | Zephyr{% else %}{{ product.title }} | {{ store.display_name }}{% endif %}</title>
+  <meta name="description" content="{{ og_description }}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="product">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ og_description }}">
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
+  <meta name="twitter:card" content="{% if og_image %}summary_large_image{% else %}summary{% endif %}">
+  <meta name="twitter:title" content="{{ og_title }}">
+  <meta name="twitter:description" content="{{ og_description }}">
+  {% if og_image %}<meta name="twitter:image" content="{{ og_image }}">{% endif %}
+  <link rel="icon" href="/static/icon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --brand-accent: {{ accent_color or '#4f46e5' }};
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F6F5FF;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .store-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 65% 55% at 92% 10%, rgba(79, 70, 229, 0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 55% at 8% 88%, rgba(16, 185, 129, 0.07) 0%, transparent 58%),
+        #F6F5FF;
+    }
+    .obsidian-panel, .pdp-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 8px 24px -16px rgba(15, 23, 42, 0.14);
+      color: #0f172a;
+    }
+    .brand-btn {
+      background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%);
+      color: #ffffff !important;
+      box-shadow: 0 10px 24px -10px rgba(79, 70, 229, 0.55);
+    }
+    .brand-btn:hover { filter: brightness(1.06); }
+    .sf-currency-switcher {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    .sf-currency-switcher button {
+      color: #cbd5e1 !important;
+    }
+    .sf-currency-switcher button.sf-curr-active {
+      background: #10b981 !important;
+      color: #052e16 !important;
+    }
+    .pdp-thumb-btn {
+      border: 2px solid #e2e8f0;
+      background: #f8fafc;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .pdp-thumb-btn:hover { border-color: #818cf8; }
+    .pdp-thumb-btn.is-active {
+      border-color: #4f46e5 !important;
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.22);
+    }
+    .pdp-carousel {
+      display: flex;
+      gap: 16px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      scrollbar-width: thin;
+      padding-bottom: 6px;
+    }
+    .pdp-carousel::-webkit-scrollbar { height: 6px; }
+    .pdp-carousel::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    /* Shared Checkout Modal Light Theme Alignment */
+    body.light-theme #checkoutModal .obsidian-panel {
+      background: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    body.light-theme #cmTitle,
+    body.light-theme #checkoutModal label { color: #0f172a !important; }
+    body.light-theme #cmPriceSummaryBox { background: #f8fafc !important; border: 1px solid #cbd5e1 !important; }
+    body.light-theme #cmBuyerEmail,
+    body.light-theme #cmCouponInput {
+      background: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    body.light-theme #cmCloseBtn,
+    body.light-theme #cmCouponApplyBtn {
+      background: #f8fafc !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    body.light-theme #cmDownloadLink,
+    body.light-theme #cmFreeUnlockBtn {
+      background: linear-gradient(135deg, #059669 0%, #4f46e5 100%) !important;
+      color: #ffffff !important;
+    }
+    body.light-theme #cmPaidActions button {
+      background: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    body.light-theme #cmPaidActions button.gateway-recommended {
+      background: #d1fae5 !important;
+      border-color: #059669 !important;
+    }
+    body.light-theme #cmPaidActions button .text-emerald-300 { color: #047857 !important; }
+    body.light-theme #cmPaidActions button .text-sky-300 { color: #0369a1 !important; }
+    body.light-theme #cmUnlockedBox { background: #d1fae5 !important; border-color: #6ee7b7 !important; }
+    body.light-theme #cmUnlockedBox .text-emerald-300 { color: #065f46 !important; }
+    body.light-theme .gateway-recommended {
+      border-color: rgba(16, 185, 129, 0.75) !important;
+      background: rgba(16, 185, 129, 0.12) !important;
+    }
+    body.light-theme .sf-trust-badge {
+      border: 1px solid rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+    }
+    body.light-theme .keep-white { color: #ffffff !important; }
+  </style>
+  <link rel="stylesheet" href="/static/style.css?v=perf13">
+  <script src="/static/js/zephyr-watchdog.js" defer></script>
+  {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
+  {% if pixels.ga4_measurement_id %}
+  <script async src="https://www.googletagmanager.com/gtag/js?id={{ pixels.ga4_measurement_id | urlencode }}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', {{ pixels.ga4_measurement_id | tojson }});
+    {% if product %}
+    gtag('event', 'view_item', {
+      currency: {{ (product.price_currency or 'USD') | tojson }},
+      value: {{ (product.price_usd or 0) | tojson }},
+      items: [{ item_id: {{ product.id | tojson }}, item_name: {{ product.title | tojson }} }]
+    });
+    {% endif %}
+  </script>
+  {% endif %}
+  {% if pixels.meta_pixel_id %}
+  <script>
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+    n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
+    document,'script','https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', {{ pixels.meta_pixel_id | tojson }});
+    fbq('track', 'PageView');
+    {% if product %}
+    fbq('track', 'ViewContent', { value: {{ (product.price_usd or 0) | tojson }}, currency: {{ (product.price_currency or 'USD') | tojson }}, content_name: {{ product.title | tojson }} });
+    {% endif %}
+  </script>
+  {% endif %}
+  {% if pixels.tiktok_pixel_id %}
+  <script>
+    !function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];
+    ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];
+    ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};
+    for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);
+    ttq.load=function(e){var i="https://analytics.tiktok.com/i18n/pixel/events.js";
+    var o=d.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+encodeURIComponent(e)+"&lib="+t;
+    var a=d.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};
+    ttq.load({{ pixels.tiktok_pixel_id | tojson }});
+    ttq.page();
+    }(window,document,'ttq');
+  </script>
+  {% endif %}
+  {% endif %}
+</head>
+<body class="min-h-screen flex flex-col justify-between relative light-theme">
+  {% include '_aurora_bg.html' %}
+  <div class="store-backdrop"></div>
+
+  {% if not_found %}
+  <main class="relative z-10 flex-1 flex items-center justify-center p-6">
+    <div class="pdp-card rounded-3xl max-w-md w-full p-8 text-center space-y-4">
+      <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-3xl" style="background: #eef2ff; border: 1px solid #c7d2fe;">📦</div>
+      <h1 class="text-xl font-black" style="color: #0f172a;">Product Not Found</h1>
+      <p class="text-sm leading-relaxed" style="color: #475569;">
+        This digital product is unpublished, removed, or does not belong to <span class="font-mono font-bold">@{{ requested_handle }}</span>.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+        {% if store and store.handle %}
+        <a href="/store/@{{ store.handle }}" class="brand-btn keep-white px-5 py-2.5 rounded-xl text-xs font-bold transition">&larr; Back to Store</a>
+        {% endif %}
+        <a href="/" class="px-5 py-2.5 rounded-xl text-xs font-bold transition" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Back to Zephyr</a>
+      </div>
+    </div>
+  </main>
+  {% else %}
+
+  <!-- Dark Midnight-Indigo Store Top Navbar -->
+  <header class="day-dark-nav relative z-30 sticky top-0" style="background: #0E0B2B; border-bottom: 1px solid rgba(255,255,255,0.10);">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="/store/@{{ store.handle }}" class="flex items-center gap-2.5 min-w-0">
+          {% if store.logo_url %}
+          <div class="w-9 h-9 rounded-xl p-1 flex items-center justify-center overflow-hidden shrink-0" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);">
+            <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+            <img src="/static/icon-192.png" alt="Zephyr" class="hidden w-8 h-8 object-contain shrink-0">
+          </div>
+          {% else %}
+          <img src="/static/icon-192.png" alt="Zephyr" class="w-8 h-8 object-contain shrink-0">
+          {% endif %}
+          <div class="min-w-0">
+            <div class="font-extrabold text-sm keep-white truncate" style="color: #ffffff !important;">{{ store.display_name }}</div>
+            <div class="text-[11px] font-mono truncate" style="color: #a9a4cc !important;">@{{ store.handle }}</div>
+          </div>
+        </a>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="sf-currency-switcher inline-flex items-center rounded-xl p-0.5 text-[11px] font-bold">
+          <button type="button" id="currBtnInr" onclick="setBuyerRegion('IN')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">IN &middot; &#8377; INR</button>
+          <button type="button" id="currBtnUsd" onclick="setBuyerRegion('GLOBAL')" class="px-2.5 py-1 rounded-lg transition cursor-pointer">Global &middot; $ USD</button>
+        </div>
+        <a href="/store/@{{ store.handle }}" class="keep-white hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition" style="background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); color: #ffffff !important;">
+          &larr; Back to Store
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+    <!-- Breadcrumbs -->
+    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs font-semibold" style="color: #64748b;">
+      <a href="/store/@{{ store.handle }}" class="hover:underline" style="color: #4f46e5;">{{ store.display_name }}</a>
+      <span>&rsaquo;</span>
+      <a href="/store/@{{ store.handle }}" class="hover:underline" style="color: #475569;">{{ product.category }}</a>
+      <span>&rsaquo;</span>
+      <span class="truncate max-w-[260px] sm:max-w-md" style="color: #0f172a;">{{ product.title }}</span>
+    </nav>
+
+    <div id="sfRecoverBannerToast" class="hidden rounded-2xl px-4 py-3 text-xs font-semibold text-center" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;"></div>
+
+    {% if unlocked_tx %}
+    <div class="rounded-3xl p-5 sm:p-6 space-y-4" style="background: #ecfdf5; border: 1px solid #6ee7b7;">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5 text-center sm:text-left">
+          <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl font-bold shrink-0" style="background: #d1fae5; border: 1px solid #34d399; color: #047857;">&#10003;</div>
+          <div>
+            <div class="text-xs font-mono font-bold uppercase tracking-wider" style="color: #047857;">Payment Verified &bull; Unlocked</div>
+            <div class="text-sm font-black mt-0.5" style="color: #0f172a;">{{ unlocked_tx.product_title }}</div>
+            <div class="text-[11px] font-mono mt-0.5" style="color: #334155;">Ref: {{ unlocked_tx.tx_ref }} &bull; Download link also emailed</div>
+          </div>
+        </div>
+        {% if unlocked_tx.require_esign_before_download and not unlocked_tx.esign_signed_at %}
+        <button type="button" id="sfUnlockedEsignBtn" onclick="openUnlockedBannerEsign()" class="brand-btn keep-white w-full sm:w-auto px-6 py-3 rounded-xl font-black text-xs text-center cursor-pointer">Sign License to Unlock Download &#9997;&#65039;</button>
+        <a id="sfUnlockedDownloadBtn" href="{{ unlocked_tx.download_url }}" class="hidden keep-white w-full sm:w-auto px-6 py-3 rounded-xl font-black text-xs text-center" style="background: #059669; color: #ffffff !important;">Download Now &darr;</a>
+        {% else %}
+        <a id="sfUnlockedDownloadBtn" href="{{ unlocked_tx.download_url }}" class="keep-white w-full sm:w-auto px-6 py-3 rounded-xl font-black text-xs text-center" style="background: #059669; color: #ffffff !important;">Download Now &darr;</a>
+        {% endif %}
+      </div>
+      {% if unlocked_tx.bump_items %}
+      <div class="rounded-2xl p-4 space-y-2 text-xs" style="background: #ffffff; border: 1px solid #a7f3d0;">
+        <div class="font-black uppercase tracking-wider text-[10px]" style="color: #312e81;">Included Order Bump Add-Ons</div>
+        {% for bi in unlocked_tx.bump_items %}
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+          <span class="font-bold" style="color: #0f172a;">{{ bi.title }}</span>
+          <a href="{{ bi.download_url }}" class="keep-white px-3.5 py-1.5 rounded-lg font-bold text-[11px]" style="background: #4f46e5; color: #ffffff !important;">Download Add-On &darr;</a>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div id="sfPostPurchaseUpsellWrap" class="hidden rounded-2xl p-4 sm:p-5 space-y-3" style="background: #ffffff; border: 1px solid #c4b5fd;"></div>
+    </div>
+    {% endif %}
+
+    {% if payment_error %}
+    <div class="rounded-2xl p-4 text-xs font-semibold text-center" style="background: #ffe4e6; border: 1px solid #fda4af; color: #be123c;">Checkout notice: {{ payment_error }}</div>
+    {% endif %}
+
+    <!-- 3-Column Amazon-Inspired Product Showcase -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Interactive Multi-Image Preview Gallery -->
+      <div class="lg:col-span-5 pdp-card rounded-3xl p-4 sm:p-5 space-y-3">
+        {% set imgs = product.gallery_images or [] %}
+        <div class="flex flex-col-reverse sm:flex-row gap-3 items-start">
+          {% if imgs|length > 1 %}
+          <div id="pdpThumbRail" class="flex sm:flex-col gap-2 overflow-x-auto sm:overflow-y-auto sm:max-h-[420px] w-full sm:w-[70px] shrink-0 pb-1 sm:pb-0">
+            {% for img_url in imgs %}
+            <button type="button"
+                    data-img="{{ img_url }}"
+                    data-idx="{{ loop.index0 }}"
+                    onmouseenter="window.pdpSelectImage(this.dataset.img, Number(this.dataset.idx))"
+                    onclick="window.pdpSelectImage(this.dataset.img, Number(this.dataset.idx))"
+                    class="pdp-thumb-btn {% if loop.first %}is-active{% endif %} w-16 h-16 shrink-0 rounded-xl overflow-hidden cursor-pointer p-0.5"
+                    aria-label="Preview image {{ loop.index }}">
+              <img src="{{ img_url }}" alt="{{ product.title }} preview {{ loop.index }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg bg-white">
+            </button>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <!-- Main Framed Preview Canvas (object-contain so thumbnail text is never cropped) -->
+          <div class="relative flex-1 w-full rounded-2xl overflow-hidden flex items-center justify-center min-h-[280px] sm:min-h-[380px]" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+            <button type="button"
+                    id="pdpShareTopBtn"
+                    onclick="window.pdpCopyProductLink(this)"
+                    title="Copy shareable product link"
+                    aria-label="Share product"
+                    class="absolute top-3 right-3 z-20 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold shadow-sm cursor-pointer transition"
+                    style="background: rgba(255,255,255,0.95); border: 1px solid #cbd5e1; color: #0f172a;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <span>Share</span>
+            </button>
+
+            {% if imgs|length > 0 %}
+            <img id="pdpMainImage"
+                 src="{{ imgs[0] }}"
+                 alt="{{ product.title }}"
+                 referrerpolicy="no-referrer"
+                 onclick="window.pdpOpenLightbox()"
+                 class="w-full max-h-[420px] object-contain p-2 cursor-zoom-in transition"
+                 onerror="this.style.display='none'; document.getElementById('pdpNoImgFallback').classList.remove('hidden');">
+            <div class="absolute bottom-3 left-3 z-20 px-2.5 py-1 rounded-full text-[10px] font-semibold pointer-events-none" style="background: rgba(15,23,42,0.72); color: #ffffff;">
+              Click to zoom{% if imgs|length > 1 %} &middot; <span id="pdpImgCounter">1/{{ imgs|length }}</span>{% endif %}
+            </div>
+            {% endif %}
+
+            <div id="pdpNoImgFallback" class="{% if imgs|length > 0 %}hidden {% endif %}flex flex-col items-center justify-center gap-3 p-10 text-center">
+              <div class="w-16 h-16 rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4f46e5;">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+              </div>
+              <span class="font-mono text-sm font-black px-3 py-1 rounded-lg" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">.{{ product.ext }}</span>
+              <span class="text-xs font-semibold" style="color: #64748b;">{{ product.size_label }} &bull; Instant Digital Download</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MIDDLE COLUMN: Product Details & Real Offers -->
+      <div class="lg:col-span-4 pdp-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div class="space-y-2.5 pb-4" style="border-bottom: 1px solid #e2e8f0;">
+          <a href="/store/@{{ store.handle }}" class="inline-flex items-center gap-1 text-xs font-bold hover:underline" style="color: #4f46e5;">
+            Visit the {{ store.display_name }} Store &rarr;
+          </a>
+          <h1 class="text-xl sm:text-2xl font-black leading-tight tracking-tight" style="color: #0f172a;">{{ product.title }}</h1>
+          <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">{{ product.category }}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">{{ product.ext }}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">{{ product.size_label }}</span>
+            {% if product.platform_tags %}
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">{{ product.platform_tags }}</span>
+            {% endif %}
+            {% if product.version_label %}
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">{{ product.version_label }}</span>
+            {% endif %}
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857;">&#9889; Instant Digital Delivery</span>
+          </div>
+        </div>
+
+        <!-- Live Price Display -->
+        <div>
+          {% if product.is_free %}
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-black uppercase" style="background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7;">FREE</span>
+            <span class="text-2xl font-black font-mono" style="color: #047857;">$0</span>
+          </div>
+          {% else %}
+          <div class="text-3xl font-black font-mono price-display"
+               style="color: #0f172a;"
+               data-usd="{{ '%.2f'|format(product.price_usd) }}"
+               data-inr="{{ '%.2f'|format(product.price_inr) if product.price_inr != (product.price_inr | int) else '%.0f'|format(product.price_inr) }}"
+               data-native="{{ product.native_label }}"
+               data-paypal-label="{{ product.paypal_label }}"
+               data-curr="{{ product.price_currency }}">
+            {{ product.native_label }}
+          </div>
+          <div class="text-[11px] font-medium mt-1" style="color: #64748b;">One-time payment &bull; 0% Zephyr platform fee &bull; Lifetime access</div>
+          {% endif %}
+        </div>
+
+        <!-- Available Offers (REAL Active Checkout Order Bumps Only) -->
+        {% if order_bumps and order_bumps|length > 0 %}
+        <div class="rounded-2xl p-4 space-y-2.5" style="background: #fffbeb; border: 1px dashed #f59e0b;">
+          <div class="text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5" style="color: #92400e;">
+            <span>&#127873; Available Checkout Offers</span>
+          </div>
+          <div class="space-y-2">
+            {% for ob in order_bumps %}
+            <div class="rounded-xl p-2.5 text-xs space-y-0.5" style="background: #ffffff; border: 1px solid #fde68a;">
+              <div class="font-bold" style="color: #0f172a;">
+                {% if ob.discount_percent > 0 %}
+                Save {{ '%.0f'|format(ob.discount_percent) if ob.discount_percent == (ob.discount_percent|int) else '%.1f'|format(ob.discount_percent) }}% on {{ ob.offer_product_title }}
+                {% else %}
+                Add {{ ob.offer_product_title }} at checkout
+                {% endif %}
+              </div>
+              <div class="text-[11px]" style="color: #475569;">
+                Add at checkout for
+                <span class="font-mono font-extrabold price-display"
+                      style="color: #4338ca;"
+                      data-usd="{{ '%.2f'|format(ob.offer_usd) }}"
+                      data-inr="{{ '%.2f'|format(ob.offer_inr) if ob.offer_inr != (ob.offer_inr|int) else '%.0f'|format(ob.offer_inr) }}"
+                      data-native="${{ '%.2f'|format(ob.offer_usd) }}"
+                      data-paypal-label="${{ '%.2f'|format(ob.offer_usd) }} USD"
+                      data-curr="USD">${{ '%.2f'|format(ob.offer_usd) }}</span>
+                {% if ob.discount_percent > 0 %}(instead of <span class="line-through font-mono price-display" data-usd="{{ '%.2f'|format(ob.original_usd) }}" data-inr="{{ '%.2f'|format(ob.original_inr) if ob.original_inr != (ob.original_inr|int) else '%.0f'|format(ob.original_inr) }}" data-native="${{ '%.2f'|format(ob.original_usd) }}" data-paypal-label="${{ '%.2f'|format(ob.original_usd) }} USD" data-curr="USD">${{ '%.2f'|format(ob.original_usd) }}</span>){% endif %}.
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Full Untruncated Description -->
+        {% if product.description %}
+        <div class="space-y-1.5 pt-2" style="border-top: 1px solid #e2e8f0;">
+          <h2 class="text-xs font-black uppercase tracking-wider" style="color: #0f172a;">About this digital product</h2>
+          <p class="text-sm leading-relaxed whitespace-pre-line" style="color: #334155;">{{ product.description }}</p>
+        </div>
+        {% endif %}
+
+        <!-- What's Included -->
+        <div class="space-y-2 pt-3" style="border-top: 1px solid #e2e8f0;">
+          <h2 class="text-xs font-black uppercase tracking-wider" style="color: #0f172a;">What&apos;s Included</h2>
+          <ul class="space-y-1.5 text-xs" style="color: #334155;">
+            <li class="flex items-start gap-2"><span class="font-bold" style="color: #059669;">&#10003;</span><span>Format: <strong style="color: #0f172a;">{{ product.ext }}</strong> ({{ product.size_label }})</span></li>
+            <li class="flex items-start gap-2"><span class="font-bold" style="color: #059669;">&#10003;</span><span>Instant high-speed encrypted Cloudflare R2 download link</span></li>
+            <li class="flex items-start gap-2"><span class="font-bold" style="color: #059669;">&#10003;</span><span>Receipt &amp; backup download link sent to your email</span></li>
+            {% if product.sha256_hash %}
+            <li class="flex items-start gap-2"><span class="font-bold" style="color: #059669;">&#10003;</span><span>SHA-256 checksum provided for integrity verification</span></li>
+            {% endif %}
+            <li class="flex items-start gap-2"><span class="font-bold" style="color: #059669;">&#10003;</span><span>100% direct payout to creator &bull; 0% Zephyr platform fee</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Sticky Buy Box -->
+      <aside class="lg:col-span-3 lg:sticky lg:top-24 pdp-card rounded-3xl p-5 space-y-4">
+        <div>
+          {% if product.is_free %}
+          <div class="text-2xl font-black font-mono" style="color: #047857;">FREE</div>
+          <div class="text-[11px] font-semibold mt-0.5" style="color: #475569;">Enter email to unlock instant download</div>
+          {% else %}
+          <div class="text-3xl font-black font-mono price-display"
+               style="color: #0f172a;"
+               data-usd="{{ '%.2f'|format(product.price_usd) }}"
+               data-inr="{{ '%.2f'|format(product.price_inr) if product.price_inr != (product.price_inr | int) else '%.0f'|format(product.price_inr) }}"
+               data-native="{{ product.native_label }}"
+               data-paypal-label="{{ product.paypal_label }}"
+               data-curr="{{ product.price_currency }}">
+            {{ product.native_label }}
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="rounded-2xl p-3 space-y-1" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
+          <div class="text-xs font-black" style="color: #047857;">&#10003; Instant Digital Delivery</div>
+          <div class="text-[11px] leading-snug" style="color: #065f46;">Direct download immediately after payment &bull; Copy emailed for safekeeping.</div>
+        </div>
+
+        <div class="space-y-2.5">
+          {% if unlocked_tx and (unlocked_tx.file_id|string == product.id|string) %}
+          <a href="{{ unlocked_tx.download_url }}" class="keep-white block w-full py-3.5 px-4 rounded-xl text-center text-sm font-black transition shadow-lg" style="background: #059669; color: #ffffff !important;">Download Now &darr;</a>
+          {% else %}
+          <button type="button" onclick="openCheckoutModal('{{ product.id }}')" class="brand-btn keep-white w-full py-3.5 px-4 rounded-xl text-sm font-black transition cursor-pointer">
+            {% if product.is_free %}Get Free Download{% else %}Unlock &amp; Download Now{% endif %}
+          </button>
+          {% endif %}
+
+          <button type="button" onclick="window.pdpCopyProductLink(this)" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold transition cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+            Copy Shareable Product Link
+          </button>
+        </div>
+
+        <div class="pt-3 space-y-2" style="border-top: 1px solid #e2e8f0;">
+          <div class="text-[11px] font-bold" style="color: #334155;">100% Direct Payouts &bull; 0% Zephyr Fee</div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            {% if payout.cashfree_active or payout.has_cashfree %}
+            <span class="sf-trust-badge h-6 px-2 rounded-md bg-[#240253] flex items-center"><img loading="lazy" src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-3.5 w-auto object-contain"></span>
+            <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center"><img loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-3 w-auto object-contain"></span>
+            {% endif %}
+            {% if payout.paypal_active or payout.has_paypal %}
+            <span class="sf-trust-badge h-6 px-2 rounded-md bg-white flex items-center"><img loading="lazy" src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-3.5 w-auto object-contain"></span>
+            {% endif %}
+            <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center"><img loading="lazy" src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-5 w-auto object-contain"></span>
+            <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center"><img loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-3.5 w-auto object-contain"></span>
+          </div>
+          <div class="text-[10px]" style="color: #64748b;">Sold securely by <strong style="color: #0f172a;">{{ store.display_name }}</strong> (@{{ store.handle }})</div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Bottom Carousel: "More from {Store Name}" -->
+    {% if sibling_products and sibling_products|length > 0 %}
+    <section class="pdp-card rounded-3xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-black" style="color: #0f172a;">More from {{ store.display_name }}</h2>
+          <p class="text-xs" style="color: #64748b;"><span id="pdpCarouselMeta">{{ sibling_products|length }} more digital drop{{ '' if sibling_products|length == 1 else 's' }}</span></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="window.pdpScrollCarousel(-1)" aria-label="Scroll left" class="w-9 h-9 rounded-full flex items-center justify-center font-black cursor-pointer transition" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">&lsaquo;</button>
+          <button type="button" onclick="window.pdpScrollCarousel(1)" aria-label="Scroll right" class="w-9 h-9 rounded-full flex items-center justify-center font-black cursor-pointer transition" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">&rsaquo;</button>
+        </div>
+      </div>
+
+      <div id="pdpMoreCarousel" class="pdp-carousel">
+        {% for sp in sibling_products %}
+        <a href="/store/@{{ store.handle }}/product/{{ sp.id }}" class="shrink-0 w-[230px] sm:w-[250px] rounded-2xl overflow-hidden flex flex-col justify-between transition hover:-translate-y-0.5" style="background: #ffffff; border: 1px solid #e2e8f0;">
+          <div class="h-36 flex items-center justify-center overflow-hidden" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+            {% if sp.cover_image_url %}
+            <img loading="lazy" src="{{ sp.cover_image_url }}" alt="{{ sp.title }}" referrerpolicy="no-referrer" class="w-full h-full object-contain p-1.5" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
+            <span class="hidden font-mono text-xs font-black px-2.5 py-1 rounded-lg" style="background: #eef2ff; color: #3730a3;">.{{ sp.ext }}</span>
+            {% else %}
+            <span class="font-mono text-xs font-black px-2.5 py-1 rounded-lg" style="background: #eef2ff; color: #3730a3;">.{{ sp.ext }}</span>
+            {% endif %}
+          </div>
+          <div class="p-3.5 space-y-1.5">
+            <div class="text-[10px] font-mono font-bold uppercase tracking-wider truncate" style="color: #4f46e5;">{{ sp.category }}</div>
+            <div class="text-sm font-black leading-snug line-clamp-2" style="color: #0f172a;">{{ sp.title }}</div>
+            {% if sp.is_free %}
+            <div class="text-sm font-black font-mono" style="color: #047857;">FREE</div>
+            {% else %}
+            <div class="text-sm font-black font-mono price-display"
+                 style="color: #0f172a;"
+                 data-usd="{{ '%.2f'|format(sp.price_usd) }}"
+                 data-inr="{{ '%.2f'|format(sp.price_inr) if sp.price_inr != (sp.price_inr | int) else '%.0f'|format(sp.price_inr) }}"
+                 data-native="{{ sp.native_label }}"
+                 data-paypal-label="{{ sp.paypal_label }}"
+                 data-curr="{{ sp.price_currency }}">
+              {{ sp.native_label }}
+            </div>
+            {% endif %}
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <!-- Fullscreen Lightbox Zoom Modal -->
+  <div id="pdpLightbox" class="hidden fixed inset-0 z-[70] items-center justify-center p-4" style="background: rgba(15, 23, 42, 0.90);" onclick="if(event.target===this) window.pdpCloseLightbox()">
+    <button type="button" onclick="window.pdpCloseLightbox()" aria-label="Close zoom" class="absolute top-4 right-4 w-10 h-10 rounded-full font-black text-lg cursor-pointer flex items-center justify-center keep-white" style="background: rgba(255,255,255,0.16); color: #ffffff !important;">&times;</button>
+    {% if imgs|length > 1 %}
+    <button type="button" onclick="window.pdpStepLightbox(-1)" aria-label="Previous image" class="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full font-black text-xl cursor-pointer flex items-center justify-center keep-white" style="background: rgba(255,255,255,0.16); color: #ffffff !important;">&lsaquo;</button>
+    <button type="button" onclick="window.pdpStepLightbox(1)" aria-label="Next image" class="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full font-black text-xl cursor-pointer flex items-center justify-center keep-white" style="background: rgba(255,255,255,0.16); color: #ffffff !important;">&rsaquo;</button>
+    {% endif %}
+    <img id="pdpLightboxImg" src="" alt="{{ product.title }} zoomed preview" class="max-w-[94vw] max-h-[88vh] object-contain rounded-2xl bg-white p-2 shadow-2xl">
+  </div>
+
+  <!-- Transient Toast -->
+  <div id="pdpToast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-full text-xs font-bold shadow-xl keep-white" style="background: #0E0B2B; color: #ffffff !important; border: 1px solid rgba(129,140,248,0.4);"></div>
+
+  <!-- Shared Full-Feature Checkout Modal, E-Sign Gate & JS Engine -->
+  {% include '_store_checkout.html' %}
+
+  <script>
+  (function() {
+    var gallery = {{ (product.gallery_images or []) | tojson }};
+    var currentIdx = 0;
+
+    function showToast(msg) {
+      var el = document.getElementById('pdpToast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._pdpToastTimer);
+      window._pdpToastTimer = setTimeout(function() { el.classList.add('hidden'); }, 2200);
+    }
+
+    window.pdpSelectImage = function(url, idx) {
+      if (!url) return;
+      currentIdx = Math.max(0, Math.min(gallery.length - 1, Number(idx || 0)));
+      var main = document.getElementById('pdpMainImage');
+      if (main) {
+        main.style.display = '';
+        main.src = url;
+      }
+      var fb = document.getElementById('pdpNoImgFallback');
+      if (fb) fb.classList.add('hidden');
+      var cnt = document.getElementById('pdpImgCounter');
+      if (cnt && gallery.length > 1) cnt.textContent = (currentIdx + 1) + '/' + gallery.length;
+      document.querySelectorAll('.pdp-thumb-btn').forEach(function(b) {
+        b.classList.toggle('is-active', Number(b.getAttribute('data-idx')) === currentIdx);
+      });
+    };
+
+    window.pdpOpenLightbox = function() {
+      var main = document.getElementById('pdpMainImage');
+      if (!main || !main.src) return;
+      var lb = document.getElementById('pdpLightbox');
+      var lbi = document.getElementById('pdpLightboxImg');
+      if (!lb || !lbi) return;
+      lbi.src = gallery[currentIdx] || main.src;
+      lb.classList.remove('hidden');
+      lb.classList.add('flex');
+    };
+
+    window.pdpCloseLightbox = function() {
+      var lb = document.getElementById('pdpLightbox');
+      if (!lb) return;
+      lb.classList.add('hidden');
+      lb.classList.remove('flex');
+    };
+
+    window.pdpStepLightbox = function(delta) {
+      if (!gallery.length) return;
+      currentIdx = (currentIdx + delta + gallery.length) % gallery.length;
+      window.pdpSelectImage(gallery[currentIdx], currentIdx);
+      var lbi = document.getElementById('pdpLightboxImg');
+      if (lbi) lbi.src = gallery[currentIdx];
+    };
+
+    window.pdpCopyProductLink = function(btn) {
+      var url = window.location.origin + window.location.pathname;
+      var done = function() {
+        showToast('Product link copied!');
+        if (btn && btn.tagName === 'BUTTON') {
+          var orig = btn.innerHTML;
+          if (btn.id === 'pdpShareTopBtn') {
+            btn.querySelector('span').textContent = 'Copied!';
+            setTimeout(function() { if (btn.querySelector('span')) btn.querySelector('span').textContent = 'Share'; }, 1600);
+          } else {
+            btn.textContent = 'Copied!';
+            setTimeout(function() { btn.innerHTML = orig; }, 1600);
+          }
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done).catch(function() { window.prompt('Copy product link:', url); });
+      } else {
+        window.prompt('Copy product link:', url);
+      }
+    };
+
+    window.pdpScrollCarousel = function(dir) {
+      var el = document.getElementById('pdpMoreCarousel');
+      if (!el) return;
+      el.scrollBy({ left: dir * 280, behavior: 'smooth' });
+    };
+
+    document.addEventListener('keydown', function(e) {
+      var lb = document.getElementById('pdpLightbox');
+      if (!lb || lb.classList.contains('hidden')) return;
+      if (e.key === 'Escape') window.pdpCloseLightbox();
+      if (e.key === 'ArrowLeft') window.pdpStepLightbox(-1);
+      if (e.key === 'ArrowRight') window.pdpStepLightbox(1);
+    });
+  })();
+  </script>
+  {% endif %}
+
+  {% if not hide_zephyr_badge %}
+  <footer class="relative z-10 py-5 text-center" style="border-top: 1px solid #cbd5e1; background: rgba(255,255,255,0.78);">
+    <a href="/" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155;">
+      <img src="/static/icon-192.png" alt="Zephyr" class="w-4 h-4 object-contain shrink-0">
+      <span>0% Fee Storefront &middot; Powered by <strong style="color: #0f172a;">Zephyr</strong></span>
+    </a>
+  </footer>
+  {% endif %}
+</body>
+</html>

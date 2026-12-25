@@ -422,13 +422,13 @@ if os.path.exists(STATIC_DIR):
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
-def render_template(template_name: str, request: Request, context: Optional[dict] = None) -> HTMLResponse:
+def render_template(template_name: str, request: Request, context: Optional[dict] = None, status_code: int = 200) -> HTMLResponse:
     ctx = context.copy() if context else {}
     ctx["request"] = request
     try:
-        return templates.TemplateResponse(request=request, name=template_name, context=ctx)
+        return templates.TemplateResponse(request=request, name=template_name, context=ctx, status_code=status_code)
     except TypeError:
-        return templates.TemplateResponse(template_name, ctx)
+        return templates.TemplateResponse(template_name, ctx, status_code=status_code)
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
@@ -5367,6 +5367,7 @@ async def get_drive_files(user_id: str):
                            product_description,
                            COALESCE(category, 'General') AS category,
                            cover_image_url,
+                           COALESCE(gallery_images_json, '[]') AS gallery_images_json,
                            COALESCE(price_usd, 0.00) AS price_usd,
                            COALESCE(price_currency, 'USD') AS price_currency,
                            base_price,
@@ -5400,6 +5401,7 @@ async def get_drive_files(user_id: str):
                     "product_description": f.get("product_description") or "",
                     "category": f.get("category") or "General",
                     "cover_image_url": f.get("cover_image_url") or "",
+                    "gallery_images": _parse_gallery_images(f.get("gallery_images_json")),
                     "price_usd": float(f.get("price_usd") or 0.0),
                     "price_currency": str(f.get("price_currency") or "USD").upper(),
                     "base_price": float(f["base_price"]) if f.get("base_price") is not None else float(f.get("price_usd") or 0.0),
@@ -9839,6 +9841,7 @@ def _init_storefront_db():
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS product_description TEXT;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS category VARCHAR(60) DEFAULT 'General';",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS cover_image_url TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS gallery_images_json TEXT DEFAULT '[]';",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_usd NUMERIC(10, 2) DEFAULT 0.00;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_currency VARCHAR(10) DEFAULT 'USD';",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS base_price NUMERIC(12, 2);",
@@ -11302,6 +11305,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                    product_title, product_description,
                    COALESCE(category, 'General') AS category,
                    cover_image_url,
+                   COALESCE(gallery_images_json, '[]') AS gallery_images_json,
                    COALESCE(price_usd, 0.00) AS price_usd,
                    COALESCE(price_currency, 'USD') AS price_currency,
                    base_price,
@@ -11406,6 +11410,7 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
                 "product_description": f.get("product_description") or "",
                 "category": f.get("category") or "General",
                 "cover_image_url": f.get("cover_image_url") or "",
+                "gallery_images": _parse_gallery_images(f.get("gallery_images_json")),
                 "price_currency": _extract_product_pricing(f)[0],
                 "base_price": _extract_product_pricing(f)[1],
                 "price_usd": _extract_product_pricing(f)[2],
@@ -11579,6 +11584,28 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 cover_image_url = _imp["url"]
         except Exception as _imp_err:
             print(f"[COVER AUTO-IMPORT NOTICE]: {_imp_err}", flush=True)
+
+    _has_gallery_in_payload = "gallery_images" in payload
+    _cleaned_gallery_images = None
+    if _has_gallery_in_payload:
+        _raw_g = _parse_gallery_images(payload.get("gallery_images"), max_items=6)
+        _dedup_g = []
+        _seen_g = {cover_image_url} if cover_image_url else set()
+        for _gurl in _raw_g:
+            _resolved = _gurl
+            if _resolved and not _is_zephyr_hosted_url(_resolved):
+                try:
+                    _gimp = await asyncio.to_thread(import_external_image_to_r2, uid, _resolved)
+                    if _gimp and _gimp.get("url"):
+                        _resolved = _gimp["url"]
+                except Exception as _gimp_err:
+                    print(f"[GALLERY AUTO-IMPORT NOTICE]: {_gimp_err}", flush=True)
+            if _resolved and _resolved not in _seen_g:
+                _seen_g.add(_resolved)
+                _dedup_g.append(_resolved)
+            if len(_dedup_g) >= 6:
+                break
+        _cleaned_gallery_images = _dedup_g
     is_free = bool(payload.get("is_free_lead_magnet", False))
     raw_currency = str(payload.get("price_currency") or "USD").strip().upper()
     if raw_currency not in ALLOWED_STORE_CURRENCIES:
@@ -11685,13 +11712,15 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     was_listed_before = False
     try:
         cursor.execute(
-            "SELECT id, filename, COALESCE(is_listed, FALSE) AS is_listed FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
+            "SELECT id, filename, COALESCE(is_listed, FALSE) AS is_listed, COALESCE(gallery_images_json, '[]') AS gallery_images_json FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
             (file_id, ident_keys)
         )
         existing = cursor.fetchone()
         if not existing:
             raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
         was_listed_before = bool(existing.get("is_listed", False))
+        final_gallery_images = _cleaned_gallery_images if _cleaned_gallery_images is not None else _parse_gallery_images(existing.get("gallery_images_json"), max_items=6)
+        final_gallery_json = json.dumps(final_gallery_images)
 
         final_title = product_title or existing["filename"]
         cursor.execute("""
@@ -11701,6 +11730,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 product_description = %s,
                 category = %s,
                 cover_image_url = %s,
+                gallery_images_json = %s,
                 price_usd = %s,
                 price_currency = %s,
                 base_price = %s,
@@ -11720,7 +11750,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
-            cover_image_url, price_usd, raw_currency, base_price, is_free, sort_order,
+            cover_image_url, final_gallery_json, price_usd, raw_currency, base_price, is_free, sort_order,
             product_type, platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
             max_downloads_per_buyer, download_link_expiry_hours, require_esign_before_download, esign_license_title, esign_license_body,
             file_id, ident_keys
@@ -11760,6 +11790,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             "product_description": product_description,
             "category": category,
             "cover_image_url": cover_image_url,
+            "gallery_images": final_gallery_images,
             "price_currency": raw_currency,
             "base_price": float(base_price),
             "price_usd": float(price_usd),
@@ -12061,11 +12092,73 @@ async def get_store_ledger(request: Request, user_id: Optional[str] = None):
 
 
 # ----------------- Public Storefront, Embed & Checkout Routes -----------------
+def _is_safe_gallery_url(raw: str) -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    low = s.lower()
+    if not (
+        low.startswith("https://")
+        or low.startswith("http://")
+        or low.startswith("/api/media/public/")
+        or low.startswith("/static/")
+    ):
+        return ""
+    return _sanitize_external_url(s)
+
+
+def _parse_gallery_images(raw_val: Any, max_items: int = 6) -> list:
+    """Parses gallery_images_json (or list) into a clean, deduplicated list of safe image URLs (capped)."""
+    if raw_val is None or raw_val == "":
+        return []
+    parsed = raw_val
+    if isinstance(raw_val, str):
+        try:
+            parsed = json.loads(raw_val)
+        except Exception:
+            return []
+    if not isinstance(parsed, list):
+        return []
+    out = []
+    seen = set()
+    for item in parsed:
+        clean = _is_safe_gallery_url(str(item or ""))
+        if not clean or clean in seen:
+            continue
+        seen.add(clean)
+        out.append(clean)
+        if len(out) >= max_items:
+            break
+    return out
+
+
+def _build_ordered_gallery(cover_url: str, extra_images: list, max_total: int = 7) -> list:
+    """Builds a deduplicated ordered gallery list: primary cover first, followed by extra preview images."""
+    out = []
+    seen = set()
+    primary = _is_safe_gallery_url(str(cover_url or ""))
+    if primary:
+        out.append(primary)
+        seen.add(primary)
+    for item in (extra_images or []):
+        clean = _is_safe_gallery_url(str(item or ""))
+        if not clean or clean in seen:
+            continue
+        seen.add(clean)
+        out.append(clean)
+        if len(out) >= max_total:
+            break
+    return out
+
+
 def _serialize_public_product(row: dict, inr_rate: float) -> dict:
     rates = get_currency_rates_per_usd()
     if inr_rate and float(inr_rate) > 10:
         rates = {**rates, "INR": float(inr_rate)}
     price_currency, base_price, stored_usd, is_free = _extract_product_pricing(row)
+    cover_url = str(row.get("cover_image_url") or "").strip()
+    extra_gallery = _parse_gallery_images(row.get("gallery_images_json"), max_items=6)
+    ordered_gallery = _build_ordered_gallery(cover_url, extra_gallery)
     if is_free:
         return {
             "id": str(row["id"]),
@@ -12077,7 +12170,9 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
             "title": row.get("product_title") or row["filename"],
             "description": row.get("product_description") or "",
             "category": row.get("category") or "General",
-            "cover_image_url": row.get("cover_image_url") or "",
+            "cover_image_url": cover_url,
+            "gallery_images": ordered_gallery,
+            "gallery_images_extra": extra_gallery,
             "price_currency": price_currency,
             "base_price": 0.0,
             "currency_symbol": (CURRENCY_META.get(price_currency) or {}).get("symbol", "$"),
@@ -12125,7 +12220,9 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
         "title": row.get("product_title") or row["filename"],
         "description": row.get("product_description") or "",
         "category": row.get("category") or "General",
-        "cover_image_url": row.get("cover_image_url") or "",
+        "cover_image_url": cover_url,
+        "gallery_images": ordered_gallery,
+        "gallery_images_extra": extra_gallery,
         "price_currency": price_currency,
         "base_price": float(base_price),
         "currency_symbol": meta["symbol"],
@@ -12184,6 +12281,7 @@ async def public_creator_storefront(request: Request, handle: str):
             cursor.execute("""
                 SELECT id, filename, file_type, size_bytes, product_title, product_description,
                        COALESCE(category, 'General') AS category, cover_image_url,
+                       COALESCE(gallery_images_json, '[]') AS gallery_images_json,
                        COALESCE(price_usd, 0.00) AS price_usd,
                        COALESCE(price_currency, 'USD') AS price_currency,
                        base_price,
@@ -12353,6 +12451,286 @@ async def public_creator_storefront(request: Request, handle: str):
         "preselect_product": (request.query_params.get("product") or "").strip(),
         "payment_error": (request.query_params.get("payment_error") or "").strip(),
     })
+
+
+def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, q_unlocked: str, q_tx_ref: str):
+    """Loads store, target published product, sibling products, real active order bumps, and optional unlocked receipt."""
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            SELECT cs.*, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
+                   u.brand_title, u.brand_logo_url, u.brand_bg_url, u.brand_accent_color,
+                   u.payout_method, u.payout_details, u.stripe_payouts_enabled,
+                   u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
+                   u.paypal_active, u.paypal_email, u.paypal_payer_id,
+                   u.wise_active, u.wise_handle,
+                   u.email AS creator_email
+            FROM creator_stores cs
+            JOIN users u ON u.user_id::text = cs.user_id::text
+            WHERE LOWER(cs.handle) = %s
+            LIMIT 1
+        """, (clean_handle,))
+        store_row = cursor.fetchone()
+        if not store_row or not store_row.get("is_published"):
+            return {"not_found": True, "reason": "store_not_found", "store": None}
+
+        store = dict(store_row)
+        ident_keys = _user_ident_keys(store)
+        cursor.execute("""
+            SELECT id, filename, file_type, size_bytes, product_title, product_description,
+                   COALESCE(category, 'General') AS category, cover_image_url,
+                   COALESCE(gallery_images_json, '[]') AS gallery_images_json,
+                   COALESCE(price_usd, 0.00) AS price_usd,
+                   COALESCE(price_currency, 'USD') AS price_currency,
+                   base_price,
+                   COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                   COALESCE(sort_order, 0) AS sort_order,
+                   COALESCE(product_type, 'file') AS product_type,
+                   platform_tags,
+                   version_label,
+                   sha256_hash
+            FROM drive_files
+            WHERE LOWER(user_id::text) = ANY(%s) AND COALESCE(is_listed, FALSE) = TRUE
+            ORDER BY sort_order ASC, created_at DESC
+        """, (ident_keys,))
+        product_rows = [dict(r) for r in (cursor.fetchall() or [])]
+
+        tier, _, _ = resolve_user_tier(store)
+        payout = _extract_creator_payout_summary(store)
+        all_serialized = [_serialize_public_product(r, inr_rate) for r in product_rows]
+        visible_products = [
+            p for p in all_serialized if p["is_free"] or (payout["is_paid_tier"] and payout["payout_connected"])
+        ]
+
+        target = next((p for p in visible_products if str(p["id"]) == str(product_id)), None)
+        if not target:
+            return {
+                "not_found": True,
+                "reason": "product_not_found",
+                "store": {
+                    "handle": store["handle"],
+                    "display_name": store.get("display_name") or store.get("brand_title") or f"@{store['handle']}",
+                    "logo_url": store.get("brand_logo_url") or "",
+                },
+                "accent_color": store.get("brand_accent_color") or "#6366f1",
+                "hide_zephyr_badge": tier == "pro",
+            }
+
+        siblings = [p for p in visible_products if str(p["id"]) != str(product_id)]
+
+        # Real active Checkout Order Bumps for this product (for "Available Offers" box)
+        rates = get_currency_rates_per_usd()
+        if inr_rate and float(inr_rate) > 10:
+            rates = {**rates, "INR": float(inr_rate)}
+        order_bumps = []
+        try:
+            cursor.execute(
+                """
+                SELECT o.id, o.headline, o.description, o.badge_text, o.discount_percent,
+                       o.offer_product_id,
+                       df.filename AS _op_filename, df.product_title AS _op_title,
+                       df.price_currency AS _op_curr, df.base_price AS _op_base_price,
+                       df.price_usd AS _op_price_usd, df.is_free_lead_magnet AS _op_is_free
+                FROM store_upsell_offers o
+                JOIN drive_files df ON df.id::text = o.offer_product_id::text
+                LEFT JOIN drive_files tdf ON tdf.id::text = o.trigger_product_id::text
+                WHERE LOWER(o.user_id) = ANY(%s)
+                  AND o.offer_type = 'order_bump'
+                  AND COALESCE(o.is_active, TRUE) = TRUE
+                  AND COALESCE(df.is_listed, FALSE) = TRUE
+                  AND o.offer_product_id::text <> %s::text
+                  AND (
+                      o.trigger_product_id IS NULL
+                      OR o.trigger_product_id = ''
+                      OR (o.trigger_product_id::text = %s::text AND COALESCE(tdf.is_listed, FALSE) = TRUE)
+                  )
+                ORDER BY CASE WHEN o.trigger_product_id::text = %s::text THEN 0 ELSE 1 END, o.id ASC
+                """,
+                (ident_keys, str(product_id), str(product_id), str(product_id)),
+            )
+            for br in (cursor.fetchall() or []):
+                bd = dict(br)
+                op_curr, op_base, _, op_is_free = _extract_product_pricing({
+                    "price_currency": bd.get("_op_curr"),
+                    "base_price": bd.get("_op_base_price"),
+                    "price_usd": bd.get("_op_price_usd"),
+                    "is_free_lead_magnet": bd.get("_op_is_free"),
+                })
+                if op_is_free:
+                    continue
+                disc = max(0.0, min(95.0, float(bd.get("discount_percent") or 0.0)))
+                orig_usd = round(_convert_between_currencies(op_base, op_curr, "USD", rates), 2)
+                orig_inr = round(max(1.0, _convert_between_currencies(op_base, op_curr, "INR", rates)), 2)
+                offer_usd = round(orig_usd * (1.0 - disc / 100.0), 2)
+                offer_inr = round(max(1.0, orig_inr * (1.0 - disc / 100.0)), 2)
+                order_bumps.append({
+                    "id": int(bd["id"]),
+                    "offer_product_id": str(bd["offer_product_id"]),
+                    "offer_product_title": str(bd.get("_op_title") or bd.get("_op_filename") or "Add-On"),
+                    "headline": str(bd.get("headline") or ""),
+                    "description": str(bd.get("description") or ""),
+                    "badge_text": str(bd.get("badge_text") or "CHECKOUT OFFER"),
+                    "discount_percent": round(disc, 1),
+                    "original_usd": orig_usd,
+                    "original_inr": orig_inr,
+                    "offer_usd": offer_usd,
+                    "offer_inr": offer_inr,
+                })
+        except Exception as _ob_err:
+            print(f"[PDP ORDER BUMPS NOTICE]: {_ob_err}", flush=True)
+
+        unlocked_tx = None
+        if q_unlocked == "true" and q_tx_ref:
+            cursor.execute("""
+                SELECT o.id, o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                       o.upsell_items_json,
+                       COALESCE(o.download_count, 0) AS download_count,
+                       o.download_expires_at, o.esign_signed_at, o.esign_signer_name,
+                       COALESCE(df.product_title, df.filename, 'Your Download') AS product_title,
+                       df.delivery_access_url, df.delivery_notes, df.sha256_hash,
+                       df.platform_tags, df.version_label, COALESCE(df.product_type, 'file') AS product_type,
+                       COALESCE(df.max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
+                       COALESCE(df.require_esign_before_download, FALSE) AS require_esign_before_download,
+                       df.esign_license_title, df.esign_license_body
+                FROM store_leads_orders o
+                LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+                WHERE o.tx_ref = %s AND LOWER(o.creator_user_id::text) = ANY(%s) AND o.status IN ('paid', 'completed')
+                LIMIT 1
+            """, (q_tx_ref, ident_keys))
+            u_row = cursor.fetchone()
+            if u_row:
+                _bump_items_out = []
+                try:
+                    _raw_bumps = json.loads(str(u_row.get("upsell_items_json") or "[]"))
+                    if isinstance(_raw_bumps, list):
+                        for _bi in _raw_bumps:
+                            if isinstance(_bi, dict) and _bi.get("product_id"):
+                                _bpid = str(_bi["product_id"])
+                                _bump_items_out.append({
+                                    "offer_id": _bi.get("offer_id"),
+                                    "product_id": _bpid,
+                                    "title": str(_bi.get("title") or "Bonus Add-On"),
+                                    "download_url": f"/api/store/download/{urllib.parse.quote(_bpid)}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
+                                })
+                except Exception:
+                    _bump_items_out = []
+                unlocked_tx = {
+                    "order_id": u_row.get("id"),
+                    "tx_ref": u_row["tx_ref"],
+                    "file_id": u_row["file_id"] or product_id,
+                    "product_title": u_row["product_title"],
+                    "amount": round(float(u_row.get("amount") or 0.0), 2),
+                    "currency": str(u_row.get("currency") or "USD").upper(),
+                    "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or product_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
+                    "bump_items": _bump_items_out,
+                    "delivery_access_url": str(u_row.get("delivery_access_url") or "").strip(),
+                    "delivery_notes": str(u_row.get("delivery_notes") or "").strip(),
+                    "sha256_hash": str(u_row.get("sha256_hash") or "").strip().lower(),
+                    "platform_tags": str(u_row.get("platform_tags") or "").strip(),
+                    "version_label": str(u_row.get("version_label") or "").strip(),
+                    "product_type": str(u_row.get("product_type") or "file").strip().lower(),
+                    "download_count": int(u_row.get("download_count") or 0),
+                    "max_downloads_per_buyer": int(u_row.get("max_downloads_per_buyer") or 0),
+                    "download_expires_at": str(u_row.get("download_expires_at") or "")[:19],
+                    "require_esign_before_download": bool(u_row.get("require_esign_before_download", False)),
+                    "esign_signed_at": str(u_row.get("esign_signed_at") or "")[:19],
+                    "esign_signer_name": str(u_row.get("esign_signer_name") or "").strip(),
+                    "esign_license_title": str(u_row.get("esign_license_title") or "Commercial Digital License Agreement").strip(),
+                    "esign_license_body": str(u_row.get("esign_license_body") or "By signing below, you agree to use this digital asset strictly under the creator's commercial license terms. Redistribution or resale is prohibited.").strip(),
+                }
+
+        return {
+            "not_found": False,
+            "store": {
+                "handle": store["handle"],
+                "display_name": store.get("display_name") or store.get("brand_title") or f"@{store['handle']}",
+                "headline": store.get("headline") or "",
+                "bio": store.get("bio") or "",
+                "logo_url": store.get("brand_logo_url") or "",
+                "external_website_url": store.get("external_website_url") or "",
+            },
+            "pixels": {
+                "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
+                "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
+                "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier == "pro" else "",
+            },
+            "product": target,
+            "products": visible_products,
+            "sibling_products": siblings,
+            "order_bumps": order_bumps,
+            "payout": payout,
+            "accent_color": store.get("brand_accent_color") or "#6366f1",
+            "hide_zephyr_badge": tier == "pro",
+            "unlocked_tx": unlocked_tx,
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/store/@{handle}/product/{product_id}", response_class=HTMLResponse)
+@app.get("/store/{handle}/product/{product_id}", response_class=HTMLResponse)
+async def public_product_detail_page(request: Request, handle: str, product_id: str):
+    clean_handle = (handle or "").strip().lstrip("@").lower()
+    clean_pid = (product_id or "").strip()
+    is_india_default = _detect_buyer_is_india(request)
+    q_unlocked = (request.query_params.get("unlocked") or "").strip()
+    q_tx_ref = (request.query_params.get("tx_ref") or "").strip()
+
+    inr_rate = await asyncio.to_thread(_get_live_inr_rate)
+    ctx = await asyncio.to_thread(_load_pdp_context_sync, clean_handle, clean_pid, inr_rate, q_unlocked, q_tx_ref)
+
+    base_url = _get_public_base_url(request)
+    if ctx.get("not_found"):
+        return render_template(
+            "product_detail.html",
+            request,
+            {
+                "not_found": True,
+                "requested_handle": clean_handle,
+                "store": ctx.get("store"),
+                "product": None,
+                "products": [],
+                "sibling_products": [],
+                "order_bumps": [],
+                "payout": {},
+                "accent_color": ctx.get("accent_color") or "#6366f1",
+                "hide_zephyr_badge": bool(ctx.get("hide_zephyr_badge", False)),
+                "is_india_default": is_india_default,
+                "inr_rate": inr_rate,
+                "unlocked_tx": None,
+                "preselect_product": "",
+                "payment_error": "",
+                "og_title": "Product Not Found | Zephyr",
+                "og_description": "This digital product is unavailable or not published.",
+                "og_image": "",
+                "canonical_url": f"{base_url}/store/@{urllib.parse.quote(clean_handle)}",
+            },
+            status_code=404,
+        )
+
+    prod = ctx["product"]
+    st = ctx["store"]
+    raw_og_img = (prod.get("gallery_images") or [""])[0] or prod.get("cover_image_url") or st.get("logo_url") or ""
+    og_img = (f"{base_url}{raw_og_img}" if raw_og_img.startswith("/") else raw_og_img) if raw_og_img else ""
+    og_desc = (str(prod.get("description") or "").strip().replace("\n", " ")[:180]) or f"Instant digital download from {st['display_name']} (@{st['handle']}) — 0% platform fee."
+
+    return render_template(
+        "product_detail.html",
+        request,
+        {
+            **ctx,
+            "requested_handle": clean_handle,
+            "is_india_default": is_india_default,
+            "inr_rate": inr_rate,
+            "preselect_product": "",
+            "payment_error": (request.query_params.get("payment_error") or "").strip(),
+            "og_title": f"{prod['title']} — {st['display_name']}",
+            "og_description": og_desc,
+            "og_image": og_img,
+            "canonical_url": f"{base_url}/store/@{urllib.parse.quote(st['handle'])}/product/{urllib.parse.quote(str(prod['id']))}",
+        },
+    )
 
 
 @app.get("/embed/product/{file_id}", response_class=HTMLResponse)

@@ -1,0 +1,1070 @@
+  <!-- Product Checkout Modal -->
+  <div id="checkoutModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4">
+    <div class="obsidian-panel rounded-3xl max-w-md w-full p-6 space-y-4 border border-white/15 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+        <div class="min-w-0">
+          <div id="cmCategory" class="text-[10px] font-mono uppercase tracking-wider text-indigo-300 font-bold"></div>
+          <h3 id="cmTitle" class="text-base font-black text-white leading-snug mt-0.5">Product</h3>
+          <div id="cmMeta" class="text-[11px] font-mono text-slate-400 mt-0.5"></div>
+        </div>
+        <button id="cmCloseBtn" type="button" onclick="closeCheckoutModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-bold shrink-0 cursor-pointer">✕</button>
+      </div>
+
+      <div id="cmRecoverNotice" class="hidden rounded-xl px-3.5 py-2 text-[11px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">Welcome back — your cart has been restored.</div>
+      <p id="cmDesc" class="text-xs text-slate-300 leading-relaxed hidden"></p>
+
+      <!-- Price Summary -->
+      <div id="cmPriceSummaryBox" class="rounded-2xl bg-black/40 border border-white/10 p-3.5 flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-300">Total</span>
+        <div class="text-right">
+          <div id="cmPriceOriginal" class="hidden text-[11px] font-mono text-slate-500 line-through"></div>
+          <div id="cmPriceFinal" class="text-lg font-black font-mono text-emerald-400">$0.00</div>
+        </div>
+      </div>
+
+      <!-- Email Input -->
+      <div class="space-y-1.5">
+        <label for="cmBuyerEmail" class="block text-xs font-bold text-slate-200">Your Email Address</label>
+        <input id="cmBuyerEmail" type="email" placeholder="you@example.com" class="w-full rounded-xl bg-[#0b1020] border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400">
+        <p class="text-[10px] text-slate-400">Instant access here + download link emailed for safekeeping.</p>
+      </div>
+
+      <!-- Promo Code Input (Paid Products) -->
+      <div id="cmCouponWrap" class="space-y-1.5 hidden">
+        <label for="cmCouponInput" class="block text-xs font-bold text-slate-200">Promo Code (optional)</label>
+        <div class="flex items-center gap-2">
+          <input id="cmCouponInput" type="text" placeholder="SAVE20" class="flex-1 rounded-xl bg-[#0b1020] border border-white/15 px-3.5 py-2 text-xs font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400">
+          <button id="cmCouponApplyBtn" type="button" onclick="applyStoreCoupon()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition cursor-pointer">Apply</button>
+        </div>
+        <div id="cmCouponStatus" class="hidden text-[11px] font-semibold"></div>
+      </div>
+
+      <!-- Order Bumps (Server-Verified 1-Click Add-Ons) -->
+      <div id="cmBumpsContainer" class="hidden space-y-2"></div>
+
+      <div id="cmErrorBox" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-300 font-semibold"></div>
+
+      <!-- Free Unlock Action -->
+      <div id="cmFreeActions" class="hidden space-y-2">
+        <button type="button" id="cmFreeUnlockBtn" onclick="submitFreeUnlock()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition cursor-pointer">
+          Unlock &amp; Download Free ↓
+        </button>
+      </div>
+
+      <!-- Geo-Smart Paid Gateway Actions -->
+      <div id="cmPaidActions" class="hidden space-y-2.5">
+        <div id="cmGatewayButtons" class="space-y-2"></div>
+        <div id="cmGatewayNote" class="text-[10px] text-slate-400 text-center"></div>
+      </div>
+
+      <!-- Instant Download Success Panel -->
+      <div id="cmUnlockedBox" class="hidden rounded-2xl bg-emerald-500/10 border border-emerald-500/40 p-4 text-center space-y-2.5">
+        <div class="text-xs font-black text-emerald-300">✓ Unlocked! Your download is ready</div>
+        <a id="cmDownloadLink" href="#" class="block w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
+          Download File Now ↓
+        </a>
+        <div id="cmDeliveryExtras" class="hidden text-left rounded-xl bg-white/80 border border-emerald-500/25 p-3 space-y-2 text-[11px]">
+          <div id="cmAccessUrlRow" class="hidden flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-800">Access Link:</span>
+            <a id="cmAccessUrlLink" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-indigo-600 keep-white text-white font-bold text-[10px]">Open ↗</a>
+          </div>
+          <div id="cmShaRow" class="hidden space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-800">SHA-256:</span>
+              <button type="button" id="cmShaCopyBtn" onclick="navigator.clipboard?.writeText(document.getElementById('cmShaCode').textContent); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy',1500);" class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-800 font-bold text-[10px] cursor-pointer">Copy</button>
+            </div>
+            <code id="cmShaCode" class="block text-[9px] font-mono text-indigo-800 break-all bg-slate-900/5 p-1.5 rounded"></code>
+          </div>
+          <div id="cmNotesRow" class="hidden">
+            <div class="font-bold text-slate-800 mb-0.5">Setup / License Notes:</div>
+            <p id="cmNotesText" class="text-[11px] text-slate-700 whitespace-pre-line leading-snug"></p>
+          </div>
+        </div>
+        <div id="cmTxRefLabel" class="text-[10px] font-mono text-slate-400"></div>
+      </div>
+
+      <!-- Post-Purchase Upsell Offer Inside Modal (for free / 100%-promo / inline unlock completions) -->
+      <div id="cmPostPurchaseUpsellWrap" class="hidden rounded-2xl border-2 border-violet-300 bg-violet-50/80 p-4 space-y-2.5 text-slate-900"></div>
+
+      <!-- Official Trust Badges -->
+      <div class="pt-2 border-t border-white/10 flex items-center justify-center gap-1.5 flex-wrap">
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-3 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-[#240253] flex items-center"><img loading="lazy" decoding="async" src="https://cashfreelogo.cashfree.com/website/landings/homepage/cashfreeLogo.png" onerror="this.onerror=null;this.src='https://cashfreelogo.cashfree.com/cashfreepayments/logosvgs/Group_4355.svg';" alt="Cashfree" class="h-3 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg" alt="UPI" class="h-2.5 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-4 w-auto object-contain"></span>
+        <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-3 w-auto object-contain"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Commercial License E-Sign Gate Modal (Light Mode) -->
+  <div id="sfEsignModal" class="hidden fixed inset-0 z-[60] items-center justify-center p-4" style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px);">
+    <div class="w-full max-w-lg rounded-3xl p-6 space-y-4 shadow-2xl" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+      <div class="flex items-start justify-between gap-3 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+        <div>
+          <div class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: #4f46e5;">Commercial License Required</div>
+          <h3 id="sfEsignTitle" class="text-lg font-black mt-0.5" style="color: #0f172a;">Commercial Digital License Agreement</h3>
+        </div>
+        <button type="button" onclick="closeEsignModal()" class="w-8 h-8 rounded-full font-bold cursor-pointer flex items-center justify-center" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">✕</button>
+      </div>
+      <div id="sfEsignBody" class="rounded-2xl p-4 text-xs leading-relaxed whitespace-pre-line max-h-52 overflow-y-auto" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;"></div>
+      <label class="flex items-start gap-2.5 text-xs cursor-pointer select-none" style="color: #0f172a;">
+        <input id="sfEsignAgree" type="checkbox" class="mt-0.5 w-4 h-4 accent-indigo-600 shrink-0">
+        <span>I have read and agree to the commercial license terms above.</span>
+      </label>
+      <div>
+        <label for="sfEsignSignerName" class="block text-xs font-bold mb-1" style="color: #334155;">Type Full Legal Name as Signature</label>
+        <input id="sfEsignSignerName" type="text" maxlength="160" placeholder="e.g. Alex Morgan" class="w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+      </div>
+      <div id="sfEsignError" class="hidden rounded-xl px-3 py-2 text-xs font-semibold" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;"></div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeEsignModal()" class="px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">Cancel</button>
+        <button type="button" id="sfEsignSubmitBtn" onclick="submitEsignLicense()" class="px-5 py-2.5 rounded-xl text-xs font-black keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #ffffff;">Sign &amp; Unlock Download ↓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Server Data -->
+  <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
+  <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx} | tojson }}</script>
+
+  <script>
+    const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
+    const STORE_PAYOUT = JSON.parse(document.getElementById('storePayoutJson').textContent || '{}');
+    const STORE_META = JSON.parse(document.getElementById('storeMetaJson').textContent || '{}');
+
+    let buyerRegion = STORE_META.is_india_default ? 'IN' : 'GLOBAL';
+    let activeCategory = 'ALL';
+    let activeProduct = null;
+    let appliedCoupon = null;
+    let activeCheckoutBumps = [];
+    let selectedBumpOfferIds = new Set();
+    let activeUpsellOffer = null;
+    let activeBannerPostPurchaseOffers = [];
+    let activeModalPostPurchaseOffers = [];
+    const impressedUpsellKeys = new Set();
+    let activeRecoveryToken = '';
+    let _cartCaptureTimer = null;
+    let _pendingRecoverBumpIds = [];
+
+    // Client-side timezone & locale refinement for geo-smart routing (IN default)
+    (function refineRegion() {
+      try {
+        const saved = String(localStorage.getItem('zephyr_buyer_region') || '').toUpperCase();
+        if (saved === 'IN' || saved === 'GLOBAL') {
+          buyerRegion = saved;
+        } else {
+          const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+          const langs = [navigator.language || '', ...(navigator.languages || [])].map(l => String(l).toLowerCase());
+          const isIndiaTz = tz === 'asia/kolkata' || tz === 'asia/calcutta' || tz.includes('kolkata') || tz.includes('calcutta');
+          const isIndiaLocale = langs.some(l => l === 'en-in' || l.endsWith('-in') || l.startsWith('hi') || l.startsWith('gu'));
+          if (isIndiaTz || isIndiaLocale) {
+            buyerRegion = 'IN';
+          }
+        }
+      } catch (e) {}
+      renderRegionToggle();
+    })();
+
+    function setBuyerRegion(region) {
+      buyerRegion = region === 'IN' ? 'IN' : 'GLOBAL';
+      try { localStorage.setItem('zephyr_buyer_region', buyerRegion); } catch (e) {}
+      renderRegionToggle();
+      if (activeProduct) {
+        if (activeCheckoutBumps.length) renderCheckoutOrderBumps();
+        updateModalPricingAndButtons();
+      }
+      if (activeBannerPostPurchaseOffers.length) renderPostPurchaseOfferList('sfPostPurchaseUpsellWrap', activeBannerPostPurchaseOffers, false);
+      if (activeModalPostPurchaseOffers.length) renderPostPurchaseOfferList('cmPostPurchaseUpsellWrap', activeModalPostPurchaseOffers, true);
+    }
+
+    function renderRegionToggle() {
+      const inrBtn = document.getElementById('currBtnInr');
+      const usdBtn = document.getElementById('currBtnUsd');
+      if (inrBtn && usdBtn) {
+        if (buyerRegion === 'IN') {
+          inrBtn.className = 'sf-curr-active px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black transition cursor-pointer';
+          usdBtn.className = 'px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition cursor-pointer';
+        } else {
+          usdBtn.className = 'sf-curr-active px-2.5 py-1 rounded-lg bg-indigo-500 text-white font-black transition cursor-pointer';
+          inrBtn.className = 'px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition cursor-pointer';
+        }
+      }
+      document.querySelectorAll('.price-display').forEach(el => {
+        const usd = el.dataset.usd || '0.00';
+        const inr = el.dataset.inr || '0';
+        const nativeLbl = el.dataset.native || '';
+        const ppLbl = el.dataset.paypalLabel || `$${usd}`;
+        const curr = String(el.dataset.curr || 'USD').toUpperCase();
+        if (buyerRegion === 'IN') {
+          el.textContent = curr === 'INR' ? (nativeLbl || `₹${inr}`) : `₹${inr}`;
+        } else {
+          el.textContent = (curr !== 'INR' && ppLbl) ? ppLbl : `$${usd}`;
+        }
+      });
+    }
+
+    function filterCategory(cat) {
+      activeCategory = cat;
+      document.querySelectorAll('.cat-pill').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.classList.add('cat-pill-active');
+        } else {
+          btn.classList.remove('cat-pill-active');
+        }
+      });
+      applyFilters();
+    }
+
+    let _filterTimer = null;
+    function applyFiltersDebounced() {
+      clearTimeout(_filterTimer);
+      _filterTimer = setTimeout(applyFilters, 130);
+    }
+
+    function applyFilters() {
+      const q = (document.getElementById('storeSearchInput')?.value || '').trim().toLowerCase();
+      document.querySelectorAll('.product-card').forEach(card => {
+        const matchCat = activeCategory === 'ALL' || card.dataset.cat === activeCategory;
+        const matchText = !q || (card.dataset.search || '').includes(q);
+        card.style.display = (matchCat && matchText) ? '' : 'none';
+      });
+    }
+
+    function copyStoreLink() {
+      const url = `${window.location.origin}/store/@${STORE_META.handle}`;
+      navigator.clipboard?.writeText(url).then(() => alert('Store link copied!\n' + url)).catch(() => prompt('Copy store link:', url));
+    }
+
+    function showCmError(msg) {
+      const box = document.getElementById('cmErrorBox');
+      if (!box) return;
+      if (!msg) { box.classList.add('hidden'); box.textContent = ''; return; }
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function _sfFmtInr(n) {
+      const num = Number(n || 0);
+      return Math.abs(num - Math.round(num)) < 1e-6 ? `₹${Math.round(num)}` : `₹${num.toFixed(2)}`;
+    }
+
+    function _sfTrackUpsellViewOnce(offerId, contextKey) {
+      const key = `${contextKey}:${offerId}`;
+      if (impressedUpsellKeys.has(key)) return;
+      impressedUpsellKeys.add(key);
+      fetch(`/api/public/upsells/${encodeURIComponent(offerId)}/view`, { method: 'POST' }).catch(() => {});
+    }
+
+    function resetCheckoutModalState() {
+      appliedCoupon = null;
+      activeCheckoutBumps = [];
+      selectedBumpOfferIds = new Set();
+      activeModalPostPurchaseOffers = [];
+      const couponIn = document.getElementById('cmCouponInput');
+      if (couponIn) couponIn.value = '';
+      const couponStat = document.getElementById('cmCouponStatus');
+      if (couponStat) { couponStat.classList.add('hidden'); couponStat.textContent = ''; }
+      const couponWrap = document.getElementById('cmCouponWrap');
+      if (couponWrap) couponWrap.classList.add('hidden');
+      const freeAct = document.getElementById('cmFreeActions');
+      if (freeAct) freeAct.classList.add('hidden');
+      const paidAct = document.getElementById('cmPaidActions');
+      if (paidAct) paidAct.classList.add('hidden');
+      const unlockedBox = document.getElementById('cmUnlockedBox');
+      if (unlockedBox) unlockedBox.classList.add('hidden');
+      const dlLink = document.getElementById('cmDownloadLink');
+      if (dlLink) { dlLink.href = '#'; dlLink.onclick = null; dlLink.textContent = 'Download File Now ↓'; delete dlLink.dataset.pendingHref; }
+      const txLbl = document.getElementById('cmTxRefLabel');
+      if (txLbl) txLbl.textContent = '';
+      const extBox = document.getElementById('cmDeliveryExtras');
+      if (extBox) extBox.classList.add('hidden');
+      const bumpsBox = document.getElementById('cmBumpsContainer');
+      if (bumpsBox) { bumpsBox.classList.add('hidden'); bumpsBox.innerHTML = ''; }
+      const ppWrap = document.getElementById('cmPostPurchaseUpsellWrap');
+      if (ppWrap) { ppWrap.classList.add('hidden'); ppWrap.innerHTML = ''; }
+      const recN = document.getElementById('cmRecoverNotice');
+      if (recN) recN.classList.add('hidden');
+      activeRecoveryToken = '';
+      _pendingRecoverBumpIds = [];
+      showCmError('');
+    }
+
+    function openCheckoutModal(fileId, upsellOffer) {
+      resetCheckoutModalState();
+      const baseProd = STORE_PRODUCTS.find(p => p.id === fileId);
+      activeUpsellOffer = upsellOffer || null;
+
+      let prod = null;
+      if (activeUpsellOffer) {
+        const uCurr = String(activeUpsellOffer.currency || 'USD').toUpperCase();
+        const uUsd = Number(activeUpsellOffer.offer_usd || 0);
+        const uInr = Number(activeUpsellOffer.offer_inr || 0);
+        const uOrigUsd = Number(activeUpsellOffer.original_usd || 0);
+        const uOrigInr = Number(activeUpsellOffer.original_inr || 0);
+        const uPpCurr = uCurr === 'INR' ? 'USD' : uCurr;
+        const uPpAmt = uCurr === 'INR' ? uUsd : Number(activeUpsellOffer.offer_price || 0);
+        const uSymMap = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', AUD: 'A$', SGD: 'S$', JPY: '¥', INR: '₹' };
+        const uPpSym = uSymMap[uPpCurr] || (uPpCurr + ' ');
+        prod = {
+          id: activeUpsellOffer.offer_product_id,
+          title: activeUpsellOffer.offer_product_title || activeUpsellOffer.headline,
+          filename: activeUpsellOffer.offer_product_title || 'Special Offer',
+          category: activeUpsellOffer.badge_text || 'One-Time Offer',
+          ext: activeUpsellOffer.offer_product_ext || 'FILE',
+          size_label: Number(activeUpsellOffer.discount_percent || 0) > 0 ? `Special Offer • ${Number(activeUpsellOffer.discount_percent)}% Off` : 'Special Offer',
+          description: activeUpsellOffer.description || (baseProd ? baseProd.description : ''),
+          price_currency: uCurr,
+          price_usd: uUsd,
+          price_inr: uInr,
+          orig_usd: uOrigUsd,
+          orig_inr: uOrigInr,
+          orig_native_label: activeUpsellOffer.original_label,
+          native_label: activeUpsellOffer.offer_label,
+          paypal_currency: uPpCurr,
+          paypal_label: `${uPpSym}${uPpCurr === 'JPY' ? Math.round(uPpAmt) : uPpAmt.toFixed(2)} ${uPpCurr}`,
+          paypal_eligible: uUsd >= 1.0,
+          is_free: Number(activeUpsellOffer.offer_price || 0) <= 0
+        };
+      } else {
+        prod = baseProd;
+      }
+      if (!prod) return;
+      activeProduct = prod;
+
+      document.getElementById('cmCategory').textContent = activeUpsellOffer ? (activeUpsellOffer.badge_text || 'ONE-TIME OFFER') : (prod.category || 'Digital Product');
+      document.getElementById('cmTitle').textContent = prod.title || prod.filename;
+      document.getElementById('cmMeta').textContent = `${prod.ext} • ${prod.size_label}`;
+      const descEl = document.getElementById('cmDesc');
+      if (prod.description) { descEl.textContent = prod.description; descEl.classList.remove('hidden'); }
+      else { descEl.classList.add('hidden'); }
+
+      updateModalPricingAndButtons();
+
+      const modal = document.getElementById('checkoutModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      if (!activeUpsellOffer && STORE_META.handle) {
+        loadCheckoutOrderBumps(prod.id);
+      }
+    }
+
+    function _sfEsc(val) {
+      return String(val == null ? '' : val).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    async function loadCheckoutOrderBumps(productId) {
+      const box = document.getElementById('cmBumpsContainer');
+      if (!box) return;
+      try {
+        const res = await fetch(`/api/public/upsells/checkout?creator=${encodeURIComponent(STORE_META.handle)}&product_id=${encodeURIComponent(productId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const offers = Array.isArray(data.offers) ? data.offers : [];
+        if (!activeProduct || activeProduct.id !== productId || activeUpsellOffer || !offers.length) return;
+        activeCheckoutBumps = offers;
+        if (Array.isArray(_pendingRecoverBumpIds) && _pendingRecoverBumpIds.length) {
+          const validIds = new Set(offers.map(o => Number(o.id)));
+          _pendingRecoverBumpIds.forEach(bid => {
+            if (validIds.has(Number(bid))) selectedBumpOfferIds.add(Number(bid));
+          });
+          _pendingRecoverBumpIds = [];
+          updateModalPricingAndButtons();
+        }
+        renderCheckoutOrderBumps();
+        offers.forEach(o => _sfTrackUpsellViewOnce(o.id, `bump:${productId}`));
+      } catch (_) {}
+    }
+
+    function renderCheckoutOrderBumps() {
+      const box = document.getElementById('cmBumpsContainer');
+      if (!box) return;
+      if (!activeCheckoutBumps.length) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = activeCheckoutBumps.map(o => {
+        const checked = selectedBumpOfferIds.has(Number(o.id));
+        const origTxt = buyerRegion === 'IN' ? _sfFmtInr(o.original_inr) : `$${Number(o.original_usd || 0).toFixed(2)}`;
+        const offerTxt = buyerRegion === 'IN' ? _sfFmtInr(o.offer_inr) : `$${Number(o.offer_usd || 0).toFixed(2)}`;
+        return `
+          <label class="block rounded-2xl p-3 cursor-pointer transition border-2" style="background: ${checked ? '#eef2ff' : '#fffbeb'}; border-style: dashed; border-color: ${checked ? '#4f46e5' : '#f59e0b'}; color: #0f172a;">
+            <div class="flex items-start gap-2.5">
+              <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOrderBump(${Number(o.id)})" class="mt-0.5 w-4 h-4 accent-indigo-600 shrink-0 cursor-pointer">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider" style="background: #fef3c7; color: #92400e;">${_sfEsc(o.badge_text || 'ONE-TIME OFFER')}</span>
+                  <span class="font-mono text-[11px] font-black" style="color: #4338ca;">
+                    ${Number(o.discount_percent || 0) > 0 ? `<span class="line-through mr-1" style="color: #94a3b8;">${origTxt}</span>` : ''}${offerTxt}
+                  </span>
+                </div>
+                <div class="text-xs font-black leading-snug" style="color: #0f172a;">${_sfEsc(o.headline)}</div>
+                ${o.description ? `<div class="text-[11px] leading-snug" style="color: #475569;">${_sfEsc(o.description)}</div>` : ''}
+              </div>
+            </div>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleOrderBump(offerId) {
+      const id = Number(offerId);
+      if (selectedBumpOfferIds.has(id)) selectedBumpOfferIds.delete(id);
+      else selectedBumpOfferIds.add(id);
+      renderCheckoutOrderBumps();
+      updateModalPricingAndButtons();
+    }
+
+    function renderPostPurchaseOfferList(containerId, offers, isModal) {
+      const wrap = document.getElementById(containerId);
+      if (!wrap) return;
+      if (!offers || !offers.length) {
+        wrap.classList.add('hidden');
+        wrap.innerHTML = '';
+        return;
+      }
+      window._sfPostPurchaseOfferMap = window._sfPostPurchaseOfferMap || {};
+      wrap.innerHTML = offers.map(offer => {
+        window._sfPostPurchaseOfferMap[Number(offer.id)] = offer;
+        const origTxt = buyerRegion === 'IN' ? _sfFmtInr(offer.original_inr) : `$${Number(offer.original_usd || 0).toFixed(2)}`;
+        const offerTxt = buyerRegion === 'IN' ? _sfFmtInr(offer.offer_inr) : `$${Number(offer.offer_usd || 0).toFixed(2)}`;
+        return `
+          <div class="flex ${isModal ? 'flex-col' : 'flex-col sm:flex-row'} items-start ${isModal ? '' : 'sm:items-center'} justify-between gap-3 ${offers.length > 1 ? 'pb-3 border-b border-violet-200 last:border-0 last:pb-0' : ''}">
+            <div class="space-y-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider" style="background: #ede9fe; color: #5b21b6;">${_sfEsc(offer.badge_text || 'SPECIAL ONE-TIME OFFER')}</span>
+                ${Number(offer.discount_percent || 0) > 0 ? `<span class="text-[10px] font-mono font-bold" style="color: #059669;">Save ${Number(offer.discount_percent)}%</span>` : ''}
+              </div>
+              <div class="text-sm font-black" style="color: #0f172a;">${_sfEsc(offer.headline)}</div>
+              ${offer.description ? `<p class="text-xs leading-snug" style="color: #475569;">${_sfEsc(offer.description)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-3 shrink-0 w-full ${isModal ? '' : 'sm:w-auto'} justify-between ${isModal ? '' : 'sm:justify-end'}">
+              <div class="text-left ${isModal ? '' : 'sm:text-right'} font-mono">
+                ${Number(offer.discount_percent || 0) > 0 ? `<div class="text-[10px] line-through" style="color: #94a3b8;">${origTxt}</div>` : ''}
+                <div class="text-base font-black" style="color: #4338ca;">${offerTxt}</div>
+              </div>
+              <button type="button" onclick="claimPostPurchaseOffer(${Number(offer.id)})" class="px-4 py-2.5 rounded-xl font-black text-xs keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #ffffff;">
+                Claim Offer →
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      wrap.classList.remove('hidden');
+    }
+
+    function claimPostPurchaseOffer(offerId) {
+      const offer = (window._sfPostPurchaseOfferMap || {})[Number(offerId)];
+      if (!offer) return;
+      openCheckoutModal(offer.offer_product_id, offer);
+    }
+
+    async function fetchAndRenderPostPurchaseUpsells(opts) {
+      const o = opts || {};
+      if (!STORE_META.handle || !o.productId) return;
+      try {
+        const qs = new URLSearchParams({
+          creator: STORE_META.handle,
+          product_id: String(o.productId),
+          order_id: String(o.orderId || ''),
+          unlock_token: String(o.unlockToken || ''),
+          purchased_product_ids: String(o.purchasedProductIds || o.productId)
+        });
+        const res = await fetch(`/api/public/upsells/post-purchase?${qs.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const offers = Array.isArray(data.offers) ? data.offers : [];
+        if (!offers.length) return;
+        if (o.isModal) {
+          activeModalPostPurchaseOffers = offers;
+          renderPostPurchaseOfferList('cmPostPurchaseUpsellWrap', offers, true);
+        } else {
+          activeBannerPostPurchaseOffers = offers;
+          renderPostPurchaseOfferList('sfPostPurchaseUpsellWrap', offers, false);
+        }
+        offers.forEach(item => _sfTrackUpsellViewOnce(item.id, `pp:${o.orderId || o.productId}`));
+      } catch (_) {}
+    }
+
+    function hidePreCheckoutControlsOnUnlock() {
+      const bumpsBox = document.getElementById('cmBumpsContainer');
+      if (bumpsBox) { bumpsBox.classList.add('hidden'); bumpsBox.innerHTML = ''; }
+      const couponWrap = document.getElementById('cmCouponWrap');
+      if (couponWrap) couponWrap.classList.add('hidden');
+      const freeAct = document.getElementById('cmFreeActions');
+      if (freeAct) freeAct.classList.add('hidden');
+      const paidAct = document.getElementById('cmPaidActions');
+      if (paidAct) paidAct.classList.add('hidden');
+    }
+
+    function closeCheckoutModal() {
+      resetCheckoutModalState();
+      const modal = document.getElementById('checkoutModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      activeProduct = null;
+      activeUpsellOffer = null;
+    }
+
+    function updateModalPricingAndButtons() {
+      if (!activeProduct) return;
+      const origEl = document.getElementById('cmPriceOriginal');
+      const finalEl = document.getElementById('cmPriceFinal');
+      const couponWrap = document.getElementById('cmCouponWrap');
+      const freeActions = document.getElementById('cmFreeActions');
+      const paidActions = document.getElementById('cmPaidActions');
+
+      const nativeCurr = String(activeProduct.price_currency || 'USD').toUpperCase();
+      const baseUsd = Number(activeProduct.price_usd || 0);
+      const baseInr = Number(activeProduct.price_inr || 0);
+      const baseNativeLabel = activeProduct.native_label || (nativeCurr === 'INR' ? `₹${baseInr}` : `$${baseUsd.toFixed(2)}`);
+      const basePpLabel = activeProduct.paypal_label || `$${baseUsd.toFixed(2)} USD`;
+
+      let bumpAddUsd = 0;
+      let bumpAddInr = 0;
+      activeCheckoutBumps.forEach(o => {
+        if (selectedBumpOfferIds.has(Number(o.id))) {
+          bumpAddUsd += Number(o.offer_usd || 0);
+          bumpAddInr += Number(o.offer_inr || 0);
+        }
+      });
+
+      const finalUsd = (appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd) + bumpAddUsd;
+      const finalInr = (appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr) + bumpAddInr;
+      const hasBumpsSelected = selectedBumpOfferIds.size > 0;
+      const finalPpCurr = hasBumpsSelected ? 'USD' : String((appliedCoupon ? appliedCoupon.paypal_currency : activeProduct.paypal_currency) || 'USD').toUpperCase();
+      const finalPpLabel = hasBumpsSelected
+        ? `$${finalUsd.toFixed(2)} USD`
+        : (appliedCoupon ? (appliedCoupon.paypal_label || `$${finalUsd.toFixed(2)} USD`) : basePpLabel);
+      const finalNativeLabel = hasBumpsSelected
+        ? (nativeCurr === 'INR' ? `₹${finalInr.toFixed(0)}` : `$${finalUsd.toFixed(2)} USD`)
+        : (appliedCoupon ? (appliedCoupon.final_native_label || finalPpLabel) : baseNativeLabel);
+      const paypalEligible = hasBumpsSelected
+        ? (finalUsd >= 1.0)
+        : (appliedCoupon ? Boolean(appliedCoupon.paypal_eligible) : (activeProduct.paypal_eligible !== undefined ? Boolean(activeProduct.paypal_eligible) : (finalUsd >= 1.0)));
+      const isFreeNow = !hasBumpsSelected && (activeProduct.is_free || (appliedCoupon ? Boolean(appliedCoupon.is_free_now) : (finalUsd <= 0 && finalInr <= 0)));
+      const fmtInr = _sfFmtInr;
+
+      if (activeUpsellOffer && Number(activeUpsellOffer.discount_percent || 0) > 0 && (Number(activeProduct.orig_inr || 0) > 0 || Number(activeProduct.orig_usd || 0) > 0)) {
+        origEl.textContent = buyerRegion === 'IN' ? fmtInr(activeProduct.orig_inr) : `$${Number(activeProduct.orig_usd || 0).toFixed(2)} USD`;
+        origEl.classList.remove('hidden');
+      } else if (appliedCoupon && (baseInr > 0 || baseUsd > 0) && !hasBumpsSelected) {
+        origEl.textContent = buyerRegion === 'IN' ? (nativeCurr === 'INR' ? baseNativeLabel : fmtInr(baseInr)) : basePpLabel;
+        origEl.classList.remove('hidden');
+      } else {
+        origEl.classList.add('hidden');
+      }
+
+      if (isFreeNow) {
+        finalEl.textContent = buyerRegion === 'IN' ? '₹0 (FREE)' : '$0.00 (FREE)';
+        freeActions.classList.remove('hidden');
+        paidActions.classList.add('hidden');
+        couponWrap.classList.toggle('hidden', activeProduct.is_free || Boolean(activeUpsellOffer));
+        return;
+      }
+
+      couponWrap.classList.toggle('hidden', Boolean(activeUpsellOffer) || Boolean(activeProduct.is_free));
+      freeActions.classList.add('hidden');
+      paidActions.classList.remove('hidden');
+      finalEl.textContent = buyerRegion === 'IN'
+        ? (nativeCurr === 'INR' ? finalNativeLabel : `${fmtInr(finalInr)} INR`)
+        : (nativeCurr !== 'INR' ? finalPpLabel : `${finalPpLabel} (≈ ${fmtInr(finalInr)})`);
+
+      const gwBox = document.getElementById('cmGatewayButtons');
+      const gwNote = document.getElementById('cmGatewayNote');
+      const inrLabel = fmtInr(finalInr);
+      const ppBtnAmount = finalPpLabel;
+
+      const hasCf = Boolean(STORE_PAYOUT.cashfree_active ?? STORE_PAYOUT.has_cashfree);
+      const hasPp = Boolean(STORE_PAYOUT.paypal_active ?? STORE_PAYOUT.has_paypal);
+      const ppAvailableNow = hasPp && paypalEligible;
+      const cfRecommended = hasCf && (buyerRegion === 'IN' || !ppAvailableNow);
+      const ppRecommended = ppAvailableNow && (buyerRegion !== 'IN' || !hasCf);
+
+      const cashfreeBtn = hasCf
+        ? `<button type="button" onclick="startPaidCheckout('cashfree')"
+                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${cfRecommended ? 'gateway-recommended' : ''}">
+            <span>Pay with Cashfree (UPI / Cards) ${cfRecommended ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
+            <span class="font-mono text-emerald-300">${inrLabel}</span>
+          </button>`
+        : `<button type="button" disabled
+                class="w-full py-3 px-4 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-xs font-bold flex items-center justify-between opacity-65 cursor-not-allowed">
+            <span>Pay with Cashfree (UPI / Cards)</span>
+            <span class="text-[10px] font-semibold">Not enabled by creator</span>
+          </button>`;
+
+      let paypalBtn;
+      if (!hasPp) {
+        paypalBtn = `<button type="button" disabled
+                class="w-full py-3 px-4 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-xs font-bold flex items-center justify-between opacity-65 cursor-not-allowed">
+            <span>Pay with PayPal (Global)</span>
+            <span class="text-[10px] font-semibold">Not enabled by creator</span>
+          </button>`;
+      } else if (!paypalEligible) {
+        paypalBtn = `<button type="button" disabled
+                class="w-full py-3 px-4 rounded-xl border border-slate-300/60 bg-slate-100/70 text-slate-400 text-xs font-bold flex items-center justify-between opacity-70 cursor-not-allowed">
+            <span>Pay with PayPal (Global)</span>
+            <span class="text-[10px] font-semibold">PayPal requires min $1.00 USD</span>
+          </button>`;
+      } else {
+        paypalBtn = `<button type="button" onclick="startPaidCheckout('paypal')"
+                class="w-full py-3 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xs font-extrabold flex items-center justify-between transition cursor-pointer ${ppRecommended ? 'gateway-recommended' : ''}">
+            <span>Pay with PayPal (${finalPpCurr}) ${ppRecommended ? '<span class="ml-1 text-[10px] text-emerald-300 font-bold">• Recommended</span>' : ''}</span>
+            <span class="font-mono text-sky-300">${ppBtnAmount}</span>
+          </button>`;
+      }
+
+      gwBox.innerHTML = (buyerRegion === 'IN' || !paypalEligible) ? (cashfreeBtn + paypalBtn) : (paypalBtn + cashfreeBtn);
+      const activeList = [];
+      if (hasCf) activeList.push('Cashfree (INR/UPI)');
+      if (hasPp && paypalEligible) activeList.push(`PayPal (${finalPpCurr})`);
+      gwNote.textContent = activeList.length
+        ? `100% Direct Payouts Active: ${activeList.join(' + ')} • 0% Zephyr fee.`
+        : (!paypalEligible && hasCf ? 'PayPal requires min $1.00 USD — use Cashfree (UPI/Cards).' : 'Creator payout account setup pending.');
+    }
+
+    async function applyStoreCoupon() {
+      if (!activeProduct) return;
+      const code = (document.getElementById('cmCouponInput').value || '').trim().toUpperCase();
+      const statusEl = document.getElementById('cmCouponStatus');
+      if (!code) return;
+      statusEl.className = 'text-[11px] font-semibold text-slate-400';
+      statusEl.textContent = 'Validating...';
+      statusEl.classList.remove('hidden');
+
+      try {
+        const data = await _sfSafeFetchJson('/api/store/coupon/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file_id: activeProduct.id, code })
+        });
+        appliedCoupon = data;
+        statusEl.className = 'text-[11px] font-semibold text-emerald-400';
+        statusEl.textContent = `✓ ${data.code} applied (${data.discount_percent}% off)`;
+        updateModalPricingAndButtons();
+      } catch (err) {
+        appliedCoupon = null;
+        statusEl.className = 'text-[11px] font-semibold text-rose-400';
+        statusEl.textContent = err.message;
+        updateModalPricingAndButtons();
+      }
+    }
+
+    async function _sfSafeFetchJson(path, options) {
+      let lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(path, options);
+          const rawText = await res.text();
+          let data = {};
+          try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { data = {}; }
+          if (!res.ok) {
+            const msg = data.detail || data.message || (rawText && rawText.slice(0, 180)) || `Request failed (HTTP ${res.status})`;
+            throw new Error(msg);
+          }
+          return data;
+        } catch (err) {
+          lastErr = err;
+          // Retry once after 800ms ONLY for transient network TypeError (Render cold-wake)
+          if (attempt === 0 && err instanceof TypeError) {
+            await new Promise(r => setTimeout(r, 800));
+            continue;
+          }
+          throw err;
+        }
+      }
+      throw lastErr || new Error('Network error. Please try again.');
+    }
+
+    function _populateCmDeliveryExtras(data) {
+      const box = document.getElementById('cmDeliveryExtras');
+      if (!box) return;
+      const accessUrl = (data.delivery_access_url || '').trim();
+      const sha = (data.sha256_hash || '').trim();
+      const notes = (data.delivery_notes || '').trim();
+      const accRow = document.getElementById('cmAccessUrlRow');
+      const shaRow = document.getElementById('cmShaRow');
+      const notesRow = document.getElementById('cmNotesRow');
+      if (accessUrl) {
+        document.getElementById('cmAccessUrlLink').href = accessUrl;
+        accRow.classList.remove('hidden');
+      } else accRow.classList.add('hidden');
+      if (sha) {
+        document.getElementById('cmShaCode').textContent = sha;
+        shaRow.classList.remove('hidden');
+      } else shaRow.classList.add('hidden');
+      if (notes) {
+        document.getElementById('cmNotesText').textContent = notes;
+        notesRow.classList.remove('hidden');
+      } else notesRow.classList.add('hidden');
+      box.classList.toggle('hidden', !(accessUrl || sha || notes));
+    }
+
+    async function submitFreeUnlock() {
+      if (!activeProduct) return;
+      showCmError('');
+      const email = (document.getElementById('cmBuyerEmail').value || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        showCmError('Please enter a valid email address to unlock your free download.');
+        return;
+      }
+      const btn = document.getElementById('cmFreeUnlockBtn');
+      btn.disabled = true;
+      btn.textContent = 'Unlocking...';
+      try {
+        const data = await _sfSafeFetchJson('/api/store/free-unlock', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            file_id: activeProduct.id,
+            buyer_email: email,
+            coupon_code: appliedCoupon ? appliedCoupon.code : '',
+            recovery_token: activeRecoveryToken || ''
+          })
+        });
+        hidePreCheckoutControlsOnUnlock();
+        document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
+        _populateCmDeliveryExtras(data);
+        fetchAndRenderPostPurchaseUpsells({
+          productId: activeProduct.id,
+          orderId: data.tx_ref || '',
+          unlockToken: data.unlock_token || '',
+          purchasedProductIds: activeProduct.id,
+          isModal: true
+        });
+        if (data.require_esign_before_download) {
+          const dlLink = document.getElementById('cmDownloadLink');
+          dlLink.dataset.pendingHref = data.download_url;
+          dlLink.href = '#';
+          dlLink.textContent = 'Sign Commercial License to Download ✍️';
+          dlLink.onclick = function(e) {
+            e.preventDefault();
+            openEsignModal({
+              tx_ref: data.tx_ref,
+              unlock_token: data.unlock_token || '',
+              file_id: activeProduct ? activeProduct.id : '',
+              title: data.esign_license_title || 'Commercial Digital License Agreement',
+              body: data.esign_license_body || 'By signing below, you agree to use this digital asset strictly under the creator\'s commercial license terms.',
+              onSigned: (dlUrl) => {
+                dlLink.href = dlUrl;
+                dlLink.textContent = 'Download File Now ↓';
+                dlLink.onclick = null;
+              }
+            });
+          };
+        } else {
+          const dlLink = document.getElementById('cmDownloadLink');
+          dlLink.href = data.download_url;
+          dlLink.textContent = 'Download File Now ↓';
+          dlLink.onclick = null;
+        }
+        document.getElementById('cmUnlockedBox').classList.remove('hidden');
+      } catch (err) {
+        showCmError(err.message || 'Could not reach server. Please try again.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Unlock & Download Free ↓';
+      }
+    }
+
+    function captureAbandonedCartSilent() {
+      try {
+        if (!activeProduct || activeUpsellOffer || activeProduct.is_free) return;
+        const email = (document.getElementById('cmBuyerEmail')?.value || '').trim().toLowerCase();
+        if (!email || !email.includes('@') || !email.split('@')[1]?.includes('.')) return;
+        fetch('/api/public/cart/capture', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            product_id: activeProduct.id,
+            buyer_email: email,
+            currency: buyerRegion === 'IN' ? 'INR' : 'USD',
+            bump_offer_ids: Array.from(selectedBumpOfferIds),
+            promo_code: appliedCoupon ? appliedCoupon.code : ''
+          })
+        }).then(r => r.ok ? r.json() : null).then(d => {
+          if (d && d.recovery_token && !activeRecoveryToken) activeRecoveryToken = d.recovery_token;
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
+    async function startPaidCheckout(gateway) {
+      if (!activeProduct) return;
+      showCmError('');
+      const email = (document.getElementById('cmBuyerEmail').value || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        showCmError('Please enter a valid email address for receipt and download delivery.');
+        return;
+      }
+      captureAbandonedCartSilent();
+      try {
+        const data = await _sfSafeFetchJson('/api/store/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            file_id: activeProduct.id,
+            buyer_email: email,
+            gateway,
+            coupon_code: (!activeUpsellOffer && appliedCoupon) ? appliedCoupon.code : '',
+            ref_code: getStoredRefCode(),
+            bump_offer_ids: activeUpsellOffer ? [] : Array.from(selectedBumpOfferIds),
+            upsell_offer_id: activeUpsellOffer ? Number(activeUpsellOffer.id) : null,
+            recovery_token: activeRecoveryToken || ''
+          })
+        });
+
+        if (data.download_url) {
+          hidePreCheckoutControlsOnUnlock();
+          document.getElementById('cmDownloadLink').href = data.download_url;
+          document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
+          _populateCmDeliveryExtras(data);
+          document.getElementById('cmUnlockedBox').classList.remove('hidden');
+          fetchAndRenderPostPurchaseUpsells({
+            productId: activeProduct.id,
+            orderId: data.tx_ref || '',
+            unlockToken: data.unlock_token || '',
+            purchasedProductIds: activeProduct.id,
+            isModal: true
+          });
+          return;
+        }
+        if (data.mode === 'cashfree_checkout' && data.payment_session_id) {
+          if (typeof window.Cashfree !== 'function') {
+            await new Promise((resolve, reject) => {
+              const s = document.createElement('script');
+              s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+              s.onload = resolve;
+              s.onerror = () => reject(new Error('Could not load Cashfree Checkout SDK.'));
+              document.head.appendChild(s);
+            });
+          }
+          const cashfree = window.Cashfree({ mode: data.cashfree_env === 'production' ? 'production' : 'sandbox' });
+          await cashfree.checkout({ paymentSessionId: data.payment_session_id, redirectTarget: '_self' });
+          return;
+        }
+        if (data.checkout_url || data.url) {
+          window.location.href = data.checkout_url || data.url;
+        }
+      } catch (err) {
+        showCmError(err.message);
+      }
+    }
+
+    // Theme sync with Zephyr dark/light preference
+    function initStoreTheme() {
+      (function lockZephyrLightTheme() {
+      try {
+        document.body.classList.add('light-theme');
+        ['theme', 'zephyr_theme', 'zephyr-theme'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    })();
+    }
+    initStoreTheme();
+
+    // Video Banner Mute/Unmute Toggle
+    function toggleHeroBannerVideoMute() {
+      const vid = document.getElementById('sfHeroVideo');
+      const btn = document.getElementById('sfHeroVideoMuteBtn');
+      if (!vid || !btn) return;
+      vid.muted = !vid.muted;
+      btn.textContent = vid.muted ? '🔇 Muted' : '🔊 Sound On';
+    }
+
+    // 30-day Affiliate Referral Attribution (?ref=CODE)
+    function getStoredRefCode() {
+      try {
+        const m = document.cookie.match(/(?:^|;\s*)zephyr_ref=([^;]+)/);
+        if (m && m[1]) return decodeURIComponent(m[1]).trim().toUpperCase();
+        const ls = localStorage.getItem('zephyr_ref');
+        if (ls) return ls.trim().toUpperCase();
+      } catch (_) {}
+      return '';
+    }
+
+    function captureAndTrackReferral() {
+      try {
+        const refRaw = new URLSearchParams(window.location.search).get('ref') || '';
+        const refCode = refRaw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40);
+        if (!refCode) return;
+        const maxAge = 60 * 60 * 24 * 30;
+        document.cookie = `zephyr_ref=${encodeURIComponent(refCode)}; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
+        localStorage.setItem('zephyr_ref', refCode);
+        const ssKey = `zephyr_ref_tracked_${STORE_META.handle}_${refCode}`;
+        if (!sessionStorage.getItem(ssKey)) {
+          sessionStorage.setItem(ssKey, '1');
+          fetch('/api/storefront/ref-click', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ handle: STORE_META.handle, ref_code: refCode })
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    // Commercial License E-Sign Gate Modal
+    let _activeEsignCtx = null;
+    function openUnlockedBannerEsign() {
+      const tx = STORE_META.unlocked_tx;
+      if (!tx) return;
+      openEsignModal({
+        tx_ref: tx.tx_ref || '',
+        unlock_token: '',
+        file_id: tx.file_id || '',
+        title: tx.esign_license_title || 'Commercial Digital License Agreement',
+        body: tx.esign_license_body || 'By signing below, you agree to use this digital asset strictly under the creator\'s commercial license terms.',
+        onSigned: (dlUrl) => {
+          const signBtn = document.getElementById('sfUnlockedEsignBtn');
+          const dlBtn = document.getElementById('sfUnlockedDownloadBtn');
+          if (signBtn) signBtn.classList.add('hidden');
+          if (dlBtn) { dlBtn.href = dlUrl; dlBtn.classList.remove('hidden'); }
+        }
+      });
+    }
+
+    function openEsignModal(ctx) {
+      _activeEsignCtx = ctx;
+      document.getElementById('sfEsignTitle').textContent = ctx.title || 'Commercial Digital License Agreement';
+      document.getElementById('sfEsignBody').textContent = ctx.body || 'By signing below, you agree to the creator\'s license terms.';
+      document.getElementById('sfEsignAgree').checked = false;
+      document.getElementById('sfEsignSignerName').value = '';
+      const errEl = document.getElementById('sfEsignError');
+      errEl.classList.add('hidden');
+      errEl.textContent = '';
+      const modal = document.getElementById('sfEsignModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEsignModal() {
+      const modal = document.getElementById('sfEsignModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      _activeEsignCtx = null;
+    }
+
+    async function submitEsignLicense() {
+      if (!_activeEsignCtx) return;
+      const errEl = document.getElementById('sfEsignError');
+      const btn = document.getElementById('sfEsignSubmitBtn');
+      const agreed = document.getElementById('sfEsignAgree').checked;
+      const signerName = (document.getElementById('sfEsignSignerName').value || '').trim();
+      errEl.classList.add('hidden');
+      if (!agreed) {
+        errEl.textContent = 'Please check the box agreeing to the license terms.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (signerName.length < 2) {
+        errEl.textContent = 'Please type your full legal name as your signature.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Signing...';
+      try {
+        const data = await _sfSafeFetchJson('/api/store/esign-license', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tx_ref: _activeEsignCtx.tx_ref,
+            unlock_token: _activeEsignCtx.unlock_token,
+            file_id: _activeEsignCtx.file_id,
+            signer_name: signerName,
+            agreed: true
+          })
+        });
+        const cb = _activeEsignCtx.onSigned;
+        closeEsignModal();
+        if (typeof cb === 'function') cb(data.download_url);
+        if (data.download_url) {
+          window.location.href = data.download_url;
+        }
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not record signature. Please try again.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign & Unlock Download ↓';
+      }
+    }
+
+    // Auto-open product modal when ?product={file_id} is in URL (Direct Buy Link)
+    window.addEventListener('DOMContentLoaded', () => {
+      captureAndTrackReferral();
+      renderRegionToggle();
+      const hv = document.getElementById('sfHeroVideo');
+      if (hv) {
+        hv.muted = true;
+        hv.addEventListener('canplay', () => { hv.muted = true; hv.play().catch(() => {}); }, { once: true });
+        hv.play().catch(() => {});
+      }
+      const emailInputEl = document.getElementById('cmBuyerEmail');
+      if (emailInputEl) {
+        emailInputEl.addEventListener('blur', () => captureAbandonedCartSilent());
+        emailInputEl.addEventListener('input', () => {
+          clearTimeout(_cartCaptureTimer);
+          _cartCaptureTimer = setTimeout(() => captureAbandonedCartSilent(), 1200);
+        });
+      }
+
+      const recoverTok = (new URLSearchParams(window.location.search).get('recover') || '').trim();
+      const targetProd = STORE_META.preselect_product || new URLSearchParams(window.location.search).get('product');
+      if (recoverTok) {
+        (async function resumeAbandonedCart() {
+          const toast = document.getElementById('sfRecoverBannerToast');
+          try {
+            const res = await fetch(`/api/public/cart/recover/${encodeURIComponent(recoverTok)}`);
+            if (!res.ok) {
+              if (toast) { toast.textContent = 'That cart recovery link has expired or is no longer available.'; toast.classList.remove('hidden'); }
+              return;
+            }
+            const data = await res.json();
+            if (!data.valid) {
+              if (toast) {
+                toast.textContent = data.already_recovered
+                  ? `You already completed your order for ${data.product_title || 'this item'}. Check your email for the download link!`
+                  : `Sorry, ${data.product_title || 'this product'} is no longer available on the storefront.`;
+                toast.classList.remove('hidden');
+              }
+              return;
+            }
+            if (data.currency === 'INR' || data.currency === 'USD') {
+              setBuyerRegion(data.currency === 'INR' ? 'IN' : 'GLOBAL');
+            }
+            _pendingRecoverBumpIds = Array.isArray(data.bump_offer_ids) ? data.bump_offer_ids : [];
+            openCheckoutModal(data.product_id);
+            activeRecoveryToken = data.recovery_token || recoverTok;
+            const em = document.getElementById('cmBuyerEmail');
+            if (em && data.buyer_email) em.value = data.buyer_email;
+            const recN = document.getElementById('cmRecoverNotice');
+            if (recN) recN.classList.remove('hidden');
+            if (data.incentive_coupon_code) {
+              const ci = document.getElementById('cmCouponInput');
+              if (ci) ci.value = data.incentive_coupon_code;
+              setTimeout(() => { try { applyStoreCoupon(); } catch (_) {} }, 150);
+            }
+          } catch (_) {}
+        })();
+      } else if (targetProd) {
+        setTimeout(() => openCheckoutModal(targetProd), 120);
+      }
+
+      // Post-purchase upsell loader on verified unlock banner (handles paid + bump orders)
+      if (STORE_META.unlocked_tx && STORE_META.unlocked_tx.file_id && STORE_META.handle) {
+        const tx = STORE_META.unlocked_tx;
+        const purchasedIds = [tx.file_id].concat((tx.bump_items || []).map(b => b.product_id)).filter(Boolean).join(',');
+        fetchAndRenderPostPurchaseUpsells({
+          productId: tx.file_id,
+          orderId: tx.tx_ref || tx.order_id || '',
+          purchasedProductIds: purchasedIds,
+          isModal: false
+        });
+      }
+    });
+  </script>

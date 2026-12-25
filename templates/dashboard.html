@@ -8198,6 +8198,23 @@ document.addEventListener("DOMContentLoaded", () => {
         <p id="spCoverPreviewWarn" class="hidden text-[11px] font-semibold leading-snug"></p>
       </div>
 
+      <!-- Multi-Image Gallery Preview Manager (Optional, up to 6 extra images) -->
+      <div class="rounded-2xl p-3.5 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-xs" style="color: #0f172a;">Gallery Preview Images <span class="font-normal" style="color: #64748b;">(optional, up to 6)</span></div>
+            <div class="text-[11px]" style="color: #64748b;">Shown alongside your cover image in the Product Detail Page gallery.</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="spGalleryCount" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">0 / 6</span>
+            <input id="spGalleryFileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" onchange="window.uploadSpGalleryFiles(this)">
+            <button type="button" id="spGalleryUploadBtn" onclick="document.getElementById('spGalleryFileInput').click()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">+ Add Images</button>
+          </div>
+        </div>
+        <div id="spGalleryStatus" class="hidden text-[11px] font-semibold"></div>
+        <div id="spGalleryGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+      </div>
+
       <div>
         <label class="block font-bold text-slate-300 mb-1">Description</label>
         <textarea id="spDescription" rows="3" placeholder="Describe what buyers get..." class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none resize-none"></textarea>
@@ -9564,6 +9581,9 @@ function openStoreProductModal(fileId) {
   document.getElementById('spSortOrder').value = file.sort_order || 0;
   document.getElementById('spCoverUrl').value = file.cover_image_url || '';
   updateCoverLivePreview('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn');
+  if (typeof window.setSpGalleryImages === 'function') {
+    window.setSpGalleryImages(Array.isArray(file.gallery_images) ? file.gallery_images : []);
+  }
   document.getElementById('spDescription').value = file.product_description || '';
   const pCurr = String(file.price_currency || 'USD').toUpperCase();
   const baseAmt = Number(file.base_price ?? file.price_usd ?? 0);
@@ -9670,6 +9690,7 @@ async function saveStoreProduct() {
         category: document.getElementById('spCategory').value,
         sort_order: Number(document.getElementById('spSortOrder').value || 0),
         cover_image_url: document.getElementById('spCoverUrl').value,
+        gallery_images: Array.isArray(window._spGalleryImages) ? window._spGalleryImages.slice(0, 6) : [],
         product_description: document.getElementById('spDescription').value,
         is_free_lead_magnet: isFree,
         price_currency,
@@ -13748,6 +13769,157 @@ async function rotateSfWebhookSecret() {
       window.closeSfNavInfo();
     }
   });
+})();
+</script>
+
+<script>
+(function() {
+  window._spGalleryImages = [];
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function setStatus(msg, isErr) {
+    var el = document.getElementById('spGalleryStatus');
+    if (!el) return;
+    if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.classList.remove('hidden');
+    el.textContent = msg;
+    el.style.color = isErr ? '#be123c' : '#047857';
+  }
+
+  function renderGalleryGrid() {
+    var list = Array.isArray(window._spGalleryImages) ? window._spGalleryImages : [];
+    var cnt = document.getElementById('spGalleryCount');
+    if (cnt) cnt.textContent = list.length + ' / 6';
+    var addBtn = document.getElementById('spGalleryUploadBtn');
+    if (addBtn) addBtn.disabled = list.length >= 6;
+    var grid = document.getElementById('spGalleryGrid');
+    if (!grid) return;
+    if (!list.length) {
+      grid.innerHTML = '<div class="col-span-full text-[11px] py-2 text-center" style="color:#64748b;">No extra gallery images yet. Click "+ Add Images" to upload PNG, JPG, or WebP previews.</div>';
+      return;
+    }
+    grid.innerHTML = list.map(function(url, idx) {
+      var leftDis = idx === 0 ? ' disabled style="opacity:0.4;cursor:not-allowed;background:#ffffff;border:1px solid #cbd5e1;color:#334155;"' : ' style="background:#ffffff;border:1px solid #cbd5e1;color:#334155;"';
+      var rightDis = idx === list.length - 1 ? ' disabled style="opacity:0.4;cursor:not-allowed;background:#ffffff;border:1px solid #cbd5e1;color:#334155;"' : ' style="background:#ffffff;border:1px solid #cbd5e1;color:#334155;"';
+      return '<div class="rounded-xl overflow-hidden flex flex-col" style="background:#ffffff;border:1px solid #cbd5e1;">'
+        + '<div class="h-20 flex items-center justify-center overflow-hidden" style="background:#f1f5f9;">'
+        + '<img src="' + esc(url) + '" alt="Gallery preview ' + (idx + 1) + '" referrerpolicy="no-referrer" class="w-full h-full object-contain p-1">'
+        + '</div>'
+        + '<div class="p-1.5 flex items-center justify-between gap-1 text-[10px] font-bold">'
+        + '<div class="inline-flex gap-1">'
+        + '<button type="button" data-idx="' + idx + '" onclick="window.moveSpGalleryImage(Number(this.dataset.idx), -1)" class="px-1.5 py-0.5 rounded cursor-pointer" title="Move left"' + leftDis + '>&larr;</button>'
+        + '<button type="button" data-idx="' + idx + '" onclick="window.moveSpGalleryImage(Number(this.dataset.idx), 1)" class="px-1.5 py-0.5 rounded cursor-pointer" title="Move right"' + rightDis + '>&rarr;</button>'
+        + '</div>'
+        + '<button type="button" data-idx="' + idx + '" onclick="window.setSpGalleryAsCover(Number(this.dataset.idx))" class="px-1.5 py-0.5 rounded cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;" title="Swap with primary cover">Cover</button>'
+        + '<button type="button" data-idx="' + idx + '" onclick="window.removeSpGalleryImage(Number(this.dataset.idx))" class="px-1.5 py-0.5 rounded cursor-pointer" style="background:#ffe4e6;border:1px solid #fecdd3;color:#be123c;" title="Remove image">&times;</button>'
+        + '</div>'
+        + '</div>';
+    }).join('');
+  }
+
+  window.setSpGalleryImages = function(arr) {
+    var clean = [];
+    var seen = {};
+    (Array.isArray(arr) ? arr : []).forEach(function(u) {
+      var s = String(u || '').trim();
+      if (s && !seen[s] && clean.length < 6) { seen[s] = true; clean.push(s); }
+    });
+    window._spGalleryImages = clean;
+    setStatus('', false);
+    renderGalleryGrid();
+  };
+
+  window.moveSpGalleryImage = function(idx, delta) {
+    var arr = window._spGalleryImages;
+    var next = idx + delta;
+    if (!Array.isArray(arr) || idx < 0 || next < 0 || idx >= arr.length || next >= arr.length) return;
+    var tmp = arr[idx];
+    arr[idx] = arr[next];
+    arr[next] = tmp;
+    renderGalleryGrid();
+  };
+
+  window.setSpGalleryAsCover = function(idx) {
+    var arr = window._spGalleryImages;
+    if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
+    var coverInput = document.getElementById('spCoverUrl');
+    if (!coverInput) return;
+    var oldCover = String(coverInput.value || '').trim();
+    var newCover = arr[idx];
+    coverInput.value = newCover;
+    if (oldCover && oldCover !== newCover) {
+      arr[idx] = oldCover;
+    } else {
+      arr.splice(idx, 1);
+    }
+    if (typeof updateCoverLivePreview === 'function') {
+      updateCoverLivePreview('spCoverUrl', 'spCoverPreviewWrap', 'spCoverPreviewImg', 'spCoverPreviewWarn');
+    }
+    setStatus('\u2713 Primary cover updated.', false);
+    renderGalleryGrid();
+  };
+
+  window.removeSpGalleryImage = function(idx) {
+    var arr = window._spGalleryImages;
+    if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
+    arr.splice(idx, 1);
+    renderGalleryGrid();
+  };
+
+  window.uploadSpGalleryFiles = async function(input) {
+    if (!input || !input.files || !input.files.length) return;
+    var remaining = 6 - (Array.isArray(window._spGalleryImages) ? window._spGalleryImages.length : 0);
+    if (remaining <= 0) {
+      setStatus('Maximum of 6 gallery preview images reached.', true);
+      input.value = '';
+      return;
+    }
+    var files = Array.prototype.slice.call(input.files, 0, remaining);
+    var btn = document.getElementById('spGalleryUploadBtn');
+    var origLbl = btn ? btn.textContent : '+ Add Images';
+    if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
+    var uploaded = 0;
+    try {
+      var uid = (typeof currentUserId !== 'undefined' && currentUserId) ? currentUserId : (localStorage.getItem('user_email') || '');
+      for (var i = 0; i < files.length; i++) {
+        setStatus('Uploading image ' + (i + 1) + ' of ' + files.length + '...', false);
+        var fd = new FormData();
+        fd.append('file', files[i]);
+        if (uid) fd.append('user_id', uid);
+        var hdrs = (typeof _getDashAuthHeaders === 'function') ? _getDashAuthHeaders() : {};
+        var res = await fetch('/api/storefront/upload-image', {
+          method: 'POST',
+          credentials: 'include',
+          headers: hdrs,
+          body: fd
+        });
+        var rawTxt = await res.text();
+        var data = {};
+        try { data = rawTxt ? JSON.parse(rawTxt) : {}; } catch (_e) {}
+        if (!res.ok) throw new Error(data.detail || ('Upload failed (HTTP ' + res.status + ')'));
+        if (data.url && window._spGalleryImages.indexOf(data.url) === -1) {
+          window._spGalleryImages.push(data.url);
+          uploaded++;
+        }
+      }
+      renderGalleryGrid();
+      setStatus('\u2713 Uploaded ' + uploaded + ' image(s). Click "Save & Sync" to publish.', false);
+    } catch (err) {
+      renderGalleryGrid();
+      setStatus(err && err.message ? err.message : 'Gallery upload failed.', true);
+    } finally {
+      if (btn) { btn.disabled = window._spGalleryImages.length >= 6; btn.textContent = origLbl; }
+      input.value = '';
+    }
+  };
 })();
 </script>
 </body>
