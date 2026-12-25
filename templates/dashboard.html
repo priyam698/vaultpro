@@ -10527,15 +10527,20 @@ async function askSfAssistant(presetPrompt) {
 }
 
 // ----------------- 8-Tab Account Settings -----------------
+window.activeAccountSettingsSubTab = window.activeAccountSettingsSubTab || window._activeSfSettingsTab || 'store';
+
 function switchSfSettingsTab(tab) {
+  const nextTab = String(tab || window.activeAccountSettingsSubTab || 'store').trim().toLowerCase();
+  window.activeAccountSettingsSubTab = nextTab;
+  window._activeSfSettingsTab = nextTab;
   document.querySelectorAll('.sf-stab-btn').forEach(b => {
-    const active = b.dataset.sfStab === tab;
+    const active = b.dataset.sfStab === nextTab;
     b.style.background = active ? '#4f46e5' : '#f8fafc';
     b.style.color = active ? '#ffffff' : '#334155';
     b.style.border = active ? '1px solid #4f46e5' : '1px solid #e2e8f0';
   });
   document.querySelectorAll('[data-sf-spanel]').forEach(p => {
-    p.classList.toggle('hidden', p.dataset.sfSpanel !== tab);
+    p.classList.toggle('hidden', p.dataset.sfSpanel !== nextTab);
   });
 }
 
@@ -10565,10 +10570,14 @@ async function loadStoreAccountSettings() {
     const s = data.settings || {};
     const f = data.features || {};
 
+    const rawPlanName = String(data.plan_name || '').trim();
+    const cleanTierName = (rawPlanName && !/^\d+$/.test(rawPlanName))
+      ? rawPlanName.toUpperCase()
+      : String(data.tier || currentAccountUserTier || 'free').trim().toUpperCase();
     const pBadge = document.getElementById('sfSetPlanBadge');
-    if (pBadge) pBadge.textContent = `Plan: ${data.plan_name || (data.tier || 'free').toUpperCase()}`;
+    if (pBadge) pBadge.textContent = `Plan: ${cleanTierName}`;
     const bPlan = document.getElementById('sfSetBillingPlan');
-    if (bPlan) bPlan.textContent = data.plan_name || (data.tier || 'free').toUpperCase();
+    if (bPlan) bPlan.textContent = cleanTierName;
 
     const sHandle = document.getElementById('sfSetStoreHandle');
     if (sHandle) sHandle.textContent = data.store?.handle ? `/store/@${data.store.handle}` : 'Not set yet';
@@ -10630,7 +10639,7 @@ async function loadStoreAccountSettings() {
     if (apiStat) apiStat.textContent = s.developer?.has_api_key ? `Active key: ${s.developer.api_key_prefix}••••••••••••` : 'No API key generated yet.';
     const whStat = document.getElementById('sfDevWebhookStatus');
     if (whStat) whStat.textContent = s.developer?.has_webhook_secret ? `Active secret: ${s.developer.webhook_secret_preview}` : 'Not generated yet.';
-    switchSfSettingsTab(window._activeSfSettingsTab || 'store');
+    switchSfSettingsTab(window.activeAccountSettingsSubTab || window._activeSfSettingsTab || 'store');
   } catch (err) {
     console.warn('Settings load notice:', err);
   }

@@ -200,7 +200,17 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
     async def get_all_store_settings(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
-        tier, plan_name, _ = resolve_tier_fn(user_dict)
+        tier, quota_bytes, _ = resolve_tier_fn(user_dict)
+        if "get_user_entitlements" in deps:
+            try:
+                ent_live = deps["get_user_entitlements"](str(user_dict.get("user_id") or ""))
+                if ent_live and ent_live.get("tier"):
+                    tier = ent_live["tier"]
+                    quota_bytes = ent_live.get("quota_bytes", quota_bytes)
+            except Exception:
+                pass
+        clean_tier = str(tier or "free").strip().lower()
+        plan_label = clean_tier.upper()
         payout = payout_summary_fn(user_dict)
 
         conn = get_db()
@@ -227,8 +237,9 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             conn.close()
 
         return {
-            "tier": tier,
-            "plan_name": plan_name or tier.title(),
+            "tier": clean_tier,
+            "plan_name": plan_label,
+            "quota_bytes": int(quota_bytes or 0),
             "email": str(user_dict.get("email") or ""),
             "features": _settings_flags(user_dict),
             "payout": payout,

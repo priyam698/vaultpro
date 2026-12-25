@@ -14164,6 +14164,7 @@ _STORE_ROUTER_DEPS = {
     "resolve_user": _resolve_authenticated_store_user,
     "ident_keys": _user_ident_keys,
     "resolve_tier": resolve_user_tier,
+    "get_user_entitlements": get_user_entitlements_by_id,
     "has_plan_tier": has_plan_tier,
     "require_plan_tier": require_plan_tier,
     "feature_flags": get_storefront_feature_flags,
