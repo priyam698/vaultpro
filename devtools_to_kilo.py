@@ -172,7 +172,7 @@ def collect_devtools_errors(routes: list[str], headless: bool = True, click_tabs
             active_step["label"] = f"goto:{route}"
             print(f"[DevTools Check] Loading {target} ...")
             try:
-                page.goto(target, wait_until="networkidle", timeout=45000)
+                page.goto(target, wait_until="networkidle", timeout=90000)
                 page.wait_for_timeout(3000)
             except Exception as exc:
                 page_errors.append({"route": target, "step": active_step["label"], "error": f"Navigation error: {exc}"})
@@ -410,3 +410,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
