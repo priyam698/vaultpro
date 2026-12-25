@@ -1800,13 +1800,32 @@ body {
                 <div><div class="font-bold" style="color: #0f172a;">Two-Factor Authentication (2FA) Preference</div><div style="color: #475569;">Require extra verification when managing payout &amp; developer keys.</div></div>
                 <input id="sfSetTwoFactor" type="checkbox" class="w-4 h-4 accent-indigo-600">
               </label>
-              <div>
-                <label class="block font-bold mb-1" style="color: #334155;">Buyer Portal Login Preference</label>
-                <select id="sfSetBuyerLoginMode" class="w-full rounded-xl px-3.5 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <div class="space-y-2">
+                <div>
+                  <label for="sfSetBuyerLoginMode" class="block font-bold" style="color: #0f172a;">Buyer Portal Login Preference</label>
+                  <p class="text-[11px] mt-0.5" style="color: #475569;">Choose how customers access their purchased files after checkout.</p>
+                </div>
+                <select id="sfSetBuyerLoginMode" onchange="window.updateBuyerPortalHint()" class="w-full rounded-xl px-3.5 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
                   <option value="email_magic">Email Magic Link (Recommended)</option>
                   <option value="guest_only">Guest Checkout Only (Fastest)</option>
                   <option value="password_optional">Optional Buyer Account</option>
                 </select>
+                <div id="buyerPortalInfoCard" class="rounded-2xl p-3.5 space-y-2.5 text-[11px]" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;">
+                  <div class="rounded-xl px-3 py-2 font-medium leading-relaxed" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">
+                    <span class="font-bold">Selected mode:</span> <span id="buyerPortalActiveDesc">No passwords needed. Buyers get a one-click email link to access and re-download their orders anytime.</span>
+                  </div>
+                  <div class="space-y-1.5 pt-0.5">
+                    <div data-bp-mode="email_magic" class="rounded-lg px-2.5 py-1.5 leading-snug" style="color: #334155;">
+                      <strong style="color: #0f172a;">Email Magic Link (Recommended):</strong> No passwords needed. Buyers get a one-click email link to access and re-download their orders anytime.
+                    </div>
+                    <div data-bp-mode="guest_only" class="rounded-lg px-2.5 py-1.5 leading-snug" style="color: #334155;">
+                      <strong style="color: #0f172a;">Guest Checkout Only (Fastest):</strong> Skips buyer accounts. Customers receive their download links on the confirmation screen and receipt email.
+                    </div>
+                    <div data-bp-mode="password_optional" class="rounded-lg px-2.5 py-1.5 leading-snug" style="color: #334155;">
+                      <strong style="color: #0f172a;">Optional Buyer Account:</strong> Lets customers check out fast as a guest or create a buyer account to manage all past purchases in one place.
+                    </div>
+                  </div>
+                </div>
               </div>
               <button type="button" onclick="saveSfAccountSettings('login')" class="px-5 py-2.5 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Login Settings</button>
             </div>
@@ -9241,55 +9260,6 @@ function renderCouponChecklist() {
         <span class="text-[11px] font-bold truncate" style="color: #0E0B2B;">${sfEscape(titleStr)}</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <span class="text-[10px] font-mono font-bold" style="color: ${isFree ? '#047857' : '#4338CA'};">${priceStr}</span>
-        ${statusHtml}
-      </div>
-    </label>`;
-  }).join('');
-}
-
-function toggleCouponTargetItem(val) {
-  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
-  const key = String(val || '').trim();
-  if (!key) return;
-  if (scope === 'category') {
-    if (sfCouponSelectedCategories.has(key)) sfCouponSelectedCategories.delete(key);
-    else sfCouponSelectedCategories.add(key);
-  } else if (scope === 'product') {
-    if (sfCouponSelectedProducts.has(key)) sfCouponSelectedProducts.delete(key);
-    else sfCouponSelectedProducts.add(key);
-  }
-  renderCouponChecklist();
-}
-
-function selectAllCouponTargets() {
-  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
-  if (scope === 'category') {
-    _getAvailableCouponCategories().forEach(cat => sfCouponSelectedCategories.add(cat));
-  } else if (scope === 'product') {
-    (sfState.products || []).forEach(p => sfCouponSelectedProducts.add(String(p.id)));
-  }
-  renderCouponChecklist();
-}
-
-function clearAllCouponTargets() {
-  const scope = (document.getElementById('sfCouponScope')?.value || 'all').toLowerCase();
-  if (scope === 'category') sfCouponSelectedCategories.clear();
-  else if (scope === 'product') sfCouponSelectedProducts.clear();
-  renderCouponChecklist();
-}
-
-function openEditStoreCoupon(promoId) {
-  const coupon = (sfState.coupons || []).find(c => String(c.id) === String(promoId));
-  if (!coupon) return;
-  _sfSetCouponMsg('');
-
-  sfEditingPromoId = coupon.id;
-  const codeEl = document.getElementById('sfCouponCode');
-  const pctEl = document.getElementById('sfCouponPct');
-  const maxEl = document.getElementById('sfCouponMaxUses');
-  const expEl = document.getElementById('sfCouponExpiry');
-  const scopeEl = document.getElementById('sfCouponScope');
   const submitBtn = document.getElementById('sfCouponSubmitBtn');
   const cancelBtn = document.getElementById('sfCouponCancelBtn');
   const badge = document.getElementById('sfCouponEditingBadge');
@@ -10655,6 +10625,7 @@ async function loadStoreAccountSettings() {
     setVal('sfSetRedirectUrl', s.post_checkout_redirect_url);
     setChk('sfSetTwoFactor', s.two_factor_enabled);
     setVal('sfSetBuyerLoginMode', s.buyer_portal_login_mode || 'email_magic');
+    if (typeof window.updateBuyerPortalHint === 'function') window.updateBuyerPortalHint();
 
     window._sfCheckoutQuestions = Array.isArray(s.checkout_questions) ? s.checkout_questions : [];
     renderSfCheckoutQuestions();
@@ -11006,6 +10977,33 @@ async function rotateSfWebhookSecret() {
 
 <script>
   if (typeof switchDashboardTab === "function") window.switchDashboardTab = switchDashboardTab;
+  window.updateBuyerPortalHint = function() {
+    var sel = document.getElementById('sfSetBuyerLoginMode');
+    var activeDesc = document.getElementById('buyerPortalActiveDesc');
+    var mode = (sel && sel.value) || 'email_magic';
+    var descriptions = {
+      email_magic: 'No passwords needed. Buyers get a one-click email link to access and re-download their orders anytime.',
+      guest_only: 'Skips buyer accounts. Customers receive their download links on the confirmation screen and receipt email.',
+      password_optional: 'Lets customers check out fast as a guest or create a buyer account to manage all past purchases in one place.'
+    };
+    if (activeDesc) {
+      activeDesc.textContent = descriptions[mode] || descriptions.email_magic;
+    }
+    var rows = document.querySelectorAll('#buyerPortalInfoCard [data-bp-mode]');
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var isMatch = row.getAttribute('data-bp-mode') === mode;
+      row.style.background = isMatch ? '#ffffff' : 'transparent';
+      row.style.border = isMatch ? '1px solid #cbd5e1' : '1px solid transparent';
+    }
+  };
+  (function() {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', window.updateBuyerPortalHint);
+    } else {
+      window.updateBuyerPortalHint();
+    }
+  })();
 </script>
 </body>
 </html>
