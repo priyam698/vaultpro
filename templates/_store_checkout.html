@@ -26,6 +26,12 @@
         </div>
       </div>
 
+      <!-- Referral Friend Discount Banner (auto-applied from ?bref= link) -->
+      <div id="cmReferralBanner" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold flex items-center justify-between gap-2" style="background: #ecfdf5; border: 1px solid #86efac; color: #065f46;">
+        <span id="cmReferralBannerText">Referral Discount Applied</span>
+        <button type="button" onclick="clearStoredBref()" class="text-[10px] underline cursor-pointer shrink-0" style="color:#047857;">Remove</button>
+      </div>
+
       <!-- Price Summary -->
       <div id="cmPriceSummaryBox" class="rounded-2xl bg-black/40 border border-white/10 p-3.5 flex items-center justify-between">
         <span class="text-xs font-semibold text-slate-300">Total</span>
@@ -96,6 +102,9 @@
         </div>
         <div id="cmTxRefLabel" class="text-[10px] font-mono text-slate-400"></div>
       </div>
+
+      <!-- Post-Purchase Share & Earn Card (inline unlocks) -->
+      <div id="cmReferralShareCard" class="hidden rounded-2xl p-4 space-y-2.5 text-left" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #0f172a;"></div>
 
       <!-- Post-Purchase Upsell Offer Inside Modal (for free / 100%-promo / inline unlock completions) -->
       <div id="cmPostPurchaseUpsellWrap" class="hidden rounded-2xl border-2 border-violet-300 bg-violet-50/80 p-4 space-y-2.5 text-slate-900"></div>
@@ -183,13 +192,53 @@
     </div>
   </div>
 
+  <!-- Refer & Earn Modal (Public Storefront) -->
+  <div id="sfReferEarnModal" class="hidden fixed inset-0 z-[72] items-center justify-center p-4" style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px);" role="dialog" aria-modal="true" aria-label="Refer & Earn">
+    <div class="w-full max-w-md rounded-3xl overflow-hidden shadow-2xl" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+      <div class="px-5 py-4 flex items-center justify-between" style="background: #0E0B2B; color: #ffffff;">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider keep-white" style="color: #c7d2fe !important;">Buyer Referral Program</div>
+          <div id="sfRefModalTitle" class="text-base font-black keep-white" style="color: #ffffff !important;">Share &amp; Earn Rewards</div>
+        </div>
+        <button type="button" onclick="closeReferEarnModal()" aria-label="Close" class="w-8 h-8 rounded-lg font-bold cursor-pointer keep-white" style="background: rgba(255,255,255,0.14); color: #ffffff !important;">&times;</button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <p id="sfRefModalDesc" class="leading-relaxed" style="color: #475569;">Enter your email to get your personal referral link and track your clicks &amp; rewards.</p>
+        <div id="sfRefModalForm" class="space-y-2.5">
+          <input id="sfRefEmailInput" type="email" placeholder="you@example.com" class="w-full rounded-xl px-3.5 py-2.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+          <input id="sfRefNameInput" type="text" placeholder="Your first name (optional)" class="w-full rounded-xl px-3.5 py-2.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+          <div id="sfRefModalErr" class="hidden rounded-xl px-3 py-2 text-[11px] font-semibold" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;"></div>
+          <button type="button" id="sfRefEnrollBtn" onclick="submitReferEarnEnroll()" class="keep-white w-full py-3 rounded-xl font-black text-xs cursor-pointer" style="background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); color: #ffffff !important;">Get My Referral Link &rarr;</button>
+        </div>
+        <div id="sfRefModalResult" class="hidden space-y-3">
+          <div class="rounded-xl p-3 space-y-2" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+            <div class="text-[10px] font-bold uppercase tracking-wider" style="color: #3730a3;">Your Personal Referral Link</div>
+            <div class="flex items-center gap-1.5">
+              <input id="sfRefMyLink" type="text" readonly class="flex-1 rounded-lg px-2.5 py-1.5 font-mono text-[11px]" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+              <button type="button" onclick="copyTextWithToast(document.getElementById('sfRefMyLink').value, 'Referral link copied!')" class="keep-white px-3 py-1.5 rounded-lg font-bold text-[11px] cursor-pointer" style="background: #4f46e5; color: #ffffff !important;">Copy</button>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <a id="sfRefWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg font-bold text-[11px] keep-white" style="background: #16a34a; color: #ffffff !important;">WhatsApp</a>
+              <a id="sfRefXBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg font-bold text-[11px] keep-white" style="background: #0f172a; color: #ffffff !important;">Share on X</a>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl p-2" style="background:#f8fafc;border:1px solid #e2e8f0;"><div id="sfRefStatClicks" class="text-base font-black" style="color:#0f172a;">0</div><div class="text-[10px]" style="color:#64748b;">Clicks</div></div>
+            <div class="rounded-xl p-2" style="background:#f8fafc;border:1px solid #e2e8f0;"><div id="sfRefStatConvs" class="text-base font-black" style="color:#0f172a;">0</div><div class="text-[10px]" style="color:#64748b;">Sales</div></div>
+            <div class="rounded-xl p-2" style="background:#f8fafc;border:1px solid #e2e8f0;"><div id="sfRefStatCoupons" class="text-base font-black" style="color:#047857;">0</div><div class="text-[10px]" style="color:#64748b;">Rewards</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Store Toast -->
   <div id="sfGlobalToast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-full text-xs font-bold shadow-2xl keep-white" style="background: #0E0B2B; color: #ffffff !important; border: 1px solid rgba(129,140,248,0.45);"></div>
 
   <!-- Server Data -->
   <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
   <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
-  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx} | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'referral_info': referral_info if referral_info is defined else {'enabled': False}} | tojson }}</script>
 
   <script>
     const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
@@ -625,16 +674,29 @@
       let itemsUsd = 0;
       let itemsInr = 0;
       let multiAllFree = true;
+      const storedBref = (typeof _getStoredBref === 'function' && !activeUpsellOffer) ? _getStoredBref() : null;
+      const brefPct = storedBref ? Number(storedBref.discount_percent || 0) : 0;
+      const brefMinUsd = storedBref ? Number(storedBref.min_order_usd || 0) : 0;
+      const rawPreSubUsd = isMultiMode
+        ? activeCartItems.reduce((s, it) => s + Number(it.prod.price_usd || 0) * Math.max(1, Math.min(20, Number(it.qty || 1))), 0)
+        : (baseUsd * activeQty);
+      const brefEligible = Boolean(storedBref && brefPct > 0 && rawPreSubUsd > 0 && rawPreSubUsd >= brefMinUsd);
+      let brefAppliedToAny = false;
+
       if (isMultiMode) {
-        const discPct = appliedCoupon ? Number(appliedCoupon.discount_percent || 0) : 0;
+        const couponPct = appliedCoupon ? Number(appliedCoupon.discount_percent || 0) : 0;
         const rowsHtml = activeCartItems.map(it => {
           const p = it.prod;
           const q = Math.max(1, Math.min(20, Number(it.qty || 1)));
           const lineUsdRaw = Number(p.price_usd || 0) * q;
           const lineInrRaw = Number(p.price_inr || 0) * q;
-          const eligible = !appliedCoupon || _isProductEligibleForCoupon(p, appliedCoupon);
-          const lineUsd = eligible && discPct > 0 ? lineUsdRaw * (1 - discPct / 100) : lineUsdRaw;
-          const lineInr = eligible && discPct > 0 ? lineInrRaw * (1 - discPct / 100) : lineInrRaw;
+          const cElig = appliedCoupon && _isProductEligibleForCoupon(p, appliedCoupon);
+          const effCoupon = cElig ? couponPct : 0;
+          const effBref = brefEligible ? brefPct : 0;
+          const discPct = Math.max(effCoupon, effBref);
+          if (brefEligible && effBref > effCoupon && lineUsdRaw > 0) brefAppliedToAny = true;
+          const lineUsd = discPct > 0 ? lineUsdRaw * (1 - discPct / 100) : lineUsdRaw;
+          const lineInr = discPct > 0 ? lineInrRaw * (1 - discPct / 100) : lineInrRaw;
           if (!p.is_free && lineUsdRaw > 0) multiAllFree = false;
           itemsUsd += lineUsd;
           itemsInr += lineInr;
@@ -650,9 +712,30 @@
         }
       } else {
         if (cartBoxEl) { cartBoxEl.classList.add('hidden'); cartBoxEl.innerHTML = ''; }
-        itemsUsd = (appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd) * activeQty;
-        itemsInr = (appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr) * activeQty;
+        const cPct = appliedCoupon ? Number(appliedCoupon.discount_percent || 0) : 0;
+        if (brefEligible && brefPct > cPct) {
+          brefAppliedToAny = true;
+          itemsUsd = baseUsd * activeQty * (1 - brefPct / 100);
+          itemsInr = baseInr * activeQty * (1 - brefPct / 100);
+        } else {
+          itemsUsd = (appliedCoupon ? Number(appliedCoupon.final_usd) : baseUsd) * activeQty;
+          itemsInr = (appliedCoupon ? Number(appliedCoupon.final_inr) : baseInr) * activeQty;
+        }
         multiAllFree = activeProduct.is_free || (appliedCoupon ? Boolean(appliedCoupon.is_free_now) : (baseUsd <= 0 && baseInr <= 0));
+      }
+
+      const refBanner = document.getElementById('cmReferralBanner');
+      const refBannerTxt = document.getElementById('cmReferralBannerText');
+      if (refBanner && refBannerTxt) {
+        if (brefAppliedToAny) {
+          refBannerTxt.textContent = `✓ Referral Discount Applied (-${brefPct}% · code ${storedBref.code})`;
+          refBanner.classList.remove('hidden');
+        } else if (storedBref && appliedCoupon) {
+          refBannerTxt.textContent = `Promo ${appliedCoupon.code} applied (higher discount than referral -${brefPct}%)`;
+          refBanner.classList.remove('hidden');
+        } else {
+          refBanner.classList.add('hidden');
+        }
       }
 
       const finalUsd = itemsUsd + bumpAddUsd;
@@ -859,6 +942,9 @@
           clearStoreCart(true);
         }
         _renderInlineCartDownloads(data.cart_items || []);
+        if (data.advocate_referral && typeof _renderInlineShareCard === 'function') {
+          _renderInlineShareCard(data.advocate_referral);
+        }
         document.getElementById('cmTxRefLabel').textContent = `Ref: ${data.tx_ref} • Copy emailed to ${email}`;
         _populateCmDeliveryExtras(data);
         fetchAndRenderPostPurchaseUpsells({
@@ -945,6 +1031,7 @@
             gateway,
             coupon_code: (!activeUpsellOffer && appliedCoupon) ? appliedCoupon.code : '',
             ref_code: getStoredRefCode(),
+            referral_code: (!activeUpsellOffer && typeof _getStoredBref === 'function' && _getStoredBref()) ? _getStoredBref().code : '',
             bump_offer_ids: activeUpsellOffer ? [] : Array.from(selectedBumpOfferIds),
             upsell_offer_id: activeUpsellOffer ? Number(activeUpsellOffer.id) : null,
             recovery_token: activeRecoveryToken || ''
@@ -1546,5 +1633,166 @@
           if (localStorage.getItem(_CART_KEY)) clearStoreCart(true);
         } catch (_) {}
       }
+    });
+  
+    // =========================================================================
+    // BUYER REFERRALS (?bref=<code>) — Non-Colliding With Affiliate ?ref=
+    // =========================================================================
+    const _BREF_KEY = `zephyr_bref_${STORE_META.handle || 'store'}`;
+    const _BREF_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+    function _getStoredBref() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(_BREF_KEY) || 'null');
+        if (!raw || !raw.code) return null;
+        if (Date.now() - Number(raw.captured_at || 0) > _BREF_TTL_MS) {
+          localStorage.removeItem(_BREF_KEY);
+          return null;
+        }
+        return raw;
+      } catch (_) { return null; }
+    }
+
+    function clearStoredBref() {
+      try { localStorage.removeItem(_BREF_KEY); } catch (_) {}
+      const ban = document.getElementById('sfBrefInviteBanner');
+      if (ban) ban.classList.add('hidden');
+      if (activeProduct) updateModalPricingAndButtons();
+      _sfShowToast('Referral discount removed.');
+    }
+
+    function copyTextWithToast(txt, msg) {
+      const s = String(txt || '');
+      if (!s) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(s).then(() => _sfShowToast(msg || 'Copied!')).catch(() => window.prompt('Copy link:', s));
+      } else {
+        window.prompt('Copy link:', s);
+      }
+    }
+
+    function _showBrefInviteBanner(info) {
+      const ban = document.getElementById('sfBrefInviteBanner');
+      const txt = document.getElementById('sfBrefInviteText');
+      if (!ban || !txt || !info || !info.discount_percent) return;
+      const minNote = Number(info.min_order_usd || 0) > 0 ? ` on orders over $${Number(info.min_order_usd).toFixed(2)}` : '';
+      txt.textContent = `You've been invited! Get ${Number(info.discount_percent)}% off your order${minNote} — applied automatically at checkout.`;
+      ban.classList.remove('hidden');
+    }
+
+    function _renderInlineShareCard(ref) {
+      const card = document.getElementById('cmReferralShareCard');
+      if (!card || !ref || !ref.referral_url) return;
+      const shareTxt = encodeURIComponent(`${ref.share_message || 'Get a discount with my link!'} ${ref.referral_url}`);
+      card.innerHTML = `
+        <div class="text-[10px] font-black uppercase tracking-wider" style="color:#3730a3;">${_sfEsc(ref.share_headline || 'Share & Earn Rewards')}</div>
+        <p class="text-[11px] leading-snug" style="color:#334155;">${_sfEsc(ref.share_message || '')}</p>
+        <div class="flex items-center gap-1.5">
+          <input type="text" readonly value="${_sfEsc(ref.referral_url)}" class="flex-1 min-w-0 rounded-lg px-2.5 py-1.5 font-mono text-[10px]" style="background:#ffffff;border:1px solid #cbd5e1;color:#0f172a;">
+          <button type="button" data-url="${_sfEsc(ref.referral_url)}" onclick="copyTextWithToast(this.dataset.url, 'Referral link copied!')" class="keep-white px-3 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#4f46e5;color:#ffffff !important;">Copy</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a href="https://wa.me/?text=${shareTxt}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg text-[10px] font-bold keep-white" style="background:#16a34a;color:#ffffff !important;">WhatsApp</a>
+          <a href="https://twitter.com/intent/tweet?text=${shareTxt}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg text-[10px] font-bold keep-white" style="background:#0f172a;color:#ffffff !important;">Share on X</a>
+        </div>
+      `;
+      card.classList.remove('hidden');
+    }
+
+    function openReferEarnModal() {
+      const m = document.getElementById('sfReferEarnModal');
+      if (!m) return;
+      const ri = STORE_META.referral_info || {};
+      const t = document.getElementById('sfRefModalTitle');
+      if (t) t.textContent = ri.share_headline || 'Share & Earn Rewards';
+      const d = document.getElementById('sfRefModalDesc');
+      if (d && ri.share_message) d.textContent = ri.share_message;
+      const err = document.getElementById('sfRefModalErr');
+      if (err) err.classList.add('hidden');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeReferEarnModal() {
+      const m = document.getElementById('sfReferEarnModal');
+      if (!m) return;
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    async function submitReferEarnEnroll() {
+      const em = (document.getElementById('sfRefEmailInput')?.value || '').trim().toLowerCase();
+      const nm = (document.getElementById('sfRefNameInput')?.value || '').trim();
+      const err = document.getElementById('sfRefModalErr');
+      const btn = document.getElementById('sfRefEnrollBtn');
+      if (err) err.classList.add('hidden');
+      if (!em || !em.includes('@')) {
+        if (err) { err.textContent = 'Enter a valid email address.'; err.classList.remove('hidden'); }
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
+      try {
+        const data = await _sfSafeFetchJson('/api/public/referrals/enroll', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ handle: STORE_META.handle, email: em, name: nm })
+        });
+        const formEl = document.getElementById('sfRefModalForm');
+        const resEl = document.getElementById('sfRefModalResult');
+        if (formEl) formEl.classList.add('hidden');
+        if (resEl) resEl.classList.remove('hidden');
+        const lnk = document.getElementById('sfRefMyLink');
+        if (lnk) lnk.value = data.referral_url || '';
+        const stTxt = encodeURIComponent(`${data.share_message || 'Check out this store!'} ${data.referral_url || ''}`);
+        const wa = document.getElementById('sfRefWaBtn');
+        if (wa) wa.href = `https://wa.me/?text=${stTxt}`;
+        const xb = document.getElementById('sfRefXBtn');
+        if (xb) xb.href = `https://twitter.com/intent/tweet?text=${stTxt}`;
+        const sc = document.getElementById('sfRefStatClicks');
+        if (sc) sc.textContent = String(data.clicks || 0);
+        const sv = document.getElementById('sfRefStatConvs');
+        if (sv) sv.textContent = String(data.conversions || 0);
+        const sr = document.getElementById('sfRefStatCoupons');
+        if (sr) sr.textContent = String(data.coupons_issued || 0);
+      } catch (e) {
+        if (err) { err.textContent = e.message || 'Could not enroll right now.'; err.classList.remove('hidden'); }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Get My Referral Link →'; }
+      }
+    }
+
+    async function captureAndTrackBref() {
+      try {
+        const brefRaw = (new URLSearchParams(window.location.search).get('bref') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 32);
+        if (brefRaw && STORE_META.handle) {
+          const res = await fetch('/api/public/referrals/track-click', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ handle: STORE_META.handle, referral_code: brefRaw })
+          });
+          if (res.ok) {
+            const d = await res.json();
+            if (d && d.valid) {
+              const saved = {
+                code: d.referral_code,
+                discount_percent: Number(d.friend_discount_percent || 0),
+                min_order_usd: Number(d.min_order_usd || 0),
+                captured_at: Date.now()
+              };
+              localStorage.setItem(_BREF_KEY, JSON.stringify(saved));
+              _showBrefInviteBanner(saved);
+              return;
+            }
+          }
+        }
+        const existing = _getStoredBref();
+        if (existing && STORE_META.referral_info && STORE_META.referral_info.enabled) {
+          _showBrefInviteBanner(existing);
+        }
+      } catch (_) {}
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      captureAndTrackBref();
     });
   </script>

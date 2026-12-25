@@ -2559,20 +2559,225 @@ body {
               </div>
             </div>
           </div>
-          <div data-sf-view-panel="referrals" class="sf-card hidden rounded-3xl p-7 space-y-4 text-center" style="background: #ffffff; border: 1px solid #e2e8f0;">
-            <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+          <div data-sf-view-panel="referrals" class="sf-card hidden rounded-3xl p-5 sm:p-6 space-y-5" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <!-- Header -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-lg font-black" style="color: #0f172a;">Buyer Referrals</h3>
+                  <span id="sfRefBrevoBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569;">Checking Brevo...</span>
+                </div>
+                <p class="text-xs mt-0.5" style="color: #475569;">Give friends a discount via <code class="font-mono text-[11px]">?bref=</code> links and automatically reward advocates with single-use coupons, cash payouts, or both.</p>
+              </div>
+              <button type="button" onclick="window.loadStoreReferrals()" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
             </div>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Sprint 2 · Preview</span>
-            <h3 class="text-lg font-black" style="color: #0f172a;">Buyer Referrals</h3>
-            <p class="text-xs max-w-md mx-auto" style="color: #475569;">Turn happy customers into advocates with automated share-for-discount rewards. For partner commissions, use Affiliate Program today.</p>
-            <div style="border-top: 1px solid #e2e8f0; margin: 0.5rem 0;"></div>
-            <ul class="text-xs space-y-2 max-w-md mx-auto text-left" style="color: #475569;">
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Automated share-for-discount rewards</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Referral link tracking</span></li>
-              <li class="flex items-start gap-2.5"><span style="color: #4f46e5; font-weight: 700;">&#10003;</span><span>Advocate reward payouts</span></li>
-            </ul>
-            <button type="button" onclick="switchSfView('affiliates')" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Open Affiliate Program</button>
+
+            <div id="sfRefAlert" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>
+
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Active Advocates</div>
+                <div id="sfRefKpiAdv" class="text-xl font-black mt-1" style="color: #0f172a;">0</div>
+                <div class="text-[11px] mt-0.5" style="color: #4f46e5;">Unique ?bref= links</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Clicks &amp; Conversions</div>
+                <div id="sfRefKpiConv" class="text-xl font-black mt-1" style="color: #0f172a;">0 / 0</div>
+                <div id="sfRefKpiRate" class="text-[11px] mt-0.5" style="color: #64748b;">0.0% conversion rate</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Referred Revenue</div>
+                <div id="sfRefKpiRevUsd" class="text-xl font-black mt-1" style="color: #0f172a;">$0.00</div>
+                <div id="sfRefKpiRevInr" class="text-[11px] mt-0.5" style="color: #64748b;">&#8377;0 INR</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Rewards &amp; Payouts</div>
+                <div id="sfRefKpiCoupons" class="text-xl font-black mt-1" style="color: #0f172a;">0 coupons</div>
+                <div id="sfRefKpiPayouts" class="text-[11px] mt-0.5" style="color: #047857;">Owed: $0.00 &middot; Paid: $0.00</div>
+              </div>
+            </div>
+
+            <!-- 3 Sub-Tabs -->
+            <div class="flex flex-wrap gap-2 border-b pb-3" style="border-color: #e2e8f0;">
+              <button type="button" data-ref-tab="settings" onclick="window.switchSfRefTab('settings')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Program Settings</button>
+              <button type="button" data-ref-tab="advocates" onclick="window.switchSfRefTab('advocates')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Advocates &amp; Links</button>
+              <button type="button" data-ref-tab="ledger" onclick="window.switchSfRefTab('ledger')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Conversions &amp; Payout Ledger</button>
+            </div>
+
+            <!-- SUB-TAB 1: Program Settings -->
+            <div id="sfRefPaneSettings" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div class="lg:col-span-7 space-y-4">
+                <label class="flex items-center justify-between gap-3 rounded-2xl p-3.5 cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                  <div>
+                    <div class="text-xs font-black" style="color: #312e81;">Enable Buyer Referrals Program</div>
+                    <div class="text-[11px]" style="color: #4338ca;">Automatically discount friends using ?bref= links &amp; reward advocates after payment.</div>
+                  </div>
+                  <input type="checkbox" id="sfRefEnabled" class="w-5 h-5 accent-indigo-600 shrink-0">
+                </label>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Friend Discount (%)</label>
+                    <input id="sfRefFriendDisc" type="number" min="1" max="90" value="15" oninput="window.updateSfRefPreview()" class="w-full rounded-xl px-3 py-2 text-xs font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Minimum Qualifying Order (USD)</label>
+                    <input id="sfRefMinUsd" type="number" min="0" step="0.01" value="0" class="w-full rounded-xl px-3 py-2 text-xs font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Advocate Reward Mode</label>
+                  <select id="sfRefRewardMode" onchange="window.onSfRefModeChange()" class="w-full rounded-xl px-3 py-2 text-xs font-semibold" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                    <option value="discount_coupon">Automated Discount Coupon</option>
+                    <option value="cash_payout">Advocate Cash Payout</option>
+                    <option value="both">Both Coupon + Cash Payout</option>
+                  </select>
+                </div>
+
+                <div id="sfRefCouponFields" class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Reward Coupon Discount (%)</label>
+                    <input id="sfRefCouponPct" type="number" min="1" max="100" value="20" class="w-full rounded-xl px-3 py-2 text-xs font-mono" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Coupon Validity (Days, 0 = never)</label>
+                    <input id="sfRefCouponDays" type="number" min="0" max="3650" value="60" class="w-full rounded-xl px-3 py-2 text-xs font-mono" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                </div>
+
+                <div id="sfRefPayoutFields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl p-3.5" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #065f46;">Payout Type</label>
+                    <select id="sfRefPayoutType" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #ffffff; border: 1px solid #6ee7b7; color: #0f172a;">
+                      <option value="percent">% of Paid Order</option>
+                      <option value="flat_usd">Flat USD Amount</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #065f46;">Payout Value</label>
+                    <input id="sfRefPayoutVal" type="number" min="0" step="0.01" value="10" class="w-full rounded-xl px-3 py-2 text-xs font-mono" style="background: #ffffff; border: 1px solid #6ee7b7; color: #0f172a;">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Max Rewards per Advocate (0 = Unlimited)</label>
+                  <input id="sfRefMaxRewards" type="number" min="0" max="10000" value="0" class="w-full rounded-xl px-3 py-2 text-xs font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">
+                    <input type="checkbox" id="sfRefShowPP" checked class="w-4 h-4 accent-indigo-600">
+                    <span class="font-semibold">Show Share Card After Checkout</span>
+                  </label>
+                  <label class="flex items-center gap-2 rounded-xl p-2.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">
+                    <input type="checkbox" id="sfRefShowWidget" checked class="w-4 h-4 accent-indigo-600">
+                    <span class="font-semibold">Show &ldquo;Refer &amp; Earn&rdquo; Button</span>
+                  </label>
+                </div>
+
+                <div class="space-y-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Share Headline</label>
+                    <input id="sfRefHeadline" type="text" value="Share &amp; Earn Rewards" oninput="window.updateSfRefPreview()" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold mb-1" style="color: #334155;">Share Message <span class="font-normal" style="color: #64748b;">({% raw %}supports {{friend_discount}}{% endraw %})</span></label>
+                    <textarea id="sfRefMessage" rows="2" oninput="window.updateSfRefPreview()" class="w-full rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">{% raw %}Give friends {{friend_discount}}% off and unlock your own reward when they buy!{% endraw %}</textarea>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2.5 pt-1">
+                  <button type="button" id="sfRefSaveBtn" onclick="window.saveSfRefSettings(this)" class="keep-white px-5 py-2.5 rounded-xl text-xs font-black cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff !important;">Save Settings</button>
+                  <button type="button" id="sfRefTestBtn" onclick="window.sendSfRefTestEmail(this)" class="px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Send Test Reward Email</button>
+                </div>
+              </div>
+
+              <!-- Live Post-Purchase Share Card Preview -->
+              <div class="lg:col-span-5">
+                <div class="rounded-2xl overflow-hidden" style="border: 1px solid #cbd5e1; background: #f8fafc;">
+                  <div class="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider" style="background: #0E0B2B; color: #ffffff !important;">
+                    <span class="keep-white" style="color: #ffffff !important;">Live Post-Purchase Share Card Preview</span>
+                  </div>
+                  <div class="p-4">
+                    <div class="rounded-2xl p-4 space-y-3" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                      <div id="sfRefPvHeadline" class="text-sm font-black" style="color: #312e81;">Share &amp; Earn Rewards</div>
+                      <p id="sfRefPvMsg" class="text-xs leading-snug" style="color: #334155;">Give friends 15% off and unlock your own reward when they buy!</p>
+                      <div class="flex items-center gap-1.5">
+                        <input id="sfRefPvLink" type="text" readonly value="https://zephyr-drive.onrender.com/store/@you?bref=REFABC12" class="flex-1 min-w-0 rounded-lg px-2.5 py-1.5 font-mono text-[10px]" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <span class="keep-white px-3 py-1.5 rounded-lg text-[10px] font-bold" style="background: #4f46e5; color: #ffffff !important;">Copy</span>
+                      </div>
+                      <div class="flex gap-2">
+                        <span class="keep-white px-2.5 py-1 rounded-lg text-[10px] font-bold" style="background: #16a34a; color: #ffffff !important;">WhatsApp</span>
+                        <span class="keep-white px-2.5 py-1 rounded-lg text-[10px] font-bold" style="background: #0f172a; color: #ffffff !important;">Share on X</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 2: Advocates & Links -->
+            <div id="sfRefPaneAdvocates" class="hidden space-y-3.5">
+              <div class="flex flex-wrap items-center gap-2 rounded-2xl p-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <input id="sfRefNewEmail" type="email" placeholder="buyer@example.com" class="flex-1 min-w-[180px] rounded-xl px-3 py-2 text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                <input id="sfRefNewName" type="text" placeholder="Name (optional)" class="w-full sm:w-40 rounded-xl px-3 py-2 text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                <button type="button" onclick="window.enrollSfRefAdvocate(this)" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff !important;">+ Enroll Advocate</button>
+              </div>
+              <input id="sfRefAdvSearch" type="search" placeholder="Search advocates by email or code..." oninput="window.renderSfRefAdvocates()" class="w-full sm:w-72 rounded-xl px-3 py-1.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <div class="overflow-x-auto rounded-2xl" style="border: 1px solid #e2e8f0;">
+                <table class="w-full text-left text-xs">
+                  <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569;">
+                    <tr>
+                      <th class="px-3.5 py-2.5 font-bold">Advocate</th>
+                      <th class="px-3 py-2.5 font-bold">Code</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Clicks / Sales</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Revenue</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Coupons</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Owed / Paid</th>
+                      <th class="px-3 py-2.5 font-bold">Status</th>
+                      <th class="px-3.5 py-2.5 font-bold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfRefAdvBody">
+                    <tr><td colspan="8" class="px-4 py-8 text-center text-xs" style="color: #64748b;">No advocates enrolled yet. Enroll a VIP buyer above or enable auto-enrollment after checkout.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 3: Conversions & Payout Ledger -->
+            <div id="sfRefPaneLedger" class="hidden space-y-3.5">
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-ref-lflt="all" onclick="window.setSfRefLedgerFilter('all')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">All</button>
+                <button type="button" data-ref-lflt="pending" onclick="window.setSfRefLedgerFilter('pending')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Pending Payout</button>
+                <button type="button" data-ref-lflt="paid" onclick="window.setSfRefLedgerFilter('paid')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Paid</button>
+                <button type="button" data-ref-lflt="coupon" onclick="window.setSfRefLedgerFilter('coupon')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Coupon Issued</button>
+                <button type="button" data-ref-lflt="voided" onclick="window.setSfRefLedgerFilter('voided')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Voided</button>
+              </div>
+              <div class="overflow-x-auto rounded-2xl" style="border: 1px solid #e2e8f0;">
+                <table class="w-full text-left text-xs">
+                  <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569;">
+                    <tr>
+                      <th class="px-3.5 py-2.5 font-bold">Date</th>
+                      <th class="px-3 py-2.5 font-bold">Advocate</th>
+                      <th class="px-3 py-2.5 font-bold">Friend</th>
+                      <th class="px-3 py-2.5 font-bold">Order</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Amount</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Friend Disc.</th>
+                      <th class="px-3 py-2.5 font-bold">Reward Coupon</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Payout</th>
+                      <th class="px-3 py-2.5 font-bold">Status</th>
+                      <th class="px-3.5 py-2.5 font-bold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfRefLedgerBody">
+                    <tr><td colspan="10" class="px-4 py-8 text-center text-xs" style="color: #64748b;">No referred conversions yet.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
           <!-- VIEW: SOCIAL MEDIA HANDLES (19 Platforms + Live Storefront Header Preview) -->
@@ -14147,6 +14352,366 @@ async function rotateSfWebhookSecret() {
       _prevSwitch(view);
       if (String(view || '').trim().toLowerCase() === 'social-links') {
         window.loadStoreSocialLinks();
+      }
+    };
+  }
+})();
+</script>
+
+<script>
+(function() {
+  var state = {
+    storeUrl: '',
+    advocates: [],
+    conversions: [],
+    ledgerFilter: 'all'
+  };
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showAlert(msg, isErr) {
+    var el = document.getElementById('sfRefAlert');
+    if (!el) return;
+    if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.classList.remove('hidden');
+    el.textContent = msg;
+    el.style.background = isErr ? '#fef2f2' : '#ecfdf5';
+    el.style.border = isErr ? '1px solid #fecaca' : '1px solid #a7f3d0';
+    el.style.color = isErr ? '#991b1b' : '#065f46';
+  }
+
+  function setT(id, val) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = String(val == null ? '' : val);
+  }
+
+  window.switchSfRefTab = function(tab) {
+    var t = String(tab || 'settings').toLowerCase();
+    var map = { settings: 'sfRefPaneSettings', advocates: 'sfRefPaneAdvocates', ledger: 'sfRefPaneLedger' };
+    Object.keys(map).forEach(function(k) {
+      var pane = document.getElementById(map[k]);
+      if (pane) pane.classList.toggle('hidden', k !== t);
+    });
+    document.querySelectorAll('[data-ref-tab]').forEach(function(b) {
+      var act = b.getAttribute('data-ref-tab') === t;
+      b.style.background = act ? '#eef2ff' : '#ffffff';
+      b.style.border = act ? '1px solid #c7d2fe' : '1px solid #e2e8f0';
+      b.style.color = act ? '#3730a3' : '#475569';
+    });
+  };
+
+  window.onSfRefModeChange = function() {
+    var mode = (document.getElementById('sfRefRewardMode') || {}).value || 'discount_coupon';
+    var cf = document.getElementById('sfRefCouponFields');
+    var pf = document.getElementById('sfRefPayoutFields');
+    if (cf) cf.classList.toggle('hidden', mode === 'cash_payout');
+    if (pf) pf.classList.toggle('hidden', mode === 'discount_coupon');
+  };
+
+  window.updateSfRefPreview = function() {
+    var disc = Number((document.getElementById('sfRefFriendDisc') || {}).value || 15);
+    var head = (document.getElementById('sfRefHeadline') || {}).value || 'Share & Earn Rewards';
+    var msg = ((document.getElementById('sfRefMessage') || {}).value || '').replace(/\{\{friend_discount\}\}/g, String(disc));
+    setT('sfRefPvHeadline', head);
+    setT('sfRefPvMsg', msg);
+    var linkEl = document.getElementById('sfRefPvLink');
+    if (linkEl && state.storeUrl) linkEl.value = state.storeUrl + '?bref=REFABC12';
+  };
+
+  window.copySfRefLink = function(url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function() { showAlert('\u2713 Referral link copied!', false); });
+    } else {
+      window.prompt('Copy referral link:', url);
+    }
+  };
+
+  window.renderSfRefAdvocates = function() {
+    var body = document.getElementById('sfRefAdvBody');
+    if (!body) return;
+    var q = ((document.getElementById('sfRefAdvSearch') || {}).value || '').trim().toLowerCase();
+    var list = state.advocates.filter(function(a) {
+      if (!q) return true;
+      return (a.advocate_email || '').toLowerCase().indexOf(q) !== -1 || (a.referral_code || '').toLowerCase().indexOf(q) !== -1;
+    });
+    if (!list.length) {
+      body.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-xs" style="color:#64748b;">No matching advocates found.</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(function(a) {
+      var isAct = a.status === 'active';
+      var nextSt = isAct ? 'paused' : 'active';
+      var badge = isAct
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Active</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;">Paused</span>';
+      var owed = Number(a.payout_owed_usd || 0) > 0 || Number(a.payout_owed_inr || 0) > 0;
+      var markBtn = owed
+        ? '<button type="button" data-aid="' + esc(a.id) + '" onclick="window.markSfRefAdvPaid(this.dataset.aid)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Mark Paid</button>'
+        : '';
+      return '<tr style="border-bottom:1px solid #f1f5f9;">'
+        + '<td class="px-3.5 py-2.5"><div class="font-bold" style="color:#0f172a;">' + esc(a.advocate_email) + '</div>' + (a.advocate_name ? '<div class="text-[11px]" style="color:#64748b;">' + esc(a.advocate_name) + '</div>' : '') + '</td>'
+        + '<td class="px-3 py-2.5 font-mono font-bold" style="color:#4338ca;">' + esc(a.referral_code) + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono">' + Number(a.clicks || 0) + ' / ' + Number(a.conversions || 0) + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono">$' + Number(a.referred_revenue_usd || 0).toFixed(2) + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono">' + Number(a.coupons_issued || 0) + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono">$' + Number(a.payout_owed_usd || 0).toFixed(2) + ' / $' + Number(a.payout_paid_usd || 0).toFixed(2) + '</td>'
+        + '<td class="px-3 py-2.5">' + badge + '</td>'
+        + '<td class="px-3.5 py-2.5 text-right whitespace-nowrap"><div class="inline-flex gap-1.5">'
+        + '<button type="button" data-url="' + esc(a.referral_url) + '" onclick="window.copySfRefLink(this.dataset.url)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">Copy Link</button>'
+        + markBtn
+        + '<button type="button" data-aid="' + esc(a.id) + '" data-next="' + esc(nextSt) + '" onclick="window.toggleSfRefAdvStatus(this.dataset.aid, this.dataset.next)" class="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">' + (isAct ? 'Pause' : 'Resume') + '</button>'
+        + '</div></td>'
+        + '</tr>';
+    }).join('');
+  };
+
+  window.setSfRefLedgerFilter = function(flt) {
+    state.ledgerFilter = String(flt || 'all');
+    document.querySelectorAll('[data-ref-lflt]').forEach(function(b) {
+      var act = b.getAttribute('data-ref-lflt') === state.ledgerFilter;
+      b.style.background = act ? '#eef2ff' : '#ffffff';
+      b.style.border = act ? '1px solid #c7d2fe' : '1px solid #e2e8f0';
+      b.style.color = act ? '#3730a3' : '#475569';
+    });
+    renderLedger();
+  };
+
+  function renderLedger() {
+    var body = document.getElementById('sfRefLedgerBody');
+    if (!body) return;
+    var f = state.ledgerFilter;
+    var list = state.conversions.filter(function(c) {
+      if (f === 'all') return true;
+      if (f === 'coupon') return Boolean(c.reward_coupon_code);
+      return c.payout_status === f;
+    });
+    if (!list.length) {
+      body.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center text-xs" style="color:#64748b;">No referred conversions match this filter.</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(function(c) {
+      var st = c.payout_status || 'not_applicable';
+      var stBadge = st === 'paid'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#dcfce7;color:#166534;">Paid</span>'
+        : st === 'pending'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#fef3c7;color:#92400e;">Pending</span>'
+          : st === 'voided'
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#fef2f2;color:#991b1b;">Voided</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:#eef2ff;color:#3730a3;">Coupon</span>';
+      var actions = st === 'pending'
+        ? '<div class="inline-flex gap-1">'
+          + '<button type="button" data-cid="' + esc(c.id) + '" data-st="paid" onclick="window.updateSfRefConvStatus(this.dataset.cid, this.dataset.st)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#dcfce7;color:#166534;">Mark Paid</button>'
+          + '<button type="button" data-cid="' + esc(c.id) + '" data-st="voided" onclick="window.updateSfRefConvStatus(this.dataset.cid, this.dataset.st)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#fef2f2;color:#991b1b;">Void</button>'
+          + '</div>'
+        : '<span style="color:#94a3b8;">&mdash;</span>';
+      var amt = c.currency === 'INR' ? ('\u20B9' + Math.round(Number(c.order_amount_inr || 0))) : ('$' + Number(c.order_amount_usd || 0).toFixed(2));
+      var payTxt = Number(c.payout_amount_usd || 0) > 0 ? ('$' + Number(c.payout_amount_usd).toFixed(2)) : '&mdash;';
+      return '<tr style="border-bottom:1px solid #f1f5f9;">'
+        + '<td class="px-3.5 py-2.5 whitespace-nowrap text-[11px]" style="color:#64748b;">' + esc((c.created_at || '').slice(0, 10)) + '</td>'
+        + '<td class="px-3 py-2.5 font-semibold" style="color:#0f172a;">' + esc(c.advocate_email) + '</td>'
+        + '<td class="px-3 py-2.5" style="color:#475569;">' + esc(c.friend_email) + '</td>'
+        + '<td class="px-3 py-2.5 font-mono text-[11px]" style="color:#334155;">' + esc(c.order_id) + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono font-bold">' + amt + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono">' + Number(c.friend_discount_amount || 0).toFixed(2) + '</td>'
+        + '<td class="px-3 py-2.5 font-mono font-bold" style="color:#4338ca;">' + (c.reward_coupon_code ? esc(c.reward_coupon_code) : '&mdash;') + '</td>'
+        + '<td class="px-3 py-2.5 text-right font-mono">' + payTxt + '</td>'
+        + '<td class="px-3 py-2.5">' + stBadge + '</td>'
+        + '<td class="px-3.5 py-2.5 text-right">' + actions + '</td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  window.loadStoreReferrals = async function() {
+    showAlert('', false);
+    try {
+      var hdrs = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      if (!uid) return;
+      var res = await fetch('/api/store/referrals/overview?user_id=' + encodeURIComponent(uid), { credentials: 'same-origin', headers: hdrs });
+      var data = await _dashSafeJson(res, 'Could not load referrals');
+      state.storeUrl = data.store_url || '';
+      state.advocates = Array.isArray(data.advocates) ? data.advocates : [];
+      state.conversions = Array.isArray(data.conversions) ? data.conversions : [];
+
+      var badge = document.getElementById('sfRefBrevoBadge');
+      if (badge) {
+        badge.textContent = data.brevo_configured ? 'Brevo Connected' : 'Brevo Key Missing';
+        badge.style.background = data.brevo_configured ? '#dcfce7' : '#fef3c7';
+        badge.style.border = data.brevo_configured ? '1px solid #86efac' : '1px solid #fde68a';
+        badge.style.color = data.brevo_configured ? '#166534' : '#92400e';
+      }
+
+      var s = data.summary || {};
+      setT('sfRefKpiAdv', s.active_advocates || 0);
+      setT('sfRefKpiConv', (s.total_clicks || 0) + ' / ' + (s.total_conversions || 0));
+      setT('sfRefKpiRate', Number(s.conversion_rate_pct || 0).toFixed(1) + '% conversion rate');
+      setT('sfRefKpiRevUsd', '$' + Number(s.referred_revenue_usd || 0).toFixed(2));
+      setT('sfRefKpiRevInr', '\u20B9' + Math.round(Number(s.referred_revenue_inr || 0)) + ' INR');
+      setT('sfRefKpiCoupons', (s.coupons_issued || 0) + ' coupons');
+      setT('sfRefKpiPayouts', 'Owed: $' + Number(s.payout_owed_usd || 0).toFixed(2) + ' \u00B7 Paid: $' + Number(s.payout_paid_usd || 0).toFixed(2));
+
+      var cfg = data.settings || {};
+      var setChk = function(id, v) { var e = document.getElementById(id); if (e) e.checked = Boolean(v); };
+      var setV = function(id, v) { var e = document.getElementById(id); if (e) e.value = v == null ? '' : String(v); };
+      setChk('sfRefEnabled', cfg.is_enabled);
+      setV('sfRefFriendDisc', cfg.friend_discount_percent || 15);
+      setV('sfRefMinUsd', cfg.min_order_usd || 0);
+      setV('sfRefRewardMode', cfg.reward_mode || 'discount_coupon');
+      setV('sfRefCouponPct', cfg.advocate_coupon_percent || 20);
+      setV('sfRefCouponDays', cfg.advocate_coupon_valid_days ?? 60);
+      setV('sfRefPayoutType', cfg.advocate_payout_type || 'percent');
+      setV('sfRefPayoutVal', cfg.advocate_payout_value || 10);
+      setV('sfRefMaxRewards', cfg.max_rewards_per_advocate || 0);
+      setChk('sfRefShowPP', cfg.show_post_purchase_card !== false);
+      setChk('sfRefShowWidget', cfg.show_storefront_widget !== false);
+      setV('sfRefHeadline', cfg.share_headline || 'Share & Earn Rewards');
+      setV('sfRefMessage', cfg.share_message || '');
+      window.onSfRefModeChange();
+      window.updateSfRefPreview();
+      window.renderSfRefAdvocates();
+      renderLedger();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not load referrals.', true);
+    }
+  };
+
+  window.saveSfRefSettings = async function(btn) {
+    var orig = btn ? btn.textContent : 'Save Settings';
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    showAlert('', false);
+    try {
+      var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/referrals/settings', {
+        method: 'PUT', credentials: 'same-origin', headers: hdrs,
+        body: JSON.stringify({
+          user_id: uid,
+          is_enabled: Boolean(document.getElementById('sfRefEnabled')?.checked),
+          friend_discount_percent: Number(document.getElementById('sfRefFriendDisc')?.value || 15),
+          min_order_usd: Number(document.getElementById('sfRefMinUsd')?.value || 0),
+          reward_mode: (document.getElementById('sfRefRewardMode') || {}).value || 'discount_coupon',
+          advocate_coupon_percent: Number(document.getElementById('sfRefCouponPct')?.value || 20),
+          advocate_coupon_valid_days: Number(document.getElementById('sfRefCouponDays')?.value ?? 60),
+          advocate_payout_type: (document.getElementById('sfRefPayoutType') || {}).value || 'percent',
+          advocate_payout_value: Number(document.getElementById('sfRefPayoutVal')?.value || 10),
+          max_rewards_per_advocate: Number(document.getElementById('sfRefMaxRewards')?.value || 0),
+          show_post_purchase_card: Boolean(document.getElementById('sfRefShowPP')?.checked),
+          show_storefront_widget: Boolean(document.getElementById('sfRefShowWidget')?.checked),
+          share_headline: (document.getElementById('sfRefHeadline') || {}).value || '',
+          share_message: (document.getElementById('sfRefMessage') || {}).value || ''
+        })
+      });
+      await _dashSafeJson(res, 'Could not save referral settings');
+      showAlert('\u2713 Buyer Referral settings saved!', false);
+      await window.loadStoreReferrals();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not save settings.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.sendSfRefTestEmail = async function(btn) {
+    var orig = btn ? btn.textContent : 'Send Test Reward Email';
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+    try {
+      var hdrs = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/referrals/send-test?user_id=' + encodeURIComponent(uid), { method: 'POST', credentials: 'same-origin', headers: hdrs });
+      var data = await _dashSafeJson(res, 'Could not send test email');
+      showAlert('\u2713 Test reward email sent to ' + (data.sent_to || 'your email') + '!', false);
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not send test email.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.enrollSfRefAdvocate = async function(btn) {
+    var em = ((document.getElementById('sfRefNewEmail') || {}).value || '').trim();
+    var nm = ((document.getElementById('sfRefNewName') || {}).value || '').trim();
+    if (!em) { showAlert('Enter an advocate email address.', true); return; }
+    var orig = btn ? btn.textContent : '+ Enroll Advocate';
+    if (btn) { btn.disabled = true; btn.textContent = 'Enrolling...'; }
+    try {
+      var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/referrals/advocates', {
+        method: 'POST', credentials: 'same-origin', headers: hdrs,
+        body: JSON.stringify({ user_id: uid, email: em, name: nm })
+      });
+      var data = await _dashSafeJson(res, 'Could not enroll advocate');
+      if (document.getElementById('sfRefNewEmail')) document.getElementById('sfRefNewEmail').value = '';
+      if (document.getElementById('sfRefNewName')) document.getElementById('sfRefNewName').value = '';
+      showAlert('\u2713 Enrolled ' + (data.advocate?.advocate_email || em) + ' (' + (data.advocate?.referral_code || '') + ')', false);
+      await window.loadStoreReferrals();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not enroll advocate.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
+
+  window.toggleSfRefAdvStatus = async function(aid, nextSt) {
+    try {
+      var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/referrals/advocates/' + encodeURIComponent(aid) + '/status', {
+        method: 'POST', credentials: 'same-origin', headers: hdrs,
+        body: JSON.stringify({ user_id: uid, status: nextSt })
+      });
+      await _dashSafeJson(res, 'Could not update status');
+      await window.loadStoreReferrals();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not update status.', true);
+    }
+  };
+
+  window.markSfRefAdvPaid = async function(aid) {
+    if (!window.confirm('Mark all pending referral payouts for this advocate as Paid?')) return;
+    try {
+      var hdrs = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/referrals/advocates/' + encodeURIComponent(aid) + '/mark-paid?user_id=' + encodeURIComponent(uid), {
+        method: 'POST', credentials: 'same-origin', headers: hdrs
+      });
+      await _dashSafeJson(res, 'Could not mark payouts paid');
+      showAlert('\u2713 Pending payouts marked paid.', false);
+      await window.loadStoreReferrals();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not settle payout.', true);
+    }
+  };
+
+  window.updateSfRefConvStatus = async function(cid, st) {
+    if (!window.confirm('Mark this conversion payout as ' + st + '?')) return;
+    try {
+      var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/store/referrals/conversions/' + encodeURIComponent(cid) + '/payout-status', {
+        method: 'POST', credentials: 'same-origin', headers: hdrs,
+        body: JSON.stringify({ user_id: uid, status: st })
+      });
+      await _dashSafeJson(res, 'Could not update conversion');
+      await window.loadStoreReferrals();
+    } catch (err) {
+      showAlert(err && err.message ? err.message : 'Could not update conversion.', true);
+    }
+  };
+
+  var _prevSwitch = window.switchSfView || (typeof switchSfView === 'function' ? switchSfView : null);
+  if (_prevSwitch) {
+    window.switchSfView = function(view) {
+      _prevSwitch(view);
+      if (String(view || '').trim().toLowerCase() === 'referrals') {
+        window.loadStoreReferrals();
       }
     };
   }

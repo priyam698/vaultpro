@@ -8446,7 +8446,7 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                 UPDATE store_leads_orders
                 SET status = 'paid'
                 WHERE tx_ref = %s AND status = 'pending'
-                RETURNING id, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, coupon_counted, gateway, item_title, recovery_token
+                RETURNING id, tx_ref, creator_user_id, seller_email, store_handle, store_name, file_id, buyer_email, amount, currency, coupon_code, coupon_counted, gateway, item_title, recovery_token, buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct
                 """,
                 (tx_ref,),
             )
@@ -8486,6 +8486,21 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                         str(newly_paid.get("buyer_email") or ""),
                         source="paid_buyer",
                     )
+                except Exception:
+                    pass
+                try:
+                    if newly_paid.get("buyer_referral_code"):
+                        _ref_base = (
+                            os.getenv("PUBLIC_BASE_URL", "").strip()
+                            or os.getenv("APP_URL", "").strip()
+                            or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+                            or "https://zephyr-drive.onrender.com"
+                        )
+                        threading.Thread(
+                            target=process_referral_conversion_for_order,
+                            args=(get_db, dict(newly_paid), get_currency_rates_per_usd(), _ref_base),
+                            daemon=True,
+                        ).start()
                 except Exception:
                     pass
                 try:
@@ -11746,6 +11761,9 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 sha256_hash = %s,
                 max_downloads_per_buyer = %s,
                 download_link_expiry_hours = %s,
+                require_esign_before_download = %s,
+                esign_license_title = %s,
+                esign_license_body = %s
             WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
@@ -12335,7 +12353,7 @@ async def public_creator_storefront(request: Request, handle: str):
             cursor = conn.cursor()
             try:
                 cursor.execute("""
-                    SELECT o.id, o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                    SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.unlock_token, o.amount, o.currency, o.status,
                            o.upsell_items_json,
                            COALESCE(o.quantity, 1) AS quantity,
                            COALESCE(o.cart_items_json, '[]') AS cart_items_json,
@@ -12374,6 +12392,13 @@ async def public_creator_storefront(request: Request, handle: str):
             except Exception:
                 _bump_items_out = []
             _cart_items_out = _parse_cart_items_for_receipt(u_row.get("cart_items_json"), u_row["tx_ref"])
+            _adv_ref_card = auto_enroll_buyer_as_advocate(
+                get_db,
+                str(store["user_id"]),
+                str(u_row.get("buyer_email") or ""),
+                str(store["handle"]),
+                _get_public_base_url(request),
+            )
             unlocked_tx = {
                 "order_id": u_row.get("id"),
                 "tx_ref": u_row["tx_ref"],
@@ -12381,6 +12406,7 @@ async def public_creator_storefront(request: Request, handle: str):
                 "product_title": u_row["product_title"],
                 "quantity": max(1, int(u_row.get("quantity") or 1)),
                 "cart_items": _cart_items_out,
+                "advocate_referral": _adv_ref_card,
                 "amount": round(float(u_row.get("amount") or 0.0), 2),
                 "currency": str(u_row.get("currency") or "USD").upper(),
                 "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or q_file_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
@@ -12425,6 +12451,15 @@ async def public_creator_storefront(request: Request, handle: str):
     else:
         _resolved_vid_url = ""
 
+    def _load_ref_info_sync(ident_k, uid_s):
+        _c = get_db()
+        try:
+            return get_public_referral_widget_info(_c.cursor(), ident_k, uid_s)
+        finally:
+            _c.close()
+
+    _sf_ref_info = await asyncio.to_thread(_load_ref_info_sync, _user_ident_keys(dict(store)), str(store["user_id"]))
+
     return render_template("storefront.html", request, {
         "not_found": False,
         "requested_handle": clean_handle,
@@ -12447,6 +12482,7 @@ async def public_creator_storefront(request: Request, handle: str):
         "products": visible_products,
         "categories": categories,
         "social_links": parse_active_social_links(store.get("social_links_json")),
+        "referral_info": _sf_ref_info,
         "payout": payout,
         "accent_color": store.get("brand_accent_color") or "#6366f1",
         "hide_zephyr_badge": tier == "pro",
@@ -12588,7 +12624,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
         unlocked_tx = None
         if q_unlocked == "true" and q_tx_ref:
             cursor.execute("""
-                SELECT o.id, o.tx_ref, o.file_id, o.unlock_token, o.amount, o.currency, o.status,
+                SELECT o.id, o.tx_ref, o.file_id, o.buyer_email, o.unlock_token, o.amount, o.currency, o.status,
                        o.upsell_items_json,
                        COALESCE(o.quantity, 1) AS quantity,
                        COALESCE(o.cart_items_json, '[]') AS cart_items_json,
@@ -12623,6 +12659,13 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                 except Exception:
                     _bump_items_out = []
                 _cart_items_out_pdp = _parse_cart_items_for_receipt(u_row.get("cart_items_json"), u_row["tx_ref"])
+                _pdp_adv_ref = auto_enroll_buyer_as_advocate(
+                    get_db,
+                    str(store["user_id"]),
+                    str(u_row.get("buyer_email") or ""),
+                    str(store["handle"]),
+                    os.getenv("PUBLIC_BASE_URL", "").strip() or os.getenv("APP_URL", "").strip() or os.getenv("RENDER_EXTERNAL_URL", "").strip() or "https://zephyr-drive.onrender.com",
+                )
                 unlocked_tx = {
                     "order_id": u_row.get("id"),
                     "tx_ref": u_row["tx_ref"],
@@ -12630,6 +12673,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                     "product_title": u_row["product_title"],
                     "quantity": max(1, int(u_row.get("quantity") or 1)),
                     "cart_items": _cart_items_out_pdp,
+                    "advocate_referral": _pdp_adv_ref,
                     "amount": round(float(u_row.get("amount") or 0.0), 2),
                     "currency": str(u_row.get("currency") or "USD").upper(),
                     "download_url": f"/api/store/download/{urllib.parse.quote(str(u_row['file_id'] or product_id))}?tx_ref={urllib.parse.quote(u_row['tx_ref'])}",
@@ -12670,6 +12714,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             "sibling_products": siblings,
             "order_bumps": order_bumps,
             "social_links": parse_active_social_links(store.get("social_links_json")),
+            "referral_info": get_public_referral_widget_info(cursor, ident_keys, str(store["user_id"])),
             "payout": payout,
             "accent_color": store.get("brand_accent_color") or "#6366f1",
             "hide_zephyr_badge": tier == "pro",
@@ -12705,6 +12750,7 @@ async def public_product_detail_page(request: Request, handle: str, product_id: 
                 "sibling_products": [],
                 "order_bumps": [],
                 "social_links": [],
+                "referral_info": {"enabled": False, "show_post_purchase_card": False, "show_storefront_widget": False, "friend_discount_percent": 15, "min_order_usd": 0.0},
                 "payout": {},
                 "accent_color": ctx.get("accent_color") or "#6366f1",
                 "hide_zephyr_badge": bool(ctx.get("hide_zephyr_badge", False)),
@@ -13236,6 +13282,13 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
         except Exception:
             pass
 
+        _free_adv_ref = None
+        try:
+            if store_handle:
+                _free_adv_ref = auto_enroll_buyer_as_advocate(get_db, str(creator_uid), buyer_email, store_handle, base_url)
+        except Exception:
+            _free_adv_ref = None
+
         return {
             "status": "ok",
             "success": True,
@@ -13246,6 +13299,7 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
             "product_title": prod_title,
             "quantity": int(unlock_data.get("quantity") or 1),
             "cart_items": unlock_data.get("cart_items") or [],
+            "advocate_referral": _free_adv_ref,
             "delivery_access_url": str(unlock_data.get("delivery_access_url") or ""),
             "delivery_notes": str(unlock_data.get("delivery_notes") or ""),
             "sha256_hash": str(unlock_data.get("sha256_hash") or ""),
@@ -13269,6 +13323,7 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     is_multi_item = len(items_req) > 1
     buyer_email = str(payload.get("buyer_email") or "").strip().lower()
     raw_coupon = str(payload.get("coupon_code") or payload.get("promo_code") or "").strip().upper()
+    raw_bref = str(payload.get("referral_code") or payload.get("bref") or "").strip().upper()
     preferred_gateway = str(payload.get("gateway") or "").strip().lower()
     raw_bump_ids = payload.get("bump_offer_ids") if isinstance(payload.get("bump_offer_ids"), list) else []
     raw_upsell_offer_id = payload.get("upsell_offer_id")
@@ -13312,6 +13367,7 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
 
         coupon = None
         disc_map = {}
+        verified_bref = None
         # Server-verified post-purchase upsell discount (single-item only, never trusts client amounts)
         if not is_multi_item and raw_upsell_offer_id not in (None, ""):
             verified_pp_upsell = resolve_verified_post_purchase_upsell(
@@ -13336,6 +13392,21 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
                 if not matched_any:
                     # Re-run on primary item to raise the exact descriptive validation error
                     validate_promo_for_file(cursor, row_dict["user_id"], raw_coupon, file_id)
+            if raw_bref:
+                _pre_sub = _compute_verified_cart_pricing(ordered_rows, qty_map, rates, {}, [])
+                try:
+                    verified_bref = resolve_referral_discount_for_checkout(
+                        cursor, creator_ident_keys, raw_bref, buyer_email, _pre_sub["subtotal_usd"]
+                    )
+                except ValueError as _bref_err:
+                    raise HTTPException(status_code=400, detail=str(_bref_err))
+                if verified_bref:
+                    _bref_pct = float(verified_bref["friend_discount_percent"])
+                    # Non-stacking rule: apply the HIGHER valid discount per item (never double-stack)
+                    for r in ordered_rows:
+                        _pid_s = str(r["id"])
+                        if _bref_pct > float(disc_map.get(_pid_s, 0.0)):
+                            disc_map[_pid_s] = _bref_pct
             if raw_bump_ids:
                 cand_bumps = resolve_verified_checkout_bumps(
                     cursor, creator_ident_keys, file_id, raw_bump_ids, rates
@@ -13347,6 +13418,10 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
         conn.close()
 
     pricing = _compute_verified_cart_pricing(ordered_rows, qty_map, rates, disc_map, verified_bumps)
+    _bref_code_val = str(verified_bref["referral_code"]) if verified_bref else None
+    _bref_pct_val = float(verified_bref["friend_discount_percent"]) if verified_bref else 0.0
+    _bref_disc_usd = round(max(0.0, pricing["subtotal_usd"] - pricing["items_final_usd"]), 2) if (verified_bref and not coupon) else 0.0
+    _bref_disc_inr = round(max(0.0, pricing["subtotal_inr"] - pricing["items_final_inr"]), 2) if (verified_bref and not coupon) else 0.0
     # If free or 100% discounted by coupon AND no paid bumps attached, route directly to free unlock
     if pricing["is_free_total"]:
         return await store_free_unlock(request, {
@@ -13470,16 +13545,18 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
                 file_id, item_title, buyer_email, gateway, payment_provider,
                 amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
                 ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id, recovery_token,
-                quantity, cart_items_json
+                quantity, cart_items_json,
+                buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (tx_ref) DO NOTHING
         """, (
             row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
             file_id, item_label, buyer_email, active_gateway, active_gateway,
             charge_amount, charge_currency, coupon["code"] if coupon else None,
             tx_ref, unlock_token, ref_code_val, dl_expires_at, upsell_items_json, bump_ids_json, pp_offer_id_val, recovery_tok_val,
-            int(pricing["total_qty"]), cart_items_json
+            int(pricing["total_qty"]), cart_items_json,
+            _bref_code_val, _bref_disc_usd, _bref_disc_inr, _bref_pct_val
         ))
         conn.commit()
     except Exception:
@@ -13545,7 +13622,7 @@ async def storefront_paid_return_download(
                     UPDATE store_leads_orders
                     SET status = 'paid'
                     WHERE tx_ref = %s AND file_id::text = %s::text AND status = 'pending'
-                    RETURNING id, tx_ref, creator_user_id, file_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted, ref_code, gateway, item_title, recovery_token
+                    RETURNING id, tx_ref, creator_user_id, seller_email, store_handle, store_name, file_id, buyer_email, amount, currency, coupon_code, unlock_token, coupon_counted, ref_code, gateway, item_title, recovery_token, buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct
                 """, (clean_tx, file_id))
                 newly_paid = cursor.fetchone()
                 if newly_paid:
@@ -13581,6 +13658,15 @@ async def storefront_paid_return_download(
                             str(newly_paid.get("buyer_email") or ""),
                             source="paid_buyer",
                         )
+                    except Exception:
+                        pass
+                    try:
+                        if newly_paid.get("buyer_referral_code"):
+                            threading.Thread(
+                                target=process_referral_conversion_for_order,
+                                args=(get_db, dict(newly_paid), get_currency_rates_per_usd(), _get_public_base_url(request)),
+                                daemon=True,
+                            ).start()
                     except Exception:
                         pass
                     try:
@@ -15066,6 +15152,14 @@ from routers.social_links import (
     create_social_links_router,
     parse_active_social_links,
 )
+from routers.referrals import (
+    init_referrals_db,
+    create_referrals_router,
+    resolve_referral_discount_for_checkout,
+    get_public_referral_widget_info,
+    process_referral_conversion_for_order,
+    auto_enroll_buyer_as_advocate,
+)
 from services.cart_recovery_worker import start_cart_recovery_worker, stop_cart_recovery_worker
 from services.webhook_dispatcher import emit_webhook_event
 
@@ -15098,6 +15192,7 @@ init_upsells_db(get_db)
 init_cart_abandonment_db(get_db)
 init_email_marketing_db(get_db)
 init_social_links_db(get_db)
+init_referrals_db(get_db)
 
 _STORE_ROUTER_DEPS = {
     "get_db": get_db,
@@ -15121,6 +15216,7 @@ app.include_router(create_upsells_router(_STORE_ROUTER_DEPS))
 app.include_router(create_cart_abandonment_router(_STORE_ROUTER_DEPS))
 app.include_router(create_email_marketing_router(_STORE_ROUTER_DEPS))
 app.include_router(create_social_links_router(_STORE_ROUTER_DEPS))
+app.include_router(create_referrals_router(_STORE_ROUTER_DEPS))
 
 
 @app.on_event("startup")
