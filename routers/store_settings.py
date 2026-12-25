@@ -517,12 +517,34 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "deleted_id": profile_id}
 
     # ----------------- Developer API Key & Webhook Secret (Pro Only) -----------------
+    async def _read_optional_dev_payload(request: Request) -> dict:
+        try:
+            raw = await request.body()
+            if not raw or not raw.strip():
+                return {}
+            parsed = json.loads(raw.decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
+
+    def _resolve_existing_settings_uid(cursor, ident_keys: List[str], fallback_uid: str) -> str:
+        cursor.execute(
+            "SELECT user_id FROM store_account_settings WHERE LOWER(user_id) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+            (ident_keys,),
+        )
+        existing_row = cursor.fetchone()
+        if existing_row and existing_row.get("user_id"):
+            return str(existing_row["user_id"])
+        return fallback_uid
+
     @router.post("/api/store/settings/developer/api-key")
-    async def generate_developer_api_key(request: Request, payload: dict = None):
-        payload = payload or {}
-        user_dict = resolve_user(request, payload.get("user_id"))
+    async def generate_developer_api_key(request: Request, user_id: Optional[str] = None):
+        payload = await _read_optional_dev_payload(request)
+        req_uid = payload.get("user_id") or user_id
+        user_dict = resolve_user(request, req_uid)
         require_tier_fn(user_dict, "pro", "Developer API Keys")
         uid = str(user_dict["user_id"])
+        ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
         raw_key = f"zph_live_{secrets.token_urlsafe(28)}"
         key_prefix = raw_key[:14]
@@ -531,6 +553,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cursor = conn.cursor()
         try:
+            target_uid = _resolve_existing_settings_uid(cursor, ident_keys, uid)
             cursor.execute(
                 """
                 INSERT INTO store_account_settings (user_id, api_key_hash, api_key_prefix, updated_at)
@@ -540,49 +563,77 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                     api_key_prefix = EXCLUDED.api_key_prefix,
                     updated_at = CURRENT_TIMESTAMP
                 """,
-                (uid, key_hash, key_prefix),
+                (target_uid, key_hash, key_prefix),
             )
             conn.commit()
         except Exception as e:
             conn.rollback()
+            print(f"[STORE SETTINGS DEV ERROR] generate_api_key failed: {e}", flush=True)
             raise HTTPException(status_code=500, detail=f"Could not generate API key: {str(e)}")
         finally:
             conn.close()
 
-        return {"success": True, "api_key": raw_key, "api_key_prefix": key_prefix}
+        return {
+            "success": True,
+            "api_key": raw_key,
+            "api_key_prefix": key_prefix,
+            "has_api_key": True,
+        }
 
     @router.delete("/api/store/settings/developer/api-key")
     async def revoke_developer_api_key(request: Request, user_id: Optional[str] = None):
-        user_dict = resolve_user(request, user_id)
+        payload = await _read_optional_dev_payload(request)
+        req_uid = user_id or payload.get("user_id")
+        user_dict = resolve_user(request, req_uid)
         require_tier_fn(user_dict, "pro", "Developer API Keys")
-        ident_keys = ident_keys_fn(user_dict, user_id or "")
+        ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
         conn = get_db()
         cursor = conn.cursor()
+        revoked_rows = []
         try:
             cursor.execute(
-                "UPDATE store_account_settings SET api_key_hash = NULL, api_key_prefix = NULL, updated_at = CURRENT_TIMESTAMP WHERE LOWER(user_id) = ANY(%s)",
+                """
+                UPDATE store_account_settings
+                SET api_key_hash = NULL,
+                    api_key_prefix = NULL,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(user_id) = ANY(%s)
+                RETURNING user_id
+                """,
                 (ident_keys,),
             )
+            revoked_rows = cursor.fetchall() or []
             conn.commit()
         except Exception as e:
             conn.rollback()
+            print(f"[STORE SETTINGS DEV ERROR] revoke_api_key failed: {e}", flush=True)
             raise HTTPException(status_code=500, detail=f"Could not revoke API key: {str(e)}")
         finally:
             conn.close()
-        return {"success": True}
+        return {
+            "success": True,
+            "revoked": bool(revoked_rows),
+            "revoked_count": len(revoked_rows),
+            "has_api_key": False,
+            "api_key_prefix": "",
+        }
 
     @router.post("/api/store/settings/developer/webhook-secret")
-    async def rotate_developer_webhook_secret(request: Request, payload: dict = None):
-        payload = payload or {}
-        user_dict = resolve_user(request, payload.get("user_id"))
+    async def rotate_developer_webhook_secret(request: Request, user_id: Optional[str] = None):
+        payload = await _read_optional_dev_payload(request)
+        req_uid = payload.get("user_id") or user_id
+        user_dict = resolve_user(request, req_uid)
         require_tier_fn(user_dict, "pro", "Webhook Signing Secrets")
         uid = str(user_dict["user_id"])
+        ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
         new_secret = f"whsec_{secrets.token_hex(24)}"
+        preview = f"{new_secret[:12]}••••"
         conn = get_db()
         cursor = conn.cursor()
         try:
+            target_uid = _resolve_existing_settings_uid(cursor, ident_keys, uid)
             cursor.execute(
                 """
                 INSERT INTO store_account_settings (user_id, webhook_secret, updated_at)
@@ -591,15 +642,21 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                     webhook_secret = EXCLUDED.webhook_secret,
                     updated_at = CURRENT_TIMESTAMP
                 """,
-                (uid, new_secret),
+                (target_uid, new_secret),
             )
             conn.commit()
         except Exception as e:
             conn.rollback()
+            print(f"[STORE SETTINGS DEV ERROR] rotate_webhook_secret failed: {e}", flush=True)
             raise HTTPException(status_code=500, detail=f"Could not rotate webhook secret: {str(e)}")
         finally:
             conn.close()
 
-        return {"success": True, "webhook_secret": new_secret}
+        return {
+            "success": True,
+            "webhook_secret": new_secret,
+            "has_webhook_secret": True,
+            "webhook_secret_preview": preview,
+        }
 
     return router

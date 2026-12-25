@@ -1837,20 +1837,33 @@ body {
                 <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Pro</button>
               </div>
               <div id="sfSetDevControls" class="space-y-4">
+                <div id="sfDevFeedbackBox" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
                 <div class="rounded-2xl p-4 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
                   <div class="font-bold" style="color: #0f172a;">Personal API Key</div>
                   <div id="sfDevApiKeyStatus" class="font-mono text-[11px]" style="color: #475569;">No API key generated yet.</div>
-                  <div id="sfDevNewApiKeyBox" class="hidden rounded-xl p-2.5 font-mono text-[11px] break-all" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;"></div>
+                  <div id="sfDevNewApiKeyBox" class="hidden rounded-xl p-3 space-y-1.5" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;">
+                    <div class="text-[11px] font-bold">Copy now (shown once):</div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <code id="sfDevNewApiKeyVal" class="font-mono text-[11px] break-all select-all" style="color: #14532d;"></code>
+                      <button type="button" onclick="window.copySfDevSecret('sfDevNewApiKeyVal', this)" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #86efac; color: #166534;">Copy</button>
+                    </div>
+                  </div>
                   <div class="flex flex-wrap gap-2">
-                    <button type="button" onclick="generateSfApiKey()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Generate New API Key</button>
-                    <button type="button" onclick="revokeSfApiKey()" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Revoke Key</button>
+                    <button type="button" id="sfDevGenKeyBtn" onclick="window.generateSfApiKey(this)" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Generate New API Key</button>
+                    <button type="button" id="sfDevRevokeKeyBtn" onclick="window.revokeSfApiKey(this)" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Revoke Key</button>
                   </div>
                 </div>
                 <div class="rounded-2xl p-4 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
                   <div class="font-bold" style="color: #0f172a;">Webhook Signing Secret</div>
                   <div id="sfDevWebhookStatus" class="font-mono text-[11px]" style="color: #475569;">Not generated yet.</div>
-                  <div id="sfDevNewWebhookBox" class="hidden rounded-xl p-2.5 font-mono text-[11px] break-all" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;"></div>
-                  <button type="button" onclick="rotateSfWebhookSecret()" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Rotate Webhook Secret</button>
+                  <div id="sfDevNewWebhookBox" class="hidden rounded-xl p-3 space-y-1.5" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;">
+                    <div class="text-[11px] font-bold">Copy now (shown once):</div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <code id="sfDevNewWebhookVal" class="font-mono text-[11px] break-all select-all" style="color: #14532d;"></code>
+                      <button type="button" onclick="window.copySfDevSecret('sfDevNewWebhookVal', this)" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #86efac; color: #166534;">Copy</button>
+                    </div>
+                  </div>
+                  <button type="button" id="sfDevRotateWebhookBtn" onclick="window.rotateSfWebhookSecret(this)" class="px-4 py-2 rounded-xl font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Rotate Webhook Secret</button>
                 </div>
                 <div class="rounded-2xl p-4 space-y-1.5" style="background: #eef2ff; border: 1px solid #c7d2fe;">
                   <div class="font-bold" style="color: #3730a3;">MCP Store Endpoint (Full wiring in Sprint 3)</div>
@@ -11053,6 +11066,200 @@ async function rotateSfWebhookSecret() {
       window.updateBuyerPortalHint();
     }
   })();
+</script>
+<script>
+// Isolated Developer API Key & Webhook Secret handlers (no top-level const/let collisions)
+(function() {
+  function showDevFeedback(msg, isErr) {
+    var el = document.getElementById('sfDevFeedbackBox');
+    if (el) {
+      el.textContent = msg || '';
+      el.style.background = isErr ? '#ffe4e6' : '#dcfce7';
+      el.style.border = isErr ? '1px solid #fecdd3' : '1px solid #86efac';
+      el.style.color = isErr ? '#be123c' : '#166534';
+      el.classList.toggle('hidden', !msg);
+    }
+    if (msg && typeof _sfSettingsToast === 'function') {
+      _sfSettingsToast(msg, Boolean(isErr));
+    }
+  }
+
+  function copyFallback(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  window.copySfDevSecret = async function(valElId, btn) {
+    var el = document.getElementById(valElId);
+    var text = (el && el.textContent ? el.textContent : '').trim();
+    if (!text) return;
+    var copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      try { copied = copyFallback(text); } catch (_) {}
+    }
+    if (copied) {
+      if (btn) {
+        var orig = btn.textContent;
+        btn.textContent = '✓ Copied!';
+        setTimeout(function() { btn.textContent = orig || 'Copy'; }, 1800);
+      }
+      showDevFeedback('Copied to clipboard.', false);
+    } else {
+      showDevFeedback('Could not copy automatically — please select and copy the value manually.', true);
+    }
+  };
+
+  window.generateSfApiKey = async function(btn) {
+    var targetBtn = btn || document.getElementById('sfDevGenKeyBtn');
+    var origLabel = targetBtn ? targetBtn.textContent : 'Generate New API Key';
+    if (targetBtn) {
+      targetBtn.disabled = true;
+      targetBtn.textContent = 'Generating...';
+      targetBtn.style.opacity = '0.7';
+    }
+    showDevFeedback('', false);
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      if (!uid) throw new Error('Please sign in again before generating an API key.');
+      var res = await fetch('/api/store/settings/developer/api-key', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid })
+      });
+      var data = await _dashSafeJson(res, 'Could not generate API key');
+      var box = document.getElementById('sfDevNewApiKeyBox');
+      var valEl = document.getElementById('sfDevNewApiKeyVal');
+      if (valEl) valEl.textContent = String(data.api_key || '');
+      if (box) box.classList.remove('hidden');
+      var stat = document.getElementById('sfDevApiKeyStatus');
+      var prefix = String(data.api_key_prefix || String(data.api_key || '').slice(0, 14));
+      if (stat) stat.textContent = 'Active key: ' + prefix + '••••••••••••';
+      if (window._sfSettingsState && window._sfSettingsState.settings) {
+        window._sfSettingsState.settings.developer = Object.assign({}, window._sfSettingsState.settings.developer, {
+          has_api_key: true,
+          api_key_prefix: prefix
+        });
+      }
+      showDevFeedback('✓ New API key generated. Copy it now — it will only be shown once.', false);
+    } catch (err) {
+      showDevFeedback(err && err.message ? err.message : 'Could not generate API key.', true);
+    } finally {
+      if (targetBtn) {
+        targetBtn.disabled = false;
+        targetBtn.textContent = origLabel || 'Generate New API Key';
+        targetBtn.style.opacity = '';
+      }
+    }
+  };
+
+  window.revokeSfApiKey = async function(btn) {
+    var targetBtn = btn || document.getElementById('sfDevRevokeKeyBtn');
+    if (!window.confirm('Revoke your active API key? Any integration using it will stop working immediately.')) {
+      return;
+    }
+    var origLabel = targetBtn ? targetBtn.textContent : 'Revoke Key';
+    if (targetBtn) {
+      targetBtn.disabled = true;
+      targetBtn.textContent = 'Revoking...';
+      targetBtn.style.opacity = '0.7';
+    }
+    showDevFeedback('', false);
+    try {
+      var authHeaders = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      if (!uid) throw new Error('Please sign in again before revoking your API key.');
+      var res = await fetch('/api/store/settings/developer/api-key?user_id=' + encodeURIComponent(uid), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: authHeaders
+      });
+      var data = await _dashSafeJson(res, 'Could not revoke API key');
+      var box = document.getElementById('sfDevNewApiKeyBox');
+      if (box) box.classList.add('hidden');
+      var valEl = document.getElementById('sfDevNewApiKeyVal');
+      if (valEl) valEl.textContent = '';
+      var stat = document.getElementById('sfDevApiKeyStatus');
+      if (stat) stat.textContent = 'No API key generated yet.';
+      if (window._sfSettingsState && window._sfSettingsState.settings) {
+        window._sfSettingsState.settings.developer = Object.assign({}, window._sfSettingsState.settings.developer, {
+          has_api_key: false,
+          api_key_prefix: ''
+        });
+      }
+      showDevFeedback(data && data.revoked ? '✓ API key revoked and cleared.' : 'No active API key was found (already cleared).', false);
+    } catch (err) {
+      showDevFeedback(err && err.message ? err.message : 'Could not revoke API key.', true);
+    } finally {
+      if (targetBtn) {
+        targetBtn.disabled = false;
+        targetBtn.textContent = origLabel || 'Revoke Key';
+        targetBtn.style.opacity = '';
+      }
+    }
+  };
+
+  window.rotateSfWebhookSecret = async function(btn) {
+    var targetBtn = btn || document.getElementById('sfDevRotateWebhookBtn');
+    var origLabel = targetBtn ? targetBtn.textContent : 'Rotate Webhook Secret';
+    if (targetBtn) {
+      targetBtn.disabled = true;
+      targetBtn.textContent = 'Rotating...';
+      targetBtn.style.opacity = '0.7';
+    }
+    showDevFeedback('', false);
+    try {
+      var authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      if (!uid) throw new Error('Please sign in again before rotating your webhook secret.');
+      var res = await fetch('/api/store/settings/developer/webhook-secret', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders,
+        body: JSON.stringify({ user_id: uid })
+      });
+      var data = await _dashSafeJson(res, 'Could not rotate webhook secret');
+      var newSecret = String(data.webhook_secret || '');
+      var preview = String(data.webhook_secret_preview || (newSecret.slice(0, 12) + '••••'));
+      var box = document.getElementById('sfDevNewWebhookBox');
+      var valEl = document.getElementById('sfDevNewWebhookVal');
+      if (valEl) valEl.textContent = newSecret;
+      if (box) box.classList.remove('hidden');
+      var stat = document.getElementById('sfDevWebhookStatus');
+      if (stat) stat.textContent = 'Active secret: ' + preview;
+      if (window._sfSettingsState && window._sfSettingsState.settings) {
+        window._sfSettingsState.settings.developer = Object.assign({}, window._sfSettingsState.settings.developer, {
+          has_webhook_secret: true,
+          webhook_secret_preview: preview
+        });
+      }
+      showDevFeedback('✓ Webhook signing secret rotated. Copy it now — the full secret is shown once.', false);
+    } catch (err) {
+      showDevFeedback(err && err.message ? err.message : 'Could not rotate webhook secret.', true);
+    } finally {
+      if (targetBtn) {
+        targetBtn.disabled = false;
+        targetBtn.textContent = origLabel || 'Rotate Webhook Secret';
+        targetBtn.style.opacity = '';
+      }
+    }
+  };
+})();
 </script>
 </body>
 </html>
