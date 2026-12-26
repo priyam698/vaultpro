@@ -144,6 +144,124 @@ def init_referrals_db(get_db_fn: Callable) -> None:
                 pass
 
 
+def _to_bool(val: Any, default: bool = False) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in ("1", "true", "yes", "on"):
+            return True
+        if s in ("0", "false", "no", "off", ""):
+            return False
+    return bool(val)
+
+
+def _safe_int(val: Any, default: int, lo: int, hi: int) -> int:
+    if val is None or val == "":
+        return max(lo, min(hi, int(default)))
+    try:
+        num = int(float(str(val).strip()))
+    except Exception:
+        return max(lo, min(hi, int(default)))
+    return max(lo, min(hi, num))
+
+
+def _safe_float(val: Any, default: float, lo: float, hi: Optional[float] = None) -> float:
+    if val is None or val == "":
+        num = float(default)
+    else:
+        try:
+            num = float(str(val).strip())
+        except Exception:
+            num = float(default)
+    if num != num or num in (float("inf"), float("-inf")):
+        num = float(default)
+    num = max(lo, num)
+    if hi is not None:
+        num = min(hi, num)
+    return round(num, 2)
+
+
+def _expand_creator_ident_keys(cursor, ident_keys: List[str], canonical_uid: str = "") -> List[str]:
+    """
+    Normalizes and expands creator identity keys across UUID/email aliases in `users`
+    so creators with legacy email rows or duplicate OAuth/email user rows always read
+    and write the exact same referral settings, advocates, and conversions.
+    """
+    keys: List[str] = []
+    def _add(v: Any):
+        s = str(v or "").strip().lower()
+        if s and s not in keys:
+            keys.append(s)
+
+    _add(canonical_uid)
+    for k in (ident_keys or []):
+        _add(k)
+    if not keys:
+        return [""]
+
+    try:
+        cursor.execute(
+            """
+            SELECT user_id, email
+            FROM users
+            WHERE LOWER(user_id::text) = ANY(%s)
+               OR LOWER(COALESCE(email, '')) = ANY(%s)
+            """,
+            (keys, keys),
+        )
+        matched_emails: List[str] = []
+        for row in _rows_to_dicts(cursor, cursor.fetchall()):
+            _add(row.get("user_id"))
+            em = str(row.get("email") or "").strip().lower()
+            if em:
+                _add(em)
+                if em not in matched_emails:
+                    matched_emails.append(em)
+        if matched_emails:
+            cursor.execute(
+                """
+                SELECT user_id, email
+                FROM users
+                WHERE LOWER(COALESCE(email, '')) = ANY(%s)
+                """,
+                (matched_emails,),
+            )
+            for row in _rows_to_dicts(cursor, cursor.fetchall()):
+                _add(row.get("user_id"))
+                _add(row.get("email"))
+    except Exception:
+        # Keep original keys if mock/minimal DB lacks `users` table
+        pass
+    return keys
+
+
+def _resolve_canonical_store_uid(cursor, expanded_keys: List[str], fallback_uid: str) -> str:
+    """Prefers the `creator_stores.user_id` owner key so settings always align with the live storefront."""
+    clean_fallback = str(fallback_uid or "").strip()
+    try:
+        cursor.execute(
+            """
+            SELECT user_id
+            FROM creator_stores
+            WHERE LOWER(user_id::text) = ANY(%s)
+            ORDER BY COALESCE(is_published, FALSE) DESC, updated_at DESC NULLS LAST
+            LIMIT 1
+            """,
+            (expanded_keys,),
+        )
+        row = _row_to_dict(cursor, cursor.fetchone())
+        if row and str(row.get("user_id") or "").strip():
+            return str(row["user_id"]).strip()
+    except Exception:
+        pass
+    return clean_fallback
+
+
 def _default_settings(uid: str) -> Dict[str, Any]:
     return {
         "user_id": str(uid),
@@ -160,33 +278,38 @@ def _default_settings(uid: str) -> Dict[str, Any]:
         "show_storefront_widget": True,
         "share_headline": "Share & Earn Rewards",
         "share_message": "Give friends {{friend_discount}}% off and unlock your own reward when they buy!",
+        "updated_at": "",
     }
 
 
 def load_referral_settings(cursor, ident_keys: List[str], canonical_uid: str = "") -> Dict[str, Any]:
+    expanded = _expand_creator_ident_keys(cursor, ident_keys, canonical_uid)
     cursor.execute(
-        "SELECT * FROM store_referral_settings WHERE LOWER(user_id) = ANY(%s) LIMIT 1",
-        (ident_keys,),
+        "SELECT * FROM store_referral_settings WHERE LOWER(user_id) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+        (expanded,),
     )
     row = _row_to_dict(cursor, cursor.fetchone())
-    base = _default_settings(canonical_uid or (ident_keys[0] if ident_keys else ""))
+    base = _default_settings(canonical_uid or (expanded[0] if expanded else ""))
     if not row:
         return base
+    rm = str(row.get("reward_mode") or "discount_coupon").strip().lower()
+    pt = str(row.get("advocate_payout_type") or "percent").strip().lower()
     return {
         "user_id": str(row.get("user_id") or base["user_id"]),
-        "is_enabled": bool(row.get("is_enabled", False)),
-        "friend_discount_percent": max(1, min(90, int(row.get("friend_discount_percent") or 15))),
-        "min_order_usd": round(max(0.0, float(row.get("min_order_usd") or 0.0)), 2),
-        "reward_mode": str(row.get("reward_mode") or "discount_coupon") if str(row.get("reward_mode") or "") in ALLOWED_REWARD_MODES else "discount_coupon",
-        "advocate_coupon_percent": max(1, min(100, int(row.get("advocate_coupon_percent") or 20))),
-        "advocate_coupon_valid_days": max(0, min(3650, int(row.get("advocate_coupon_valid_days") or 60))),
-        "advocate_payout_type": str(row.get("advocate_payout_type") or "percent") if str(row.get("advocate_payout_type") or "") in ALLOWED_PAYOUT_TYPES else "percent",
-        "advocate_payout_value": round(max(0.0, float(row.get("advocate_payout_value") or 0.0)), 2),
-        "max_rewards_per_advocate": max(0, min(10000, int(row.get("max_rewards_per_advocate") or 0))),
-        "show_post_purchase_card": bool(row.get("show_post_purchase_card", True)),
-        "show_storefront_widget": bool(row.get("show_storefront_widget", True)),
+        "is_enabled": _to_bool(row.get("is_enabled"), False),
+        "friend_discount_percent": _safe_int(row.get("friend_discount_percent"), 15, 1, 90),
+        "min_order_usd": _safe_float(row.get("min_order_usd"), 0.0, 0.0),
+        "reward_mode": rm if rm in ALLOWED_REWARD_MODES else "discount_coupon",
+        "advocate_coupon_percent": _safe_int(row.get("advocate_coupon_percent"), 20, 1, 100),
+        "advocate_coupon_valid_days": _safe_int(row.get("advocate_coupon_valid_days"), 60, 0, 3650),
+        "advocate_payout_type": pt if pt in ALLOWED_PAYOUT_TYPES else "percent",
+        "advocate_payout_value": _safe_float(row.get("advocate_payout_value"), 10.0, 0.0),
+        "max_rewards_per_advocate": _safe_int(row.get("max_rewards_per_advocate"), 0, 0, 10000),
+        "show_post_purchase_card": _to_bool(row.get("show_post_purchase_card"), True),
+        "show_storefront_widget": _to_bool(row.get("show_storefront_widget"), True),
         "share_headline": str(row.get("share_headline") or base["share_headline"])[:120],
         "share_message": str(row.get("share_message") or base["share_message"])[:320],
+        "updated_at": str(row.get("updated_at") or "")[:19],
     }
 
 
@@ -274,7 +397,8 @@ def resolve_referral_discount_for_checkout(
     code = re.sub(r"[^A-Z0-9]", "", str(referral_code or "").strip().upper())[:32]
     if not code:
         return None
-    settings = load_referral_settings(cursor, creator_ident_keys)
+    expanded_keys = _expand_creator_ident_keys(cursor, creator_ident_keys)
+    settings = load_referral_settings(cursor, expanded_keys)
     if not settings["is_enabled"]:
         return None
 
@@ -285,7 +409,7 @@ def resolve_referral_discount_for_checkout(
         WHERE LOWER(user_id) = ANY(%s) AND UPPER(referral_code) = %s AND status = 'active'
         LIMIT 1
         """,
-        (creator_ident_keys, code),
+        (expanded_keys, code),
     )
     adv = _row_to_dict(cursor, cursor.fetchone())
     if not adv:
@@ -442,7 +566,8 @@ def process_referral_conversion_for_order(
     try:
         conn = get_db_fn()
         cur = conn.cursor()
-        settings = load_referral_settings(cur, ident_keys, creator_uid)
+        expanded_keys = _expand_creator_ident_keys(cur, ident_keys, creator_uid)
+        settings = load_referral_settings(cur, expanded_keys, creator_uid)
         if not settings["is_enabled"]:
             return {"processed": False, "reason": "disabled"}
 
@@ -452,7 +577,7 @@ def process_referral_conversion_for_order(
             WHERE LOWER(user_id) = ANY(%s) AND UPPER(referral_code) = %s AND status = 'active'
             LIMIT 1
             """,
-            (ident_keys, ref_code),
+            (expanded_keys, ref_code),
         )
         adv = _row_to_dict(cur, cur.fetchone())
         if not adv:
@@ -643,11 +768,12 @@ def auto_enroll_buyer_as_advocate(
     try:
         conn = get_db_fn()
         cur = conn.cursor()
-        ident_keys = [clean_uid.lower()]
-        settings = load_referral_settings(cur, ident_keys, clean_uid)
+        ident_keys = _expand_creator_ident_keys(cur, [clean_uid.lower()], clean_uid)
+        canonical_uid = _resolve_canonical_store_uid(cur, ident_keys, clean_uid)
+        settings = load_referral_settings(cur, ident_keys, canonical_uid)
         if not settings["is_enabled"] or not settings["show_post_purchase_card"]:
             return None
-        adv = get_or_create_advocate(cur, clean_uid, ident_keys, clean_email)
+        adv = get_or_create_advocate(cur, canonical_uid, ident_keys, clean_email)
         conn.commit()
         code = str(adv["referral_code"])
         ref_url = f"{base_url.rstrip('/')}/store/@{urllib.parse.quote(clean_handle)}?bref={urllib.parse.quote(code)}"
@@ -711,8 +837,10 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
-            handle, store_name, store_url = _store_ctx(cur, ident_keys, base, user_dict.get("brand_title") or "Zephyr Store")
-            settings = load_referral_settings(cur, ident_keys, uid)
+            expanded_keys = _expand_creator_ident_keys(cur, ident_keys, uid)
+            canonical_uid = _resolve_canonical_store_uid(cur, expanded_keys, uid)
+            handle, store_name, store_url = _store_ctx(cur, expanded_keys, base, user_dict.get("brand_title") or "Zephyr Store")
+            settings = load_referral_settings(cur, expanded_keys, canonical_uid)
 
             cur.execute(
                 """
@@ -721,7 +849,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
                 ORDER BY conversions DESC, clicks DESC, id DESC
                 LIMIT 200
                 """,
-                (ident_keys,),
+                (expanded_keys,),
             )
             adv_rows = _rows_to_dicts(cur, cur.fetchall())
             advocates = []
@@ -755,7 +883,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
                 ORDER BY c.created_at DESC, c.id DESC
                 LIMIT 200
                 """,
-                (ident_keys,),
+                (expanded_keys,),
             )
             conv_rows = _rows_to_dicts(cur, cur.fetchall())
             conversions = [
@@ -813,30 +941,37 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
     async def save_referrals_settings(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
+        raw_ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
+        base = _public_base_url(request)
 
-        is_enabled = bool(payload.get("is_enabled", False))
-        friend_disc = max(1, min(90, int(payload.get("friend_discount_percent") or 15)))
-        min_order_usd = round(max(0.0, float(payload.get("min_order_usd") or 0.0)), 2)
+        is_enabled = _to_bool(payload.get("is_enabled"), False)
+        friend_disc = _safe_int(payload.get("friend_discount_percent"), 15, 1, 90)
+        min_order_usd = _safe_float(payload.get("min_order_usd"), 0.0, 0.0)
         reward_mode = str(payload.get("reward_mode") or "discount_coupon").strip().lower()
         if reward_mode not in ALLOWED_REWARD_MODES:
             reward_mode = "discount_coupon"
-        adv_coupon_pct = max(1, min(100, int(payload.get("advocate_coupon_percent") or 20)))
-        adv_valid_days = max(0, min(3650, int(payload.get("advocate_coupon_valid_days") if payload.get("advocate_coupon_valid_days") not in (None, "") else 60)))
+        adv_coupon_pct = _safe_int(payload.get("advocate_coupon_percent"), 20, 1, 100)
+        adv_valid_days = _safe_int(payload.get("advocate_coupon_valid_days"), 60, 0, 3650)
         payout_type = str(payload.get("advocate_payout_type") or "percent").strip().lower()
         if payout_type not in ALLOWED_PAYOUT_TYPES:
             payout_type = "percent"
-        payout_val = round(max(0.0, float(payload.get("advocate_payout_value") or 0.0)), 2)
-        if payout_type == "percent":
-            payout_val = min(90.0, payout_val)
-        max_rewards = max(0, min(10000, int(payload.get("max_rewards_per_advocate") or 0)))
-        show_pp = bool(payload.get("show_post_purchase_card", True))
-        show_widget = bool(payload.get("show_storefront_widget", True))
+        payout_val = _safe_float(
+            payload.get("advocate_payout_value"),
+            10.0,
+            0.0,
+            90.0 if payout_type == "percent" else None,
+        )
+        max_rewards = _safe_int(payload.get("max_rewards_per_advocate"), 0, 0, 10000)
+        show_pp = _to_bool(payload.get("show_post_purchase_card"), True)
+        show_widget = _to_bool(payload.get("show_storefront_widget"), True)
         headline = str(payload.get("share_headline") or "Share & Earn Rewards").strip()[:120] or "Share & Earn Rewards"
         message = str(payload.get("share_message") or "Give friends {{friend_discount}}% off and unlock your own reward when they buy!").strip()[:320]
 
         conn = get_db()
         cur = conn.cursor()
         try:
+            expanded_keys = _expand_creator_ident_keys(cur, raw_ident_keys, uid)
+            canonical_uid = _resolve_canonical_store_uid(cur, expanded_keys, uid)
             cur.execute(
                 """
                 INSERT INTO store_referral_settings (
@@ -861,24 +996,48 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
                     share_headline = EXCLUDED.share_headline,
                     share_message = EXCLUDED.share_message,
                     updated_at = CURRENT_TIMESTAMP
+                RETURNING updated_at
                 """,
                 (
-                    uid, is_enabled, friend_disc, min_order_usd,
+                    canonical_uid, is_enabled, friend_disc, min_order_usd,
                     reward_mode, adv_coupon_pct, adv_valid_days,
                     payout_type, payout_val, max_rewards,
                     show_pp, show_widget, headline, message,
                 ),
             )
+            saved_meta = _row_to_dict(cur, cur.fetchone())
+            # Eliminate stale alias rows for this same account so reads never see old defaults
+            cur.execute(
+                "DELETE FROM store_referral_settings WHERE LOWER(user_id) = ANY(%s) AND user_id <> %s",
+                (expanded_keys, canonical_uid),
+            )
+            handle, store_name, store_url = _store_ctx(cur, expanded_keys, base, user_dict.get("brand_title") or "Zephyr Store")
             conn.commit()
         finally:
             conn.close()
-        return {"success": True, "settings": {
-            "is_enabled": is_enabled, "friend_discount_percent": friend_disc, "min_order_usd": min_order_usd,
-            "reward_mode": reward_mode, "advocate_coupon_percent": adv_coupon_pct, "advocate_coupon_valid_days": adv_valid_days,
-            "advocate_payout_type": payout_type, "advocate_payout_value": payout_val, "max_rewards_per_advocate": max_rewards,
-            "show_post_purchase_card": show_pp, "show_storefront_widget": show_widget,
-            "share_headline": headline, "share_message": message,
-        }}
+        return {
+            "success": True,
+            "store_handle": handle,
+            "store_name": store_name,
+            "store_url": store_url,
+            "settings": {
+                "user_id": canonical_uid,
+                "is_enabled": is_enabled,
+                "friend_discount_percent": friend_disc,
+                "min_order_usd": min_order_usd,
+                "reward_mode": reward_mode,
+                "advocate_coupon_percent": adv_coupon_pct,
+                "advocate_coupon_valid_days": adv_valid_days,
+                "advocate_payout_type": payout_type,
+                "advocate_payout_value": payout_val,
+                "max_rewards_per_advocate": max_rewards,
+                "show_post_purchase_card": show_pp,
+                "show_storefront_widget": show_widget,
+                "share_headline": headline,
+                "share_message": message,
+                "updated_at": str(saved_meta.get("updated_at") or "")[:19],
+            },
+        }
 
     @router.post("/api/store/referrals/advocates")
     async def enroll_advocate_creator(request: Request, payload: dict):
@@ -892,11 +1051,13 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
+            expanded_keys = _expand_creator_ident_keys(cur, ident_keys, uid)
+            canonical_uid = _resolve_canonical_store_uid(cur, expanded_keys, uid)
             try:
-                adv = get_or_create_advocate(cur, uid, ident_keys, email, name)
+                adv = get_or_create_advocate(cur, canonical_uid, expanded_keys, email, name)
             except ValueError as ve:
                 raise HTTPException(status_code=400, detail=str(ve))
-            handle, _, store_url = _store_ctx(cur, ident_keys, base)
+            handle, _, store_url = _store_ctx(cur, expanded_keys, base)
             conn.commit()
         finally:
             conn.close()
@@ -923,6 +1084,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
+            expanded_keys = _expand_creator_ident_keys(cur, ident_keys)
             cur.execute(
                 """
                 UPDATE store_referral_advocates
@@ -930,7 +1092,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
                 WHERE id = %s AND LOWER(user_id) = ANY(%s)
                 RETURNING id, status
                 """,
-                (new_status, advocate_id, ident_keys),
+                (new_status, advocate_id, expanded_keys),
             )
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Advocate not found.")
@@ -946,9 +1108,10 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
+            expanded_keys = _expand_creator_ident_keys(cur, ident_keys)
             cur.execute(
                 "SELECT id FROM store_referral_advocates WHERE id = %s AND LOWER(user_id) = ANY(%s) LIMIT 1",
-                (advocate_id, ident_keys),
+                (advocate_id, expanded_keys),
             )
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Advocate not found.")
@@ -959,7 +1122,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
                 WHERE advocate_id = %s AND LOWER(user_id) = ANY(%s) AND payout_status = 'pending'
                 RETURNING payout_amount_usd, payout_amount_inr
                 """,
-                (advocate_id, ident_keys),
+                (advocate_id, expanded_keys),
             )
             settled = _rows_to_dicts(cur, cur.fetchall())
             paid_usd = round(sum(float(r.get("payout_amount_usd") or 0.0) for r in settled), 2)
@@ -991,9 +1154,10 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
+            expanded_keys = _expand_creator_ident_keys(cur, ident_keys)
             cur.execute(
                 "SELECT * FROM store_referral_conversions WHERE id = %s AND LOWER(user_id) = ANY(%s) LIMIT 1",
-                (conversion_id, ident_keys),
+                (conversion_id, expanded_keys),
             )
             conv = _row_to_dict(cur, cur.fetchone())
             if not conv:
@@ -1055,8 +1219,9 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
-            handle, store_name, store_url = _store_ctx(cur, ident_keys, base, user_dict.get("brand_title") or "Zephyr Store")
-            settings = load_referral_settings(cur, ident_keys, uid)
+            expanded_keys = _expand_creator_ident_keys(cur, ident_keys, uid)
+            handle, store_name, store_url = _store_ctx(cur, expanded_keys, base, user_dict.get("brand_title") or "Zephyr Store")
+            settings = load_referral_settings(cur, expanded_keys, uid)
         finally:
             conn.close()
         sample_url = f"{store_url}?bref=REFPREVIEW" if handle else f"{base}?bref=REFPREVIEW"
@@ -1096,7 +1261,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
             cs = _row_to_dict(cur, cur.fetchone())
             if not cs:
                 return {"valid": False}
-            ident_keys = [str(cs["user_id"]).lower()]
+            ident_keys = _expand_creator_ident_keys(cur, [str(cs["user_id"]).lower()], str(cs["user_id"]))
             settings = load_referral_settings(cur, ident_keys, str(cs["user_id"]))
             if not settings["is_enabled"]:
                 return {"valid": False}
@@ -1147,7 +1312,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
             if not cs:
                 raise HTTPException(status_code=404, detail="Storefront not found.")
             uid = str(cs["user_id"])
-            ident_keys = [uid.lower()]
+            ident_keys = _expand_creator_ident_keys(cur, [uid.lower()], uid)
             settings = load_referral_settings(cur, ident_keys, uid)
             if not settings["is_enabled"]:
                 raise HTTPException(status_code=400, detail="This store's referral program is not currently active.")

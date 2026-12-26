@@ -1656,7 +1656,7 @@
     function clearStoredBref() {
       try { localStorage.removeItem(_BREF_KEY); } catch (_) {}
       const ban = document.getElementById('sfBrefInviteBanner');
-      if (ban) ban.classList.add('hidden');
+      if (ban) { ban.classList.add('hidden'); ban.classList.remove('flex'); ban.style.display = 'none'; }
       if (activeProduct) updateModalPricingAndButtons();
       _sfShowToast('Referral discount removed.');
     }
@@ -1677,7 +1677,7 @@
       if (!ban || !txt || !info || !info.discount_percent) return;
       const minNote = Number(info.min_order_usd || 0) > 0 ? ` on orders over $${Number(info.min_order_usd).toFixed(2)}` : '';
       txt.textContent = `You've been invited! Get ${Number(info.discount_percent)}% off your order${minNote} — applied automatically at checkout.`;
-      ban.classList.remove('hidden');
+      ban.classList.remove('hidden'); ban.classList.add('flex'); ban.style.display = 'flex';
     }
 
     function _renderInlineShareCard(ref) {

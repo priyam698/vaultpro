@@ -2569,7 +2569,7 @@ body {
                 </div>
                 <p class="text-xs mt-0.5" style="color: #475569;">Give friends a discount via <code class="font-mono text-[11px]">?bref=</code> links and automatically reward advocates with single-use coupons, cash payouts, or both.</p>
               </div>
-              <button type="button" onclick="window.loadStoreReferrals()" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
+              <button type="button" onclick="window.loadStoreReferrals(false, true)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
             </div>
 
             <div id="sfRefAlert" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>
@@ -2704,9 +2704,12 @@ body {
                     <div class="rounded-2xl p-4 space-y-3" style="background: #eef2ff; border: 1px solid #c7d2fe;">
                       <div id="sfRefPvHeadline" class="text-sm font-black" style="color: #312e81;">Share &amp; Earn Rewards</div>
                       <p id="sfRefPvMsg" class="text-xs leading-snug" style="color: #334155;">Give friends 15% off and unlock your own reward when they buy!</p>
-                      <div class="flex items-center gap-1.5">
-                        <input id="sfRefPvLink" type="text" readonly value="https://zephyr-drive.onrender.com/store/@you?bref=REFABC12" class="flex-1 min-w-0 rounded-lg px-2.5 py-1.5 font-mono text-[10px]" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
-                        <span class="keep-white px-3 py-1.5 rounded-lg text-[10px] font-bold" style="background: #4f46e5; color: #ffffff !important;">Copy</span>
+                      <div class="space-y-1.5">
+                        <input id="sfRefPvLink" type="text" readonly value="https://zephyr-drive.onrender.com/store/@you?bref=SAMPLE" title="https://zephyr-drive.onrender.com/store/@you?bref=SAMPLE" class="w-full rounded-lg px-2.5 py-1.5 font-mono text-[10px]" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                        <div class="flex items-center justify-between gap-2">
+                          <span id="sfRefPvLinkText" class="text-[10px] font-mono break-all leading-snug" style="color: #4338ca;">https://zephyr-drive.onrender.com/store/@you?bref=SAMPLE</span>
+                          <span class="keep-white shrink-0 px-3 py-1 rounded-lg text-[10px] font-bold" style="background: #4f46e5; color: #ffffff !important;">Copy</span>
+                        </div>
                       </div>
                       <div class="flex gap-2">
                         <span class="keep-white px-2.5 py-1 rounded-lg text-[10px] font-bold" style="background: #16a34a; color: #ffffff !important;">WhatsApp</span>
@@ -14362,9 +14365,13 @@ async function rotateSfWebhookSecret() {
 (function() {
   var state = {
     storeUrl: '',
+    storeHandle: '',
     advocates: [],
     conversions: [],
-    ledgerFilter: 'all'
+    ledgerFilter: 'all',
+    loadSeq: 0,
+    formDirty: false,
+    isSaving: false
   };
 
   function esc(s) {
@@ -14415,14 +14422,49 @@ async function rotateSfWebhookSecret() {
     if (pf) pf.classList.toggle('hidden', mode === 'discount_coupon');
   };
 
+  function _buildSampleRefUrl() {
+    var raw = String(state.storeUrl || '').replace(/\/+$/, '');
+    var h = String(state.storeHandle || '').trim().replace(/^@+/, '');
+    if (h) {
+      if (raw.toLowerCase().indexOf('/store/@') !== -1) return raw + '?bref=SAMPLE';
+      var origin = (raw && raw.indexOf('http') === 0) ? raw.replace(/\/store.*$/i, '') : window.location.origin;
+      return origin + '/store/@' + h + '?bref=SAMPLE';
+    }
+    return (raw || window.location.origin) + '/store/@you?bref=SAMPLE';
+  }
+
+  function _hydrateSettingsForm(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    var setChk = function(id, v) { var e = document.getElementById(id); if (e) e.checked = Boolean(v); };
+    var setV = function(id, v) { var e = document.getElementById(id); if (e) e.value = v == null ? '' : String(v); };
+    var numOr = function(v, fb) { return (v === null || v === undefined || v === '') ? fb : v; };
+    setChk('sfRefEnabled', cfg.is_enabled === true || cfg.is_enabled === 'true' || cfg.is_enabled === 1);
+    setV('sfRefFriendDisc', numOr(cfg.friend_discount_percent, 15));
+    setV('sfRefMinUsd', numOr(cfg.min_order_usd, 0));
+    setV('sfRefRewardMode', cfg.reward_mode || 'discount_coupon');
+    setV('sfRefCouponPct', numOr(cfg.advocate_coupon_percent, 20));
+    setV('sfRefCouponDays', numOr(cfg.advocate_coupon_valid_days, 60));
+    setV('sfRefPayoutType', cfg.advocate_payout_type || 'percent');
+    setV('sfRefPayoutVal', numOr(cfg.advocate_payout_value, 10));
+    setV('sfRefMaxRewards', numOr(cfg.max_rewards_per_advocate, 0));
+    setChk('sfRefShowPP', cfg.show_post_purchase_card !== false);
+    setChk('sfRefShowWidget', cfg.show_storefront_widget !== false);
+    setV('sfRefHeadline', cfg.share_headline || 'Share & Earn Rewards');
+    setV('sfRefMessage', cfg.share_message || '');
+    window.onSfRefModeChange();
+    window.updateSfRefPreview();
+  }
+
   window.updateSfRefPreview = function() {
     var disc = Number((document.getElementById('sfRefFriendDisc') || {}).value || 15);
     var head = (document.getElementById('sfRefHeadline') || {}).value || 'Share & Earn Rewards';
     var msg = ((document.getElementById('sfRefMessage') || {}).value || '').replace(/\{\{friend_discount\}\}/g, String(disc));
     setT('sfRefPvHeadline', head);
     setT('sfRefPvMsg', msg);
+    var sampleUrl = _buildSampleRefUrl();
     var linkEl = document.getElementById('sfRefPvLink');
-    if (linkEl && state.storeUrl) linkEl.value = state.storeUrl + '?bref=REFABC12';
+    if (linkEl) { linkEl.value = sampleUrl; linkEl.title = sampleUrl; }
+    setT('sfRefPvLinkText', sampleUrl);
   };
 
   window.copySfRefLink = function(url) {
@@ -14528,14 +14570,21 @@ async function rotateSfWebhookSecret() {
     }).join('');
   }
 
-  window.loadStoreReferrals = async function() {
-    showAlert('', false);
+  window.loadStoreReferrals = async function(preserveAlert, forceHydrate) {
+    if (!preserveAlert) showAlert('', false);
+    if (forceHydrate) state.formDirty = false;
+    var reqId = ++state.loadSeq;
     try {
       var hdrs = await getAuthHeaders();
       var uid = await _resolveDashAuthUid();
-      if (!uid) return;
-      var res = await fetch('/api/store/referrals/overview?user_id=' + encodeURIComponent(uid), { credentials: 'same-origin', headers: hdrs });
+      if (!uid) {
+        showAlert('Session is still loading — please wait a moment and click Refresh.', true);
+        return;
+      }
+      var res = await fetch('/api/store/referrals/overview?user_id=' + encodeURIComponent(uid), { credentials: 'same-origin', headers: hdrs, cache: 'no-store' });
       var data = await _dashSafeJson(res, 'Could not load referrals');
+      if (reqId !== state.loadSeq) return;
+      state.storeHandle = String(data.store_handle || '').trim().replace(/^@+/, '');
       state.storeUrl = data.store_url || '';
       state.advocates = Array.isArray(data.advocates) ? data.advocates : [];
       state.conversions = Array.isArray(data.conversions) ? data.conversions : [];
@@ -14557,63 +14606,70 @@ async function rotateSfWebhookSecret() {
       setT('sfRefKpiCoupons', (s.coupons_issued || 0) + ' coupons');
       setT('sfRefKpiPayouts', 'Owed: $' + Number(s.payout_owed_usd || 0).toFixed(2) + ' \u00B7 Paid: $' + Number(s.payout_paid_usd || 0).toFixed(2));
 
-      var cfg = data.settings || {};
-      var setChk = function(id, v) { var e = document.getElementById(id); if (e) e.checked = Boolean(v); };
-      var setV = function(id, v) { var e = document.getElementById(id); if (e) e.value = v == null ? '' : String(v); };
-      setChk('sfRefEnabled', cfg.is_enabled);
-      setV('sfRefFriendDisc', cfg.friend_discount_percent || 15);
-      setV('sfRefMinUsd', cfg.min_order_usd || 0);
-      setV('sfRefRewardMode', cfg.reward_mode || 'discount_coupon');
-      setV('sfRefCouponPct', cfg.advocate_coupon_percent || 20);
-      setV('sfRefCouponDays', cfg.advocate_coupon_valid_days ?? 60);
-      setV('sfRefPayoutType', cfg.advocate_payout_type || 'percent');
-      setV('sfRefPayoutVal', cfg.advocate_payout_value || 10);
-      setV('sfRefMaxRewards', cfg.max_rewards_per_advocate || 0);
-      setChk('sfRefShowPP', cfg.show_post_purchase_card !== false);
-      setChk('sfRefShowWidget', cfg.show_storefront_widget !== false);
-      setV('sfRefHeadline', cfg.share_headline || 'Share & Earn Rewards');
-      setV('sfRefMessage', cfg.share_message || '');
-      window.onSfRefModeChange();
-      window.updateSfRefPreview();
+      if (!state.formDirty && !state.isSaving) {
+        _hydrateSettingsForm(data.settings || {});
+      } else {
+        window.updateSfRefPreview();
+      }
       window.renderSfRefAdvocates();
       renderLedger();
     } catch (err) {
+      if (reqId !== state.loadSeq) return;
       showAlert(err && err.message ? err.message : 'Could not load referrals.', true);
     }
   };
 
+  function _readNumField(id, fallback) {
+    var el = document.getElementById(id);
+    if (!el || el.value === null || el.value === undefined || String(el.value).trim() === '') return fallback;
+    var n = Number(el.value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
   window.saveSfRefSettings = async function(btn) {
     var orig = btn ? btn.textContent : 'Save Settings';
     if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    state.isSaving = true;
+    state.loadSeq++;
     showAlert('', false);
     try {
       var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
       var uid = await _resolveDashAuthUid();
+      if (!uid) {
+        throw new Error('Could not verify your signed-in account. Please reload and sign in again.');
+      }
       var res = await fetch('/api/store/referrals/settings', {
         method: 'PUT', credentials: 'same-origin', headers: hdrs,
         body: JSON.stringify({
           user_id: uid,
           is_enabled: Boolean(document.getElementById('sfRefEnabled')?.checked),
-          friend_discount_percent: Number(document.getElementById('sfRefFriendDisc')?.value || 15),
-          min_order_usd: Number(document.getElementById('sfRefMinUsd')?.value || 0),
+          friend_discount_percent: _readNumField('sfRefFriendDisc', 15),
+          min_order_usd: _readNumField('sfRefMinUsd', 0),
           reward_mode: (document.getElementById('sfRefRewardMode') || {}).value || 'discount_coupon',
-          advocate_coupon_percent: Number(document.getElementById('sfRefCouponPct')?.value || 20),
-          advocate_coupon_valid_days: Number(document.getElementById('sfRefCouponDays')?.value ?? 60),
+          advocate_coupon_percent: _readNumField('sfRefCouponPct', 20),
+          advocate_coupon_valid_days: _readNumField('sfRefCouponDays', 60),
           advocate_payout_type: (document.getElementById('sfRefPayoutType') || {}).value || 'percent',
-          advocate_payout_value: Number(document.getElementById('sfRefPayoutVal')?.value || 10),
-          max_rewards_per_advocate: Number(document.getElementById('sfRefMaxRewards')?.value || 0),
+          advocate_payout_value: _readNumField('sfRefPayoutVal', 10),
+          max_rewards_per_advocate: _readNumField('sfRefMaxRewards', 0),
           show_post_purchase_card: Boolean(document.getElementById('sfRefShowPP')?.checked),
           show_storefront_widget: Boolean(document.getElementById('sfRefShowWidget')?.checked),
           share_headline: (document.getElementById('sfRefHeadline') || {}).value || '',
           share_message: (document.getElementById('sfRefMessage') || {}).value || ''
         })
       });
-      await _dashSafeJson(res, 'Could not save referral settings');
-      showAlert('\u2713 Buyer Referral settings saved!', false);
-      await window.loadStoreReferrals();
+      var saved = await _dashSafeJson(res, 'Could not save referral settings');
+      state.formDirty = false;
+      state.isSaving = false;
+      if (saved.store_handle) state.storeHandle = String(saved.store_handle).trim().replace(/^@+/, '');
+      if (saved.store_url) state.storeUrl = saved.store_url;
+      if (saved.settings) _hydrateSettingsForm(saved.settings);
+      showAlert('\u2713 Settings saved! ' + (saved.settings && saved.settings.is_enabled ? 'Buyer Referrals is LIVE on your storefront.' : 'Program is currently disabled (toggle on to go live).'), false);
+      await window.loadStoreReferrals(true);
     } catch (err) {
+      state.isSaving = false;
       showAlert(err && err.message ? err.message : 'Could not save settings.', true);
     } finally {
+      state.isSaving = false;
       if (btn) { btn.disabled = false; btn.textContent = orig; }
     }
   };
@@ -14706,12 +14762,19 @@ async function rotateSfWebhookSecret() {
     }
   };
 
+  var _settingsPane = document.getElementById('sfRefPaneSettings');
+  if (_settingsPane) {
+    ['input', 'change'].forEach(function(evtName) {
+      _settingsPane.addEventListener(evtName, function() { state.formDirty = true; });
+    });
+  }
+
   var _prevSwitch = window.switchSfView || (typeof switchSfView === 'function' ? switchSfView : null);
   if (_prevSwitch) {
     window.switchSfView = function(view) {
       _prevSwitch(view);
       if (String(view || '').trim().toLowerCase() === 'referrals') {
-        window.loadStoreReferrals();
+        window.loadStoreReferrals(false);
       }
     };
   }
