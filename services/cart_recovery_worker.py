@@ -27,9 +27,19 @@ _WORKER_TASK: Optional[asyncio.Task] = None
 _POLL_INTERVAL_SEC = 90
 
 
+_BREVO_READY_CACHE: Tuple[float, bool] = (0.0, False)
+
 def is_brevo_configured() -> bool:
-    """Returns True if BREVO_API_KEY is configured in environment (never exposes the key)."""
-    return bool(os.getenv("BREVO_API_KEY", "").strip())
+    """Returns True if BREVO_API_KEY is configured (5-min cached boolean; never exposes the key)."""
+    global _BREVO_READY_CACHE
+    import time as _t
+    now = _t.monotonic()
+    ts, cached = _BREVO_READY_CACHE
+    if ts > 0.0 and (now - ts) < 300.0:
+        return cached
+    val = bool(os.getenv("BREVO_API_KEY", "").strip())
+    _BREVO_READY_CACHE = (now, val)
+    return val
 
 
 def _safe_replace_tokens(template: str, ctx: Dict[str, str], escape_values: bool) -> str:

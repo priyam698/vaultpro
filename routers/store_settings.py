@@ -25,7 +25,15 @@ from services.webhook_dispatcher import (
 )
 
 
+_DB_INIT_LOCK = __import__('threading').Lock()
+_DB_INIT_DONE = False
+
 def init_store_settings_db(get_db_fn) -> None:
+    global _DB_INIT_DONE
+    with _DB_INIT_LOCK:
+        if _DB_INIT_DONE:
+            return
+        _DB_INIT_DONE = True
     """Idempotently creates/migrates store_account_settings & store_shipping_profiles."""
     conn = None
     try:
@@ -216,7 +224,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         return base
 
     @router.get("/api/store/settings/all")
-    async def get_all_store_settings(request: Request, user_id: Optional[str] = None):
+    def get_all_store_settings(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         tier, quota_bytes, _ = resolve_tier_fn(user_dict)
@@ -268,7 +276,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/store/settings/save")
-    async def save_store_settings(request: Request, payload: dict):
+    def save_store_settings(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -409,7 +417,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Shipping Profiles CRUD (Plus+) -----------------
     @router.get("/api/store/settings/shipping-profiles")
-    async def list_shipping_profiles(request: Request, user_id: Optional[str] = None):
+    def list_shipping_profiles(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
@@ -441,7 +449,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         return name, is_general, countries, base_rate, add_rate, free_thresh, est, product_ids
 
     @router.post("/api/store/settings/shipping-profiles")
-    async def create_shipping_profile(request: Request, payload: dict):
+    def create_shipping_profile(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         require_tier_fn(user_dict, "plus", "Shipping Profiles")
         uid = str(user_dict["user_id"])
@@ -472,7 +480,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "profile": _serialize_shipping_profile(saved)}
 
     @router.put("/api/store/settings/shipping-profiles/{profile_id}")
-    async def update_shipping_profile(profile_id: int, request: Request, payload: dict):
+    def update_shipping_profile(profile_id: int, request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         require_tier_fn(user_dict, "plus", "Shipping Profiles")
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -513,7 +521,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "profile": _serialize_shipping_profile(saved)}
 
     @router.delete("/api/store/settings/shipping-profiles/{profile_id}")
-    async def delete_shipping_profile(profile_id: int, request: Request, user_id: Optional[str] = None):
+    def delete_shipping_profile(profile_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         require_tier_fn(user_dict, "plus", "Shipping Profiles")
         ident_keys = ident_keys_fn(user_dict, user_id or "")
@@ -743,7 +751,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.get("/api/store/settings/developer/webhook-deliveries")
-    async def list_developer_webhook_deliveries(request: Request, user_id: Optional[str] = None):
+    def list_developer_webhook_deliveries(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
         ident_keys = ident_keys_fn(user_dict, user_id or "")

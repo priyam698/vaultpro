@@ -680,6 +680,9 @@
       const rawPreSubUsd = isMultiMode
         ? activeCartItems.reduce((s, it) => s + Number(it.prod.price_usd || 0) * Math.max(1, Math.min(20, Number(it.qty || 1))), 0)
         : (baseUsd * activeQty);
+      const rawPreSubInr = isMultiMode
+        ? activeCartItems.reduce((s, it) => s + Number(it.prod.price_inr || 0) * Math.max(1, Math.min(20, Number(it.qty || 1))), 0)
+        : (baseInr * activeQty);
       const brefEligible = Boolean(storedBref && brefPct > 0 && rawPreSubUsd > 0 && rawPreSubUsd >= brefMinUsd);
       let brefAppliedToAny = false;
 
@@ -755,11 +758,21 @@
       const isFreeNow = !hasBumpsSelected && (multiAllFree || (finalUsd <= 0 && finalInr <= 0));
       const fmtInr = _sfFmtInr;
 
+      const rawPreTotalUsd = rawPreSubUsd + bumpAddUsd;
+      const rawPreTotalInr = rawPreSubInr + bumpAddInr;
+      const hasReferralOrCouponDiscount = Boolean(
+        (brefAppliedToAny || appliedCoupon) && (
+          (buyerRegion === 'IN' && rawPreTotalInr > finalInr + 0.005) ||
+          (buyerRegion !== 'IN' && rawPreTotalUsd > finalUsd + 0.005)
+        )
+      );
       if (activeUpsellOffer && Number(activeUpsellOffer.discount_percent || 0) > 0 && (Number(activeProduct.orig_inr || 0) > 0 || Number(activeProduct.orig_usd || 0) > 0)) {
-        origEl.textContent = buyerRegion === 'IN' ? fmtInr(activeProduct.orig_inr) : `$${Number(activeProduct.orig_usd || 0).toFixed(2)} USD`;
+        origEl.textContent = buyerRegion === 'IN' ? fmtInr(Number(activeProduct.orig_inr || 0) + bumpAddInr) : `$${(Number(activeProduct.orig_usd || 0) + bumpAddUsd).toFixed(2)} USD`;
         origEl.classList.remove('hidden');
-      } else if (appliedCoupon && (baseInr > 0 || baseUsd > 0) && !hasBumpsSelected) {
-        origEl.textContent = buyerRegion === 'IN' ? (nativeCurr === 'INR' ? baseNativeLabel : fmtInr(baseInr)) : basePpLabel;
+      } else if (hasReferralOrCouponDiscount) {
+        const origInrLbl = (nativeCurr === 'INR' && !isMultiMode && activeQty === 1 && !hasBumpsSelected) ? baseNativeLabel : fmtInr(rawPreTotalInr);
+        const origUsdLbl = (nativeCurr !== 'INR' && !isMultiMode && activeQty === 1 && !hasBumpsSelected) ? basePpLabel : `$${rawPreTotalUsd.toFixed(2)} USD`;
+        origEl.textContent = buyerRegion === 'IN' ? origInrLbl : origUsdLbl;
         origEl.classList.remove('hidden');
       } else {
         origEl.classList.add('hidden');
@@ -777,7 +790,7 @@
       freeActions.classList.add('hidden');
       paidActions.classList.remove('hidden');
       finalEl.textContent = buyerRegion === 'IN'
-        ? (nativeCurr === 'INR' ? finalNativeLabel : `${fmtInr(finalInr)} INR`)
+        ? `${fmtInr(finalInr)} INR`
         : (nativeCurr !== 'INR' ? finalPpLabel : `${finalPpLabel} (≈ ${fmtInr(finalInr)})`);
 
       const gwBox = document.getElementById('cmGatewayButtons');
@@ -1520,7 +1533,7 @@
         sumUsd += Number(p.price_usd || 0) * it.qty;
         sumInr += Number(p.price_inr || 0) * it.qty;
         const thumb = p.cover_image_url
-          ? `<img src="${_sfEsc(p.cover_image_url)}" alt="" class="w-full h-full object-contain p-0.5">`
+          ? `<img loading="lazy" decoding="async" src="${_sfEsc(p.cover_image_url)}" alt="" class="w-full h-full object-contain p-0.5">`
           : `<span class="text-[10px] font-mono font-black" style="color:#3730a3;">.${_sfEsc(p.ext)}</span>`;
         return `<div class="rounded-2xl p-3 flex gap-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
           <a href="/store/@${encodeURIComponent(STORE_META.handle)}/product/${encodeURIComponent(p.id)}" class="w-16 h-16 shrink-0 rounded-xl flex items-center justify-center overflow-hidden" style="background:#ffffff;border:1px solid #e2e8f0;">${thumb}</a>
@@ -1554,7 +1567,7 @@
         const p = STORE_PRODUCTS.find(x => String(x.id) === String(pid));
         if (!p) return '';
         const thumb = p.cover_image_url
-          ? `<img src="${_sfEsc(p.cover_image_url)}" alt="" class="w-full h-full object-contain p-0.5">`
+          ? `<img loading="lazy" decoding="async" src="${_sfEsc(p.cover_image_url)}" alt="" class="w-full h-full object-contain p-0.5">`
           : `<span class="text-[10px] font-mono font-black" style="color:#3730a3;">.${_sfEsc(p.ext)}</span>`;
         const href = `/store/@${encodeURIComponent(STORE_META.handle)}/product/${encodeURIComponent(p.id)}`;
         return `<div class="rounded-2xl p-3 flex gap-3" style="background:#f8fafc;border:1px solid #e2e8f0;">

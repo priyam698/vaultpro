@@ -150,6 +150,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         response.headers["Server-Timing"] = f"app;dur={_dur_ms}"
         response.headers["X-Response-Time-ms"] = str(_dur_ms)
+        response.headers["X-Process-Time-Ms"] = str(_dur_ms)
         response.headers["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/embed/"):
             response.headers["Content-Security-Policy"] = "frame-ancestors *; img-src 'self' data: blob: https: http:; media-src 'self' https: blob: data:;"
@@ -174,7 +175,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
-app.add_middleware(GZipMiddleware, minimum_size=500)
+app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=6)
 
 # =====================================================================
 # 24/7 AUTONOMOUS AGENT INTEGRATION: HEALTH CHECK + GITHUB BUG REPORTER
@@ -462,9 +463,11 @@ def _init_db_pool():
             return _DB_POOL
         conn_str = _normalized_db_url()
         # Compatible with Supabase Transaction Pooler (port 6543, no server-side prepared statements)
+        _pool_min = max(1, int(os.getenv("DB_POOL_MIN", "2")))
+        _pool_max = max(_pool_min + 2, int(os.getenv("DB_POOL_MAX", "20")))
         _DB_POOL = pg_pool.ThreadedConnectionPool(
-            minconn=2,
-            maxconn=12,
+            minconn=_pool_min,
+            maxconn=_pool_max,
             dsn=conn_str,
             cursor_factory=RealDictCursor,
             keepalives=1,
@@ -472,7 +475,7 @@ def _init_db_pool():
             keepalives_interval=10,
             keepalives_count=5,
         )
-        print("[DB POOL]: ThreadedConnectionPool initialized (min=2, max=12).", flush=True)
+        print(f"[DB POOL]: ThreadedConnectionPool initialized (min={_pool_min}, max={_pool_max}).", flush=True)
         return _DB_POOL
 
 def _close_db_pool():
@@ -15219,8 +15222,54 @@ app.include_router(create_social_links_router(_STORE_ROUTER_DEPS))
 app.include_router(create_referrals_router(_STORE_ROUTER_DEPS))
 
 
+_PERF_INDEXES_LOCK = threading.Lock()
+_PERF_INDEXES_DONE = False
+
+def _ensure_hot_perf_indexes():
+    global _PERF_INDEXES_DONE
+    with _PERF_INDEXES_LOCK:
+        if _PERF_INDEXES_DONE:
+            return
+        _PERF_INDEXES_DONE = True
+    conn = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        for _idx_sql in (
+            "CREATE INDEX IF NOT EXISTS idx_creator_stores_handle_lower ON creator_stores (LOWER(handle));",
+            "CREATE INDEX IF NOT EXISTS idx_creator_stores_uid_lower ON creator_stores (LOWER(user_id::text));",
+            "CREATE INDEX IF NOT EXISTS idx_drive_files_uid_listed_created ON drive_files (LOWER(user_id::text), is_listed, created_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_store_orders_uid_created ON store_leads_orders (LOWER(creator_user_id::text), created_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_store_orders_buyer_email_lower ON store_leads_orders (LOWER(buyer_email), created_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_store_coupons_uid_code ON store_coupons (LOWER(user_id::text), UPPER(code));",
+            "CREATE INDEX IF NOT EXISTS idx_store_upsells_uid_trigger ON store_upsell_offers (LOWER(user_id), trigger_product_id);",
+            "CREATE INDEX IF NOT EXISTS idx_abandoned_carts_uid_status ON store_abandoned_carts (LOWER(user_id), status);",
+            "CREATE INDEX IF NOT EXISTS idx_em_subs_uid_email_lower ON store_email_subscribers (LOWER(user_id), LOWER(email));",
+            "CREATE INDEX IF NOT EXISTS idx_em_campaigns_uid_created ON store_email_campaigns (LOWER(user_id), created_at DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_ref_adv_uid_email_lower ON store_referral_advocates (LOWER(user_id), LOWER(advocate_email));",
+            "CREATE INDEX IF NOT EXISTS idx_ref_adv_code_upper ON store_referral_advocates (UPPER(referral_code));",
+            "CREATE INDEX IF NOT EXISTS idx_ref_conv_uid_order ON store_referral_conversions (LOWER(user_id), order_id);",
+            "CREATE INDEX IF NOT EXISTS idx_affiliates_creator_code ON storefront_affiliates (LOWER(creator_id), UPPER(ref_code));",
+        ):
+            try:
+                cur.execute(_idx_sql)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+        cur.close()
+        print("[PERF INDEXES]: Hot indexes verified.", flush=True)
+    except Exception as _idx_err:
+        print(f"[PERF INDEXES NOTICE]: {_idx_err}", flush=True)
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
 @app.on_event("startup")
 async def _start_background_cart_recovery():
+    await asyncio.to_thread(_ensure_hot_perf_indexes)
     def _base_url_fn():
         return (
             os.getenv("PUBLIC_BASE_URL", "").strip()

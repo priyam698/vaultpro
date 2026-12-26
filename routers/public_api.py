@@ -667,7 +667,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Public REST API v1 (/api/v1/*) -----------------
     @router.get("/api/v1/me", tags=["Public API v1"], summary="Connection test & creator account profile")
-    async def v1_me(request: Request, creator: Dict[str, Any] = Depends(require_api_key)):
+    def v1_me(request: Request, creator: Dict[str, Any] = Depends(require_api_key)):
         """Verifies your Personal API Key and returns store identity, plan tier, and endpoint URLs."""
         base = str(request.base_url).rstrip("/")
         store = creator.get("store") or {}
@@ -692,7 +692,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.get("/api/v1/products", tags=["Public API v1"], summary="List store products & Vault files")
-    async def v1_list_products(
+    def v1_list_products(
         limit: int = Query(50, ge=1, le=100, description="Max items per page (1-100)"),
         offset: int = Query(0, ge=0, description="Pagination offset"),
         search: str = Query("", description="Filter by title, filename, or category"),
@@ -702,7 +702,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         return _query_products(get_db, creator, limit=limit, offset=offset, search=search)
 
     @router.get("/api/v1/products/{product_id}", tags=["Public API v1"], summary="Get single product by ID")
-    async def v1_get_product(product_id: str, creator: Dict[str, Any] = Depends(require_api_key)):
+    def v1_get_product(product_id: str, creator: Dict[str, Any] = Depends(require_api_key)):
         """Returns metadata for a single product owned by the authenticated creator."""
         item = _query_product_by_id(get_db, creator, product_id)
         if not item:
@@ -710,7 +710,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         return item
 
     @router.get("/api/v1/orders", tags=["Public API v1"], summary="List store orders (supports polling with ?since=)")
-    async def v1_list_orders(
+    def v1_list_orders(
         limit: int = Query(50, ge=1, le=100, description="Max orders per page (1-100)"),
         offset: int = Query(0, ge=0, description="Pagination offset"),
         status: str = Query("", description="Optional status filter (paid, completed, pending)"),
@@ -722,7 +722,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         return _query_orders(get_db, creator, limit=limit, offset=offset, status=status, since_dt=since_dt)
 
     @router.get("/api/v1/orders/{order_id}", tags=["Public API v1"], summary="Get single order by ID or tx_ref")
-    async def v1_get_order(order_id: str, creator: Dict[str, Any] = Depends(require_api_key)):
+    def v1_get_order(order_id: str, creator: Dict[str, Any] = Depends(require_api_key)):
         """Returns a single order owned by the authenticated creator."""
         item = _query_order_by_id(get_db, creator, order_id)
         if not item:
@@ -730,7 +730,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         return item
 
     @router.get("/api/v1/customers", tags=["Public API v1"], summary="List unique store customers & spend totals")
-    async def v1_list_customers(
+    def v1_list_customers(
         limit: int = Query(50, ge=1, le=100, description="Max customers per page (1-100)"),
         offset: int = Query(0, ge=0, description="Pagination offset"),
         search: str = Query("", description="Optional buyer email search"),
@@ -740,7 +740,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         return _query_customers(get_db, creator, limit=limit, offset=offset, search=search)
 
     @router.get("/api/v1/analytics/summary", tags=["Public API v1"], summary="Store revenue, order, customer & product KPIs")
-    async def v1_analytics_summary(creator: Dict[str, Any] = Depends(require_api_key)):
+    def v1_analytics_summary(creator: Dict[str, Any] = Depends(require_api_key)):
         """Returns total revenue (USD/INR), paid/total order counts, unique customers, and published product count."""
         return _query_store_summary(get_db, creator)
 
@@ -774,7 +774,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         return JSONResponse(status_code=status_code, content=resp_payload, headers=headers)
 
     @router.get("/api/mcp/store", tags=["MCP Store Endpoint"], summary="GET not supported on stateless MCP endpoint")
-    async def mcp_store_get():
+    def mcp_store_get():
         return JSONResponse(
             status_code=405,
             content={"detail": "This MCP endpoint is stateless Streamable HTTP (no SSE GET stream). Send JSON-RPC 2.0 requests via POST /api/mcp/store."},
@@ -782,7 +782,7 @@ def create_public_api_router(deps: Dict[str, Any]) -> APIRouter:
         )
 
     @router.delete("/api/mcp/store", tags=["MCP Store Endpoint"], summary="DELETE not supported on stateless MCP endpoint")
-    async def mcp_store_delete():
+    def mcp_store_delete():
         return JSONResponse(
             status_code=405,
             content={"detail": "This MCP endpoint is stateless and does not maintain sessions to delete. Use POST /api/mcp/store."},

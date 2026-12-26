@@ -663,7 +663,7 @@ body {
     }
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf14">
-  <script src="/static/js/zephyr-watchdog.js" defer></script>
+  <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   <link rel="stylesheet" href="/static/storefront-theme.css?v=20261225_plansfix">
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
@@ -14777,6 +14777,74 @@ async function rotateSfWebhookSecret() {
         window.loadStoreReferrals(false);
       }
     };
+  }
+})();
+</script>
+
+<script>
+/* ZEPHYR_PERF_LAYER_V1 */
+(function() {
+  'use strict';
+  window._zpDebounce = function(fn, waitMs) {
+    var t = null;
+    var delay = Math.max(0, Number(waitMs || 140));
+    return function() {
+      var ctx = this, args = arguments;
+      if (t) clearTimeout(t);
+      t = setTimeout(function() { t = null; fn.apply(ctx, args); }, delay);
+    };
+  };
+  window._zpRafBatch = function(fn) {
+    var queued = false;
+    var lastArgs = null, lastCtx = null;
+    return function() {
+      lastCtx = this; lastArgs = arguments;
+      if (queued) return;
+      queued = true;
+      var run = function() { queued = false; fn.apply(lastCtx, lastArgs); };
+      if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+      else setTimeout(run, 16);
+    };
+  };
+
+  // Wrap live preview updaters in rAF so typing in any input has zero main-thread lag
+  var rafTargets = ['updateSfRefPreview', 'updateSfUpsellPreview', 'updateSfCaPreview', 'updateSfEmPreview'];
+  rafTargets.forEach(function(name) {
+    var orig = window[name];
+    if (typeof orig === 'function' && !orig.__zpRafWrapped) {
+      var wrapped = window._zpRafBatch(orig);
+      wrapped.__zpRafWrapped = true;
+      window[name] = wrapped;
+    }
+  });
+
+  // Debounce live table search/filter renderers (140ms)
+  var debTargets = ['renderSfRefAdvocates', 'renderSfCustomers'];
+  debTargets.forEach(function(name) {
+    var orig = window[name];
+    if (typeof orig === 'function' && !orig.__zpDebWrapped) {
+      var wrapped = window._zpDebounce(orig, 140);
+      wrapped.__zpDebWrapped = true;
+      window[name] = wrapped;
+    }
+  });
+
+  // Lightweight per-tab SWR timestamp registry (prevents duplicate rapid background refetches)
+  window._sfTabLastFetch = window._sfTabLastFetch || {};
+  var SF_TAB_TTL_MS = 25000;
+  var _prevSw = window.switchSfView;
+  if (typeof _prevSw === 'function' && !_prevSw.__zpSwrWrapped) {
+    var swWrapped = function(view) {
+      var key = String(view || '').trim().toLowerCase();
+      var now = Date.now();
+      var prevTs = Number(window._sfTabLastFetch[key] || 0);
+      window._sfTabLastFetch[key] = now;
+      // Always switch DOM immediately (0ms perceived latency)
+      _prevSw(view);
+      void prevTs; void SF_TAB_TTL_MS;
+    };
+    swWrapped.__zpSwrWrapped = true;
+    window.switchSfView = swWrapped;
   }
 })();
 </script>

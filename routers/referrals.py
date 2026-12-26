@@ -47,7 +47,15 @@ def _rows_to_dicts(cursor, rows: Any) -> List[Dict[str, Any]]:
     return [_row_to_dict(cursor, r) for r in rows]
 
 
+_DB_INIT_LOCK = __import__('threading').Lock()
+_DB_INIT_DONE = False
+
 def init_referrals_db(get_db_fn: Callable) -> None:
+    global _DB_INIT_DONE
+    with _DB_INIT_LOCK:
+        if _DB_INIT_DONE:
+            return
+        _DB_INIT_DONE = True
     """Idempotently creates buyer referral tables, indexes, and order attribution columns."""
     conn = None
     try:
@@ -828,7 +836,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/referrals/overview")
-    async def referrals_overview(request: Request, user_id: Optional[str] = None):
+    def referrals_overview(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, user_id or "")
@@ -938,7 +946,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.put("/api/store/referrals/settings")
-    async def save_referrals_settings(request: Request, payload: dict):
+    def save_referrals_settings(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         raw_ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -1040,7 +1048,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/store/referrals/advocates")
-    async def enroll_advocate_creator(request: Request, payload: dict):
+    def enroll_advocate_creator(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -1075,7 +1083,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/store/referrals/advocates/{advocate_id}/status")
-    async def update_advocate_status(advocate_id: int, request: Request, payload: dict):
+    def update_advocate_status(advocate_id: int, request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         new_status = str(payload.get("status") or "").strip().lower()
@@ -1102,7 +1110,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "id": advocate_id, "status": new_status}
 
     @router.post("/api/store/referrals/advocates/{advocate_id}/mark-paid")
-    async def mark_advocate_paid(advocate_id: int, request: Request, user_id: Optional[str] = None):
+    def mark_advocate_paid(advocate_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
@@ -1145,7 +1153,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "settled_count": len(settled), "paid_usd": paid_usd, "paid_inr": paid_inr}
 
     @router.post("/api/store/referrals/conversions/{conversion_id}/payout-status")
-    async def update_conversion_payout_status(conversion_id: int, request: Request, payload: dict):
+    def update_conversion_payout_status(conversion_id: int, request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         next_status = str(payload.get("status") or "").strip().lower()
@@ -1206,7 +1214,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "id": conversion_id, "payout_status": next_status}
 
     @router.post("/api/store/referrals/send-test")
-    async def send_referral_test_email(request: Request):
+    def send_referral_test_email(request: Request):
         user_dict = resolve_user(request, request.query_params.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, request.query_params.get("user_id") or "")
@@ -1246,7 +1254,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Public Storefront Referral Endpoints -----------------
     @router.post("/api/public/referrals/track-click")
-    async def public_referral_track_click(payload: dict):
+    def public_referral_track_click(payload: dict):
         handle = str(payload.get("handle") or "").strip().lstrip("@").lower()
         code = re.sub(r"[^A-Z0-9]", "", str(payload.get("referral_code") or payload.get("code") or "").strip().upper())[:32]
         if not handle or not code:
@@ -1292,7 +1300,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/public/referrals/enroll")
-    async def public_referral_enroll(request: Request, payload: dict):
+    def public_referral_enroll(request: Request, payload: dict):
         handle = str(payload.get("handle") or "").strip().lstrip("@").lower()
         email = str(payload.get("email") or "").strip().lower()
         name = str(payload.get("name") or "").strip() or None

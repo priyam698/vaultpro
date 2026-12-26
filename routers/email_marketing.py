@@ -33,7 +33,15 @@ ALLOWED_SEGMENTS = {"all_subscribers", "paid_buyers", "lead_magnet_only", "produ
 _EMAIL_RE = re.compile(r"^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,24}$")
 
 
+_DB_INIT_LOCK = __import__('threading').Lock()
+_DB_INIT_DONE = False
+
 def init_email_marketing_db(get_db_fn: Callable) -> None:
+    global _DB_INIT_DONE
+    with _DB_INIT_LOCK:
+        if _DB_INIT_DONE:
+            return
+        _DB_INIT_DONE = True
     """Idempotently creates email marketing tables & indexes."""
     conn = None
     try:
@@ -613,7 +621,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/email-marketing/overview")
-    async def email_marketing_overview(request: Request, user_id: Optional[str] = None):
+    def email_marketing_overview(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, user_id or "")
@@ -721,7 +729,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.get("/api/store/email-marketing/subscribers")
-    async def list_subscribers(
+    def list_subscribers(
         request: Request,
         filter: str = Query("all"),
         q: str = Query(""),
@@ -792,7 +800,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/store/email-marketing/subscribers")
-    async def add_or_import_subscribers(request: Request, payload: dict):
+    def add_or_import_subscribers(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -856,7 +864,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "added": added, "skipped": skipped}
 
     @router.post("/api/store/email-marketing/subscribers/{subscriber_id}/status")
-    async def update_subscriber_status(subscriber_id: int, request: Request, payload: dict):
+    def update_subscriber_status(subscriber_id: int, request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         new_status = str(payload.get("status") or "").strip().lower()
@@ -883,7 +891,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "id": subscriber_id, "status": new_status}
 
     @router.delete("/api/store/email-marketing/subscribers/{subscriber_id}")
-    async def delete_subscriber(subscriber_id: int, request: Request, user_id: Optional[str] = None):
+    def delete_subscriber(subscriber_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
@@ -901,7 +909,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "deleted_id": subscriber_id}
 
     @router.get("/api/store/email-marketing/subscribers/export.csv")
-    async def export_subscribers_csv(request: Request, user_id: Optional[str] = None):
+    def export_subscribers_csv(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
@@ -933,7 +941,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         )
 
     @router.post("/api/store/email-marketing/campaigns")
-    async def save_campaign_draft(request: Request, payload: dict):
+    def save_campaign_draft(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -1010,7 +1018,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "campaign": _serialize_campaign(row)}
 
     @router.post("/api/store/email-marketing/campaigns/preview-count")
-    async def preview_segment_count(request: Request, payload: dict):
+    def preview_segment_count(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -1028,7 +1036,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return {"count": len(recs), "segment_type": seg}
 
     @router.post("/api/store/email-marketing/campaigns/{campaign_id}/send-test")
-    async def send_campaign_test(campaign_id: int, request: Request):
+    def send_campaign_test(campaign_id: int, request: Request):
         user_dict = resolve_user(request, request.query_params.get("user_id"))
         ident_keys = ident_keys_fn(user_dict, request.query_params.get("user_id") or "")
         to_email = str(user_dict.get("email") or "").strip().lower()
@@ -1078,7 +1086,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "sent_to": to_email}
 
     @router.post("/api/store/email-marketing/campaigns/{campaign_id}/send")
-    async def send_campaign_broadcast(campaign_id: int, request: Request):
+    def send_campaign_broadcast(campaign_id: int, request: Request):
         user_dict = resolve_user(request, request.query_params.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, request.query_params.get("user_id") or "")
@@ -1162,7 +1170,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "campaign_id": campaign_id, "recipient_count": len(send_jobs), "status": "sending"}
 
     @router.delete("/api/store/email-marketing/campaigns/{campaign_id}")
-    async def delete_campaign(campaign_id: int, request: Request, user_id: Optional[str] = None):
+    def delete_campaign(campaign_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
@@ -1182,7 +1190,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Public Tracking & 1-Click Unsubscribe Endpoints -----------------
     @router.get("/api/public/email/open/{tracking_token}.gif")
-    async def public_email_open_pixel(tracking_token: str):
+    def public_email_open_pixel(tracking_token: str):
         tok = str(tracking_token or "").strip()
         if tok:
             conn = None
@@ -1225,7 +1233,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         )
 
     @router.get("/api/public/email/click/{tracking_token}")
-    async def public_email_click_redirect(tracking_token: str):
+    def public_email_click_redirect(tracking_token: str):
         tok = str(tracking_token or "").strip()
         dest_url = "https://zephyr-drive.onrender.com"
         conn = None
@@ -1273,7 +1281,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         return RedirectResponse(url=dest_url, status_code=302)
 
     @router.get("/api/public/email/unsubscribe/{unsubscribe_token}", response_class=HTMLResponse)
-    async def public_email_unsubscribe(unsubscribe_token: str):
+    def public_email_unsubscribe(unsubscribe_token: str):
         tok = str(unsubscribe_token or "").strip()
         conn = None
         try:

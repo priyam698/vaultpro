@@ -19,6 +19,9 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+  <link rel="preconnect" href="https://www.paypalobjects.com" crossorigin>
+  <link rel="preconnect" href="https://cashfreelogo.cashfree.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -133,7 +136,7 @@
     body.light-theme .keep-white { color: #ffffff !important; }
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf13">
-  <script src="/static/js/zephyr-watchdog.js" defer></script>
+  <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
   {% if pixels.ga4_measurement_id %}
   <script async src="https://www.googletagmanager.com/gtag/js?id={{ pixels.ga4_measurement_id | urlencode }}"></script>
@@ -210,11 +213,11 @@
         <a href="/store/@{{ store.handle }}" class="flex items-center gap-2.5 min-w-0">
           {% if store.logo_url %}
           <div class="w-9 h-9 rounded-xl p-1 flex items-center justify-center overflow-hidden shrink-0" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);">
-            <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
-            <img src="/static/icon-192.png" alt="Zephyr" class="hidden w-8 h-8 object-contain shrink-0">
+            <img decoding="async" src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+            <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="hidden w-8 h-8 object-contain shrink-0">
           </div>
           {% else %}
-          <img src="/static/icon-192.png" alt="Zephyr" class="w-8 h-8 object-contain shrink-0">
+          <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="w-8 h-8 object-contain shrink-0">
           {% endif %}
           <div class="min-w-0">
             <div class="font-extrabold text-sm keep-white truncate" style="color: #ffffff !important;">{{ store.display_name }}</div>
@@ -340,7 +343,7 @@
                     onclick="window.pdpSelectImage(this.dataset.img, Number(this.dataset.idx))"
                     class="pdp-thumb-btn {% if loop.first %}is-active{% endif %} w-16 h-16 shrink-0 rounded-xl overflow-hidden cursor-pointer p-0.5"
                     aria-label="Preview image {{ loop.index }}">
-              <img src="{{ img_url }}" alt="{{ product.title }} preview {{ loop.index }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg bg-white">
+              <img loading="lazy" decoding="async" src="{{ img_url }}" alt="{{ product.title }} preview {{ loop.index }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg bg-white">
             </button>
             {% endfor %}
           </div>
@@ -370,7 +373,7 @@
             </button>
 
             {% if imgs|length > 0 %}
-            <img id="pdpMainImage"
+            <img id="pdpMainImage" fetchpriority="high" decoding="async"
                  src="{{ imgs[0] }}"
                  alt="{{ product.title }}"
                  referrerpolicy="no-referrer"
@@ -632,7 +635,7 @@
     <button type="button" onclick="window.pdpStepLightbox(-1)" aria-label="Previous image" class="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full font-black text-xl cursor-pointer flex items-center justify-center keep-white" style="background: rgba(255,255,255,0.16); color: #ffffff !important;">&lsaquo;</button>
     <button type="button" onclick="window.pdpStepLightbox(1)" aria-label="Next image" class="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full font-black text-xl cursor-pointer flex items-center justify-center keep-white" style="background: rgba(255,255,255,0.16); color: #ffffff !important;">&rsaquo;</button>
     {% endif %}
-    <img id="pdpLightboxImg" src="" alt="{{ product.title }} zoomed preview" class="max-w-[94vw] max-h-[88vh] object-contain rounded-2xl bg-white p-2 shadow-2xl">
+    <img id="pdpLightboxImg" loading="lazy" decoding="async" src="" alt="{{ product.title }} zoomed preview" class="max-w-[94vw] max-h-[88vh] object-contain rounded-2xl bg-white p-2 shadow-2xl">
   </div>
 
   <!-- Transient Toast -->
@@ -764,7 +767,7 @@
   {% if not hide_zephyr_badge %}
   <footer class="relative z-10 py-5 text-center" style="border-top: 1px solid #cbd5e1; background: rgba(255,255,255,0.78);">
     <a href="/" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155;">
-      <img src="/static/icon-192.png" alt="Zephyr" class="w-4 h-4 object-contain shrink-0">
+      <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="w-4 h-4 object-contain shrink-0">
       <span>0% Fee Storefront &middot; Powered by <strong style="color: #0f172a;">Zephyr</strong></span>
     </a>
   </footer>

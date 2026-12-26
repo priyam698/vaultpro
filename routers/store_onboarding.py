@@ -10,7 +10,15 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Request
 
 
+_DB_INIT_LOCK = __import__('threading').Lock()
+_DB_INIT_DONE = False
+
 def init_store_onboarding_db(get_db_fn) -> None:
+    global _DB_INIT_DONE
+    with _DB_INIT_LOCK:
+        if _DB_INIT_DONE:
+            return
+        _DB_INIT_DONE = True
     """Idempotently creates/migrates the store_onboarding table (never drops columns)."""
     conn = None
     try:
@@ -87,7 +95,7 @@ def create_store_onboarding_router(deps: Dict[str, Any]) -> APIRouter:
     invalidate_store_cache = deps.get("invalidate_store_cache")
 
     @router.get("/api/store/onboarding")
-    async def get_store_onboarding(request: Request, user_id: Optional[str] = None):
+    def get_store_onboarding(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, user_id or "")
@@ -245,7 +253,7 @@ def create_store_onboarding_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/store/onboarding")
-    async def save_store_onboarding(request: Request, payload: dict):
+    def save_store_onboarding(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -331,7 +339,7 @@ def create_store_onboarding_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/store/onboarding/dismiss")
-    async def dismiss_store_onboarding(request: Request, payload: dict):
+    def dismiss_store_onboarding(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         dismissed = bool(payload.get("dismissed", True))

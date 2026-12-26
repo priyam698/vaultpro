@@ -29,7 +29,15 @@ from services.cart_recovery_worker import (
 )
 
 
+_DB_INIT_LOCK = __import__('threading').Lock()
+_DB_INIT_DONE = False
+
 def init_cart_abandonment_db(get_db_fn: Callable) -> None:
+    global _DB_INIT_DONE
+    with _DB_INIT_LOCK:
+        if _DB_INIT_DONE:
+            return
+        _DB_INIT_DONE = True
     """Idempotently creates cart abandonment tables and recovery_token column on store_leads_orders."""
     conn = None
     try:
@@ -241,7 +249,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/cart-abandonment")
-    async def get_cart_abandonment_dashboard(
+    def get_cart_abandonment_dashboard(
         request: Request,
         status: str = Query("all", description="Filter: all|abandoned|reminded|recovered|dismissed"),
         user_id: Optional[str] = None,
@@ -369,7 +377,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.put("/api/store/cart-abandonment/settings")
-    async def save_cart_abandonment_settings(request: Request, payload: dict):
+    def save_cart_abandonment_settings(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -445,7 +453,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "settings": _serialize_settings(saved)}
 
     @router.post("/api/store/cart-abandonment/send-test")
-    async def send_test_recovery_email(request: Request, payload: dict = None):
+    def send_test_recovery_email(request: Request, payload: dict = None):
         payload = payload or {}
         user_dict = resolve_user(request, payload.get("user_id"))
         to_email = str(user_dict.get("email") or "").strip().lower()
@@ -492,7 +500,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "sent_to": to_email}
 
     @router.post("/api/store/cart-abandonment/carts/{cart_id}/send-now")
-    async def send_cart_reminder_now(cart_id: int, request: Request):
+    def send_cart_reminder_now(cart_id: int, request: Request):
         user_dict = resolve_user(request, request.query_params.get("user_id"))
         ident_keys = ident_keys_fn(user_dict, request.query_params.get("user_id") or "")
         if not is_brevo_configured():
@@ -564,7 +572,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "sent_to": cart_d["buyer_email"]}
 
     @router.post("/api/store/cart-abandonment/carts/{cart_id}/dismiss")
-    async def dismiss_abandoned_cart(cart_id: int, request: Request):
+    def dismiss_abandoned_cart(cart_id: int, request: Request):
         user_dict = resolve_user(request, request.query_params.get("user_id"))
         ident_keys = ident_keys_fn(user_dict, request.query_params.get("user_id") or "")
         conn = get_db()
@@ -706,7 +714,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
             conn.close()
 
     @router.get("/api/public/cart/recover/{token}")
-    async def public_recover_cart(token: str):
+    def public_recover_cart(token: str):
         clean_tok = str(token or "").strip()
         if not clean_tok:
             raise HTTPException(status_code=404, detail="Recovery link not found.")
@@ -765,7 +773,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
             conn.close()
 
     @router.get("/api/public/cart/unsubscribe/{token}", response_class=HTMLResponse)
-    async def public_unsubscribe_cart(token: str):
+    def public_unsubscribe_cart(token: str):
         clean_tok = str(token or "").strip()
         conn = get_db()
         cur = conn.cursor()

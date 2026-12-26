@@ -141,7 +141,15 @@ _BAD_SCHEMES = ("javascript:", "data:", "vbscript:", "file:", "blob:", "ftp:")
 _HANDLE_RE = re.compile(r"^[A-Za-z0-9._\-+/]+$")
 
 
+_DB_INIT_LOCK = __import__('threading').Lock()
+_DB_INIT_DONE = False
+
 def init_social_links_db(get_db_fn: Callable) -> None:
+    global _DB_INIT_DONE
+    with _DB_INIT_LOCK:
+        if _DB_INIT_DONE:
+            return
+        _DB_INIT_DONE = True
     """Idempotently adds social_links_json column on creator_stores."""
     conn = None
     try:
@@ -281,7 +289,7 @@ def create_social_links_router(deps: Dict[str, Any]) -> APIRouter:
     invalidate_store_cache = deps["invalidate_store_cache"]
 
     @router.get("/api/store/social-links")
-    async def get_store_social_links(request: Request, user_id: Optional[str] = None):
+    def get_store_social_links(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
@@ -305,7 +313,7 @@ def create_social_links_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.put("/api/store/social-links")
-    async def save_store_social_links(request: Request, payload: dict):
+    def save_store_social_links(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))

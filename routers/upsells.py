@@ -45,7 +45,15 @@ def compute_discounted_offer_price(base_price: float, discount_percent: float, c
     return offer_price, savings
 
 
+_DB_INIT_LOCK = __import__('threading').Lock()
+_DB_INIT_DONE = False
+
 def init_upsells_db(get_db_fn: Callable) -> None:
+    global _DB_INIT_DONE
+    with _DB_INIT_LOCK:
+        if _DB_INIT_DONE:
+            return
+        _DB_INIT_DONE = True
     """Idempotently creates store_upsell_offers, store_upsell_events, and order tracking columns."""
     conn = None
     try:
@@ -577,7 +585,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/upsells")
-    async def list_creator_upsells(request: Request, user_id: Optional[str] = None):
+    def list_creator_upsells(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         rates = get_rates_fn()
@@ -678,7 +686,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/store/upsells")
-    async def create_creator_upsell(request: Request, payload: dict):
+    def create_creator_upsell(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -724,7 +732,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "offer": _serialize_offer_with_pricing(saved, offer_prod, trig_prod, rates)}
 
     @router.patch("/api/store/upsells/{offer_id}")
-    async def update_creator_upsell(offer_id: int, request: Request, payload: dict):
+    def update_creator_upsell(offer_id: int, request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         rates = get_rates_fn()
@@ -783,7 +791,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         return {"success": True, "offer": _serialize_offer_with_pricing(saved, offer_prod, trig_prod, rates)}
 
     @router.delete("/api/store/upsells/{offer_id}")
-    async def delete_creator_upsell(offer_id: int, request: Request, user_id: Optional[str] = None):
+    def delete_creator_upsell(offer_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
 
@@ -806,7 +814,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Public Storefront Endpoints -----------------
     @router.get("/api/public/upsells/checkout")
-    async def public_checkout_bumps(
+    def public_checkout_bumps(
         creator: str = Query(..., description="Store handle or creator user_id"),
         product_id: str = Query(..., description="Primary product file_id"),
     ):
@@ -865,7 +873,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         return {"offers": offers}
 
     @router.get("/api/public/upsells/post-purchase")
-    async def public_post_purchase_upsells(
+    def public_post_purchase_upsells(
         creator: str = Query(..., description="Store handle or creator user_id"),
         product_id: str = Query(..., description="Primary product file_id just purchased"),
         order_id: str = Query("", description="Optional order ID or tx_ref"),
@@ -954,7 +962,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         return {"offers": offers}
 
     @router.post("/api/public/upsells/{offer_id}/view")
-    async def record_upsell_view(offer_id: int, request: Request):
+    def record_upsell_view(offer_id: int, request: Request):
         client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
         key = f"{client_ip}:{offer_id}"
         now = time.monotonic()
