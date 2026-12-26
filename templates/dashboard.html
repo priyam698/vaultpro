@@ -1186,6 +1186,10 @@ body {
                 <span>🍄</span> <span>Branding</span>
             </button>
 
+            <button type="button" id="navWebinarBtn" onclick="window.openWebinarModal()" class="text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-400/35 hover:border-indigo-400/60 cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Book a Webinar</span>
+            </button>
             <button onclick="switchDashboardTab('storefront', true)" class="btn-storefront text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/25 hover:border-emerald-500/40 cursor-pointer">
                 <span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span> <span>Storefront</span>
             </button>
@@ -1218,11 +1222,12 @@ body {
             <span class="text-slate-400">Vault Capacity</span>
             <span id="tierPill" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Free Tier</span>
           </div>
-          <div class="mt-2">
+          <div class="mt-2 flex items-baseline justify-between gap-2 flex-wrap">
             <h2 id="quotaDisplay" class="text-2xl font-black font-mono">0.00 GB / 5.00 GB</h2>
+            <span id="quotaUsageLabel" class="text-[11px] font-mono font-bold text-indigo-400">0% used</span>
           </div>
           <div class="w-full h-2 bg-black/60 rounded-full overflow-hidden border border-white/10 mt-3">
-            <div id="quotaBar" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-300" style="width: 0%"></div>
+            <div id="quotaBar" class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500" style="width: 0%; min-width: 0px; transition: width 0.35s ease;"></div>
           </div>
         </div>
 
@@ -1349,6 +1354,9 @@ body {
         <button type="button" onclick="copyMainStoreLink()" class="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold transition cursor-pointer">
           Copy Store Link
         </button>
+        <button type="button" onclick="window.openWebinarModal()" class="px-3.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-300 font-bold transition cursor-pointer">
+          Book a Webinar
+        </button>
       </div>
     </div>
 
@@ -1409,13 +1417,13 @@ body {
     <section id="storefrontManagerSection" class="hidden space-y-5">
 
       <!-- Top Store Setup Progress Banner (Dynamic) -->
-      <div id="sfOnboardingBanner" class="hidden rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer transition" onclick="switchSfView('home')" style="background: linear-gradient(90deg, #eef2ff 0%, #f5f3ff 100%); border: 1px solid #c7d2fe;">
-        <div class="flex items-center gap-3 min-w-0">
+      <div id="sfOnboardingBanner" class="hidden rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 cursor-pointer transition" onclick="switchSfView('home')" style="background: linear-gradient(90deg, #eef2ff 0%, #f5f3ff 100%); border: 1px solid #c7d2fe;">
+        <div class="flex items-center gap-3 flex-1 min-w-0" style="flex: 1; min-width: 0;">
           <div class="w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0 keep-white" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">✓</div>
-          <div class="min-w-0">
+          <div class="flex-1 min-w-0" style="flex: 1; min-width: 0;">
             <div class="text-xs sm:text-sm font-extrabold" style="color: #0f172a;">You&apos;ve completed <span id="sfBannerPct">0%</span> of your store setup &rsaquo;</div>
-            <div class="w-44 sm:w-64 h-1.5 rounded-full mt-1.5 overflow-hidden" style="background: #e2e8f0;">
-              <div id="sfBannerBar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: linear-gradient(90deg, #4f46e5, #7c3aed);"></div>
+            <div class="w-full h-2 rounded-full mt-1.5 overflow-hidden" style="width: 100%; background: #e2e8f0;">
+              <div id="sfBannerBar" class="h-full rounded-full" style="width: 0%; transition: width 0.35s ease; background: linear-gradient(90deg, #4f46e5, #7c3aed);"></div>
             </div>
           </div>
         </div>
@@ -1528,6 +1536,7 @@ body {
                   <p class="text-xs mt-0.5" style="color: #475569;"><span id="sfChecklistSummary">0 of 6 steps completed</span> — click any step to jump straight there.</p>
                 </div>
                 <div class="flex items-center gap-2">
+                  <button type="button" onclick="window.openWebinarModal()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Book a Webinar</button>
                   <button type="button" onclick="openSfOnboardingWizard()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Setup Wizard</button>
                   <button type="button" onclick="dismissSfChecklist(true)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #475569;">Dismiss</button>
                 </div>
@@ -3844,9 +3853,7 @@ if (document.readyState === 'loading') {
           const quotaDisplay = formatBytes(currentAccountQuotaBytes);
           const qEl = document.getElementById("quotaDisplay");
           if (qEl) qEl.innerText = `${usedDisplay} / ${quotaDisplay}`;
-          const pct = currentAccountQuotaBytes > 0 ? Math.min(100, Math.round((window.currentUsedBytes / currentAccountQuotaBytes) * 100)) : 0;
-          const barEl = document.getElementById("quotaBar");
-          if (barEl) barEl.style.width = `${pct}%`;
+          if (typeof window._applyQuotaProgressBar === "function") window._applyQuotaProgressBar(window.currentUsedBytes, currentAccountQuotaBytes);
         }
       } else if (quotaRes.status === 'rejected') {
         console.warn("Quota load error:", quotaRes.reason);
@@ -6745,6 +6752,7 @@ async function saveBrandingPreferences() {
         window.currentUsedBytes = Math.max(0, window.currentUsedBytes - Number(removed.size_bytes || 0));
         const qEl = document.getElementById("quotaDisplay");
         if (qEl) qEl.innerText = `${formatBytes(window.currentUsedBytes)} / ${formatBytes(currentAccountQuotaBytes)}`;
+        if (typeof window._applyQuotaProgressBar === "function") window._applyQuotaProgressBar(window.currentUsedBytes, window.totalCapacityBytes || currentAccountQuotaBytes);
       }
       try {
         const res = await fetch(`/api/drive/files/${fileId}?user_id=${encodeURIComponent(currentUserId)}`, { method: "DELETE" });
@@ -7273,6 +7281,26 @@ async function triggerAppInstall() {
         return Math.min(3000, Math.round(fallbackGb * 100) / 100);
     }
 
+    window._applyQuotaProgressBar = function(usedBytes, limitBytes) {
+        const used = Math.max(0, Number(usedBytes || 0));
+        const limit = Math.max(0, Number(limitBytes || 0));
+        const rawPct = (limit > 0 && used > 0) ? Math.min(100, (used / limit) * 100) : 0;
+        const visualPct = used > 0 ? Math.min(100, Math.max(rawPct, 2.5)) : 0;
+        const barEl = document.getElementById("quotaBar");
+        if (barEl) {
+            barEl.style.width = `${visualPct.toFixed(2)}%`;
+            barEl.style.minWidth = used > 0 ? "8px" : "0px";
+            barEl.style.transition = "width 0.35s ease";
+        }
+        const lblEl = document.getElementById("quotaUsageLabel");
+        if (lblEl) {
+            if (used <= 0) lblEl.textContent = "0% used";
+            else if (rawPct < 0.1) lblEl.textContent = "< 0.1% used";
+            else if (rawPct >= 99.95) lblEl.textContent = "100% used";
+            else lblEl.textContent = `${rawPct.toFixed(1)}% used`;
+        }
+    };
+
     function updateDashboardVaultDisplay(backendEffectiveGb) {
         const effectiveGb = effectiveVaultGb(backendEffectiveGb);
         const effectiveBytes = effectiveGb * 1024 * 1024 * 1024;
@@ -7289,9 +7317,7 @@ async function triggerAppInstall() {
             const capText = Number.isInteger(effectiveGb) ? `${effectiveGb}.00 GB` : `${effectiveGb} GB`;
             quotaEl.innerText = `${usedPart} / ${capText}`;
         }
-        const pct = effectiveBytes > 0 ? Math.min(100, Math.round((usedBytes / effectiveBytes) * 100)) : 0;
-        const barEl = document.getElementById("quotaBar");
-        if (barEl) barEl.style.width = `${pct}%`;
+        window._applyQuotaProgressBar(usedBytes, effectiveBytes);
         const badgeEl = document.getElementById("stackedCapacityBadge");
         if (badgeEl) badgeEl.innerText = `Total: ${effectiveGb} GB`;
     }
@@ -11192,12 +11218,12 @@ async function loadStoreOnboarding() {
     const data = await _dashSafeJson(res, 'Could not load store setup progress');
     window._sfOnboardingState = data;
 
-    const pct = Number(data.progress_pct || 0);
+    const pct = Math.max(0, Math.min(100, Number(data.progress_pct || 0)));
     const banner = document.getElementById('sfOnboardingBanner');
     const bar = document.getElementById('sfBannerBar');
     const pctEl = document.getElementById('sfBannerPct');
     if (pctEl) pctEl.textContent = `${pct}%`;
-    if (bar) bar.style.width = `${pct}%`;
+    if (bar) { bar.style.width = `${pct}%`; bar.style.transition = 'width 0.35s ease'; }
     if (banner) banner.classList.toggle('hidden', data.checklist_dismissed && pct >= 100);
 
     const card = document.getElementById('sfChecklistCard');
@@ -11223,6 +11249,10 @@ async function loadStoreOnboarding() {
     renderSfSalesChart(window._sfChartDays || 7);
   } catch (err) {
     console.warn('Onboarding load notice:', err);
+    const grid = document.getElementById('sfChecklistGrid');
+    if (grid && grid.textContent && grid.textContent.indexOf('Loading store checklist') !== -1) {
+      grid.innerHTML = '<div class="col-span-full flex items-center justify-between gap-2 rounded-xl p-3 text-xs" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;"><span>Could not load checklist right now.</span><button type="button" onclick="loadStoreOnboarding()" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" style="background:#ffffff;border:1px solid #fca5a5;color:#991b1b;">Retry</button></div>';
+    }
   }
 }
 
@@ -14915,6 +14945,207 @@ async function rotateSfWebhookSecret() {
     swWrapped.__zpSwrWrapped = true;
     window.switchSfView = swWrapped;
   }
+})();
+</script>
+
+<!-- LIVE ONBOARDING WEBINAR BOOKING MODAL (PLUS & PRO) -->
+<div id="webinarModal" class="hidden fixed inset-0 z-[130] items-center justify-center p-4" style="background: rgba(14, 11, 43, 0.58); backdrop-filter: blur(6px);">
+  <div class="w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl" style="background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a;">
+    <div class="px-6 py-4 flex items-center justify-between gap-3" style="background: #0E0B2B; color: #ffffff !important;">
+      <div>
+        <div class="text-[10px] font-mono font-bold uppercase tracking-wider" style="color: #a5b4fc !important;">Plus &amp; Pro Exclusive</div>
+        <h3 class="keep-white text-base font-black mt-0.5" style="color: #ffffff !important;">Book Your Live Onboarding Webinar</h3>
+      </div>
+      <button type="button" onclick="window.closeWebinarModal()" aria-label="Close webinar modal" class="keep-white w-8 h-8 rounded-xl flex items-center justify-center font-bold cursor-pointer" style="background: rgba(255,255,255,0.12); color: #ffffff !important;">&times;</button>
+    </div>
+    <div id="webinarModalBody" class="p-6 space-y-4 text-xs" style="background: #ffffff; color: #0f172a;">
+      <div class="py-8 text-center font-semibold" style="color: #475569;">Checking your plan &amp; available IST slots...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+  var wbState = {
+    status: null,
+    selectedSlot: '',
+    selectedDate: '',
+    confirmationMsg: ''
+  };
+
+  function wbEsc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function wbAlert(msg, isErr) {
+    var el = document.getElementById('wbAlertBox');
+    if (!el) return;
+    if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.classList.remove('hidden');
+    el.textContent = msg;
+    el.style.background = isErr ? '#fef2f2' : '#ecfdf5';
+    el.style.border = isErr ? '1px solid #fecaca' : '1px solid #86efac';
+    el.style.color = isErr ? '#991b1b' : '#065f46';
+  }
+
+  function renderSlotsMarkup() {
+    var s = wbState.status || {};
+    var slots = Array.isArray(s.slots) ? s.slots : ['4:00 PM IST', '6:00 PM IST', '8:00 PM IST'];
+    var today = String(s.today_ist || '');
+    var availToday = Array.isArray(s.available_slots_today) ? s.available_slots_today : slots;
+    var chosenDate = wbState.selectedDate || s.min_date_ist || '';
+    var isToday = Boolean(today && chosenDate === today);
+    var validChoices = isToday ? availToday : slots;
+    if (validChoices.indexOf(wbState.selectedSlot) === -1) {
+      wbState.selectedSlot = validChoices.length ? validChoices[0] : '';
+    }
+    return slots.map(function(slot) {
+      var disabled = isToday && availToday.indexOf(slot) === -1;
+      var active = !disabled && wbState.selectedSlot === slot;
+      var st = disabled
+        ? 'background:#f1f5f9;border:1px solid #e2e8f0;color:#94a3b8;cursor:not-allowed;opacity:0.65;'
+        : (active
+          ? 'background:linear-gradient(135deg,#4f46e5,#3730a3);border:1px solid #312e81;color:#ffffff;cursor:pointer;'
+          : 'background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;cursor:pointer;');
+      return '<button type="button" data-wslot="' + wbEsc(slot) + '" ' + (disabled ? 'disabled ' : '') + 'onclick="window.selectWebinarSlot(this.dataset.wslot)" class="px-3 py-2.5 rounded-xl text-xs font-extrabold transition ' + (active ? 'keep-white' : '') + '" style="' + st + '">' + wbEsc(slot) + (disabled ? ' (Passed)' : '') + '</button>';
+    }).join('');
+  }
+
+  window.renderWebinarModalBody = function() {
+    var body = document.getElementById('webinarModalBody');
+    if (!body || !wbState.status) return;
+    var s = wbState.status;
+    if (!s.eligible) {
+      body.innerHTML = '<div class="rounded-2xl p-4 space-y-2" style="background:#eef2ff;border:1px solid #c7d2fe;">'
+        + '<div class="text-sm font-black" style="color:#312e81;">Upgrade to Plus or Pro to Unlock Live Onboarding</div>'
+        + '<p class="text-xs leading-relaxed" style="color:#334155;">Every Plus and Pro subscriber receives 1 complimentary live, in-depth onboarding webinar with a Zephyr representative to launch their Vault &amp; Storefront seamlessly.</p>'
+        + '</div>'
+        + '<div class="text-xs" style="color:#475569;">Your current plan: <strong style="color:#0f172a;">' + wbEsc(String(s.plan_tier || 'free').toUpperCase()) + '</strong></div>'
+        + '<div class="flex items-center justify-end gap-2 pt-2">'
+        + '<button type="button" onclick="window.closeWebinarModal()" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">Close</button>'
+        + '<button type="button" onclick="window.closeWebinarModal(); if (typeof openPlansModal === \'function\') openPlansModal();" class="keep-white px-5 py-2.5 rounded-xl text-xs font-black cursor-pointer" style="background:linear-gradient(135deg,#4f46e5,#3730a3);color:#ffffff;">Upgrade Plan</button>'
+        + '</div>';
+      return;
+    }
+    if (s.existing_booking) {
+      var b = s.existing_booking;
+      var bannerHtml = wbState.confirmationMsg
+        ? '<div class="rounded-xl px-3.5 py-2.5 text-xs font-bold" style="background:#ecfdf5;border:1px solid #86efac;color:#065f46;">' + wbEsc(wbState.confirmationMsg) + '</div>'
+        : '';
+      body.innerHTML = bannerHtml
+        + '<div class="rounded-2xl p-4 space-y-3" style="background:#ecfdf5;border:1px solid #86efac;">'
+        + '<div class="flex items-center justify-between gap-2">'
+        + '<span class="text-xs font-black uppercase tracking-wider" style="color:#047857;">Confirmed Live Onboarding Session</span>'
+        + '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold" style="background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;">' + wbEsc(String(b.status || 'scheduled').toUpperCase()) + '</span>'
+        + '</div>'
+        + '<div class="grid grid-cols-2 gap-3 text-xs">'
+        + '<div><div class="text-[10px] font-bold uppercase" style="color:#047857;">Date</div><div class="font-black text-sm mt-0.5" style="color:#0f172a;">' + wbEsc(b.webinar_date) + '</div></div>'
+        + '<div><div class="text-[10px] font-bold uppercase" style="color:#047857;">Time Slot (IST)</div><div class="font-black text-sm mt-0.5" style="color:#0f172a;">' + wbEsc(b.time_slot) + '</div></div>'
+        + '<div class="col-span-2"><div class="text-[10px] font-bold uppercase" style="color:#047857;">Registered Email</div><div class="font-mono font-bold mt-0.5" style="color:#0f172a;">' + wbEsc(b.merchant_email) + '</div></div>'
+        + '</div>'
+        + '</div>'
+        + '<div class="rounded-xl p-3 text-xs leading-relaxed" style="background:#eef2ff;border:1px solid #c7d2fe;color:#312e81;">Webinar link will be sent to your registered email 30 minutes before starting the webinar.</div>'
+        + '<div class="flex justify-end pt-1"><button type="button" onclick="window.closeWebinarModal()" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;">Done</button></div>';
+      return;
+    }
+    if (!wbState.selectedDate) wbState.selectedDate = s.min_date_ist || s.today_ist || '';
+    body.innerHTML = '<div id="wbAlertBox" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>'
+      + '<div class="rounded-2xl p-3.5 space-y-1" style="background:#eef2ff;border:1px solid #c7d2fe;">'
+      + '<div class="font-black text-xs" style="color:#312e81;">1-on-1 Live Walkthrough Included With Your ' + wbEsc(String(s.plan_tier || 'plus').toUpperCase()) + ' Plan</div>'
+      + '<p class="text-[11px] leading-snug" style="color:#4338ca;">Book 1 live in-depth onboarding session with a Zephyr representative. Pick your preferred date and IST slot below.</p>'
+      + '</div>'
+      + '<div>'
+      + '<label for="webinarDateInput" class="block text-[11px] font-bold mb-1.5" style="color:#334155;">Select Webinar Date</label>'
+      + '<input id="webinarDateInput" type="date" value="' + wbEsc(wbState.selectedDate) + '" min="' + wbEsc(s.min_date_ist) + '" max="' + wbEsc(s.max_date_ist) + '" onchange="window.onWebinarDateChange(this.value)" class="w-full rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold" style="background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;">'
+      + '</div>'
+      + '<div>'
+      + '<div class="text-[11px] font-bold mb-1.5" style="color:#334155;">Select Time Slot (IST)</div>'
+      + '<div id="webinarSlotGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2">' + renderSlotsMarkup() + '</div>'
+      + '</div>'
+      + '<div class="flex items-center justify-end gap-2 pt-2">'
+      + '<button type="button" onclick="window.closeWebinarModal()" class="px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">Cancel</button>'
+      + '<button type="button" id="wbSubmitBtn" onclick="window.submitWebinarBooking(this)" class="keep-white px-5 py-2.5 rounded-xl text-xs font-black cursor-pointer" style="background:linear-gradient(135deg,#4f46e5,#3730a3);color:#ffffff;">Request Live Webinar Session</button>'
+      + '</div>';
+  };
+
+  window.onWebinarDateChange = function(val) {
+    wbState.selectedDate = String(val || '').slice(0, 10);
+    var grid = document.getElementById('webinarSlotGrid');
+    if (grid) grid.innerHTML = renderSlotsMarkup();
+  };
+
+  window.selectWebinarSlot = function(slot) {
+    wbState.selectedSlot = String(slot || '');
+    var grid = document.getElementById('webinarSlotGrid');
+    if (grid) grid.innerHTML = renderSlotsMarkup();
+  };
+
+  window.openWebinarModal = async function() {
+    var m = document.getElementById('webinarModal');
+    var body = document.getElementById('webinarModalBody');
+    if (!m || !body) return;
+    wbState.confirmationMsg = '';
+    wbState.selectedDate = '';
+    wbState.selectedSlot = '';
+    body.innerHTML = '<div class="py-8 text-center font-semibold" style="color:#475569;">Checking your plan &amp; available IST slots...</div>';
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    try {
+      var hdrs = await getAuthHeaders();
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/webinars/status?user_id=' + encodeURIComponent(uid), { credentials: 'same-origin', headers: hdrs, cache: 'no-store' });
+      var data = await _dashSafeJson(res, 'Could not load webinar availability');
+      wbState.status = data;
+      wbState.selectedDate = data.min_date_ist || data.today_ist || '';
+      window.renderWebinarModalBody();
+    } catch (err) {
+      body.innerHTML = '<div class="rounded-xl p-4 text-xs font-semibold" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;">' + wbEsc(err && err.message ? err.message : 'Unable to load webinar options right now.') + '</div>';
+    }
+  };
+
+  window.closeWebinarModal = function() {
+    var m = document.getElementById('webinarModal');
+    if (!m) return;
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+  };
+
+  window.submitWebinarBooking = async function(btn) {
+    var dVal = (document.getElementById('webinarDateInput') || {}).value || wbState.selectedDate;
+    var slot = wbState.selectedSlot;
+    if (!dVal || !slot) { wbAlert('Please choose a valid date and IST time slot.', true); return; }
+    var orig = btn ? btn.textContent : 'Request Live Webinar Session';
+    if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
+    wbAlert('', false);
+    try {
+      var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      var uid = await _resolveDashAuthUid();
+      var res = await fetch('/api/webinars/book', {
+        method: 'POST', credentials: 'same-origin', headers: hdrs,
+        body: JSON.stringify({ user_id: uid, webinar_date: dVal, time_slot: slot })
+      });
+      var rawTxt = await res.text();
+      var data = null;
+      try { data = rawTxt ? JSON.parse(rawTxt) : {}; } catch (_) { data = {}; }
+      if (res.status === 409 && data && data.existing_booking) {
+        wbState.status.existing_booking = data.existing_booking;
+        wbState.confirmationMsg = data.detail || 'You have already booked your live onboarding webinar.';
+        window.renderWebinarModalBody();
+        return;
+      }
+      if (!res.ok) throw new Error((data && (data.detail || data.message)) || 'Could not book webinar.');
+      wbState.status.existing_booking = data.booking;
+      wbState.confirmationMsg = data.message || 'Webinar link will be sent to your registered email 30 minutes before starting the webinar.';
+      window.renderWebinarModalBody();
+    } catch (err) {
+      wbAlert(err && err.message ? err.message : 'Could not book webinar.', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  };
 })();
 </script>
 </body>

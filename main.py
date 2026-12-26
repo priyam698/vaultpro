@@ -15180,6 +15180,7 @@ from routers.social_links import (
     create_social_links_router,
     parse_active_social_links,
 )
+from routers.webinars import init_webinars_db, create_webinars_router
 from routers.referrals import (
     init_referrals_db,
     create_referrals_router,
@@ -15221,6 +15222,7 @@ init_cart_abandonment_db(get_db)
 init_email_marketing_db(get_db)
 init_social_links_db(get_db)
 init_referrals_db(get_db)
+init_webinars_db(get_db)
 
 _STORE_ROUTER_DEPS = {
     "get_db": get_db,
@@ -15245,6 +15247,7 @@ app.include_router(create_cart_abandonment_router(_STORE_ROUTER_DEPS))
 app.include_router(create_email_marketing_router(_STORE_ROUTER_DEPS))
 app.include_router(create_social_links_router(_STORE_ROUTER_DEPS))
 app.include_router(create_referrals_router(_STORE_ROUTER_DEPS))
+app.include_router(create_webinars_router(_STORE_ROUTER_DEPS))
 
 
 _PERF_INDEXES_LOCK = threading.Lock()
@@ -15484,7 +15487,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
     payload = {
         "quota": {
             "tier": ent["tier"], "effective_gb": ent["effective_gb"],
-            "used_bytes": int(user_dict.get("storage_used_bytes") or 0),
+            "used_bytes": int(user_dict.get("storage_used_bytes") or total_used_bytes or 0),
             "quota_bytes": ent["quota_bytes"], "plan_price": ent["plan_price"],
             "features": ent["features"], "limits": ent["limits"],
             "subscription_end_at": str(user_dict.get("subscription_end_at"))[:19] if user_dict.get("subscription_end_at") else None,
