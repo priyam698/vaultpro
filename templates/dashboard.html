@@ -666,6 +666,31 @@ body {
   <link rel="stylesheet" href="/static/style.css?v=perf14">
   <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   <link rel="stylesheet" href="/static/storefront-theme.css?v=20261225_plansfix">
+  <style>
+    html body.light-theme header.day-dark-nav #navWebinarBtn,
+    html body header.day-dark-nav #navWebinarBtn {
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
+      border: 1px solid #818cf8 !important;
+      color: #ffffff !important;
+      -webkit-text-fill-color: #ffffff !important;
+      box-shadow: 0 2px 12px -2px rgba(99, 102, 241, 0.45) !important;
+    }
+    html body.light-theme header.day-dark-nav #navWebinarBtn span,
+    html body.light-theme header.day-dark-nav #navWebinarBtn svg,
+    html body header.day-dark-nav #navWebinarBtn span,
+    html body header.day-dark-nav #navWebinarBtn svg {
+      color: #ffffff !important;
+      -webkit-text-fill-color: #ffffff !important;
+      stroke: #ffffff !important;
+    }
+    html body.light-theme header.day-dark-nav #navWebinarBtn:hover,
+    html body header.day-dark-nav #navWebinarBtn:hover {
+      background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+      border-color: #a5b4fc !important;
+      color: #ffffff !important;
+      box-shadow: 0 4px 16px -2px rgba(99, 102, 241, 0.65) !important;
+    }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
   {% include '_aurora_bg.html' %}
@@ -1187,7 +1212,7 @@ body {
                 <span>🍄</span> <span>Branding</span>
             </button>
 
-            <button type="button" id="navWebinarBtn" onclick="window.openWebinarModal()" class="text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-400/35 hover:border-indigo-400/60 cursor-pointer">
+            <button type="button" id="navWebinarBtn" onclick="window.openWebinarModal()" class="keep-white text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 cursor-pointer" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); border: 1px solid #818cf8; color: #ffffff;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 <span>Book a Webinar</span>
             </button>
@@ -15045,6 +15070,27 @@ async function rotateSfWebhookSecret() {
     }
     if (s.existing_booking) {
       var b = s.existing_booking;
+      var bStatus = String(b.status || 'scheduled').toLowerCase();
+      var finishMs = b.finish_at_iso ? new Date(b.finish_at_iso).getTime() : NaN;
+      var isFinished = Boolean(b.is_finished) || bStatus === 'finished' || (!isNaN(finishMs) && Date.now() >= finishMs);
+
+      if (isFinished) {
+        body.innerHTML = '<div class="rounded-2xl p-4 space-y-3" style="background:#f8fafc;border:1px solid #cbd5e1;">'
+          + '<div class="flex items-center justify-between gap-2">'
+          + '<span class="text-xs font-black uppercase tracking-wider" style="color:#0f172a;">WEBINAR FINISHED</span>'
+          + '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold" style="background:#e2e8f0;color:#1e293b;border:1px solid #94a3b8;">WEBINAR FINISHED</span>'
+          + '</div>'
+          + '<div class="grid grid-cols-2 gap-3 text-xs">'
+          + '<div><div class="text-[10px] font-bold uppercase" style="color:#475569;">Date</div><div class="font-black text-sm mt-0.5" style="color:#0f172a;">' + wbEsc(b.webinar_date) + '</div></div>'
+          + '<div><div class="text-[10px] font-bold uppercase" style="color:#475569;">Time Slot (IST)</div><div class="font-black text-sm mt-0.5" style="color:#0f172a;">' + wbEsc(b.time_slot) + '</div></div>'
+          + '<div class="col-span-2"><div class="text-[10px] font-bold uppercase" style="color:#475569;">Registered Email</div><div class="font-mono font-bold mt-0.5" style="color:#0f172a;">' + wbEsc(b.merchant_email) + '</div></div>'
+          + '</div>'
+          + '</div>'
+          + '<div class="rounded-xl p-3.5 text-xs font-semibold leading-relaxed" style="background:#ecfdf5;border:1px solid #86efac;color:#065f46;">This live onboarding webinar has finished. Thank you for attending!</div>'
+          + '<div class="flex justify-end pt-1"><button type="button" onclick="window.closeWebinarModal()" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;">Done</button></div>';
+        return;
+      }
+
       var bannerHtml = wbState.confirmationMsg
         ? '<div class="rounded-xl px-3.5 py-2.5 text-xs font-bold" style="background:#ecfdf5;border:1px solid #86efac;color:#065f46;">' + wbEsc(wbState.confirmationMsg) + '</div>'
         : '';
@@ -15061,6 +15107,7 @@ async function rotateSfWebhookSecret() {
         + '</div>'
         + '</div>'
         + '<div class="rounded-xl p-3 text-xs leading-relaxed" style="background:#eef2ff;border:1px solid #c7d2fe;color:#312e81;"><strong>Duration: 45–60 minutes (1-on-1 Live Session)</strong> &bull; Webinar link will be sent to your registered email 30 minutes before starting the webinar.</div>'
+        + '<div id="wbRescheduleNote" class="rounded-xl p-3 text-xs leading-relaxed" style="background:#fffbeb;border:1px solid #fde68a;color:#78350f;"><strong>Note:</strong> If you want to reschedule your webinar, send an email to <a href="mailto:priyamrana069@gmail.com" style="color:#3730a3;font-weight:800;text-decoration:underline;">priyamrana069@gmail.com</a> with all your account details.</div>'
         + '<div class="flex justify-end pt-1"><button type="button" onclick="window.closeWebinarModal()" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;">Done</button></div>';
       return;
     }

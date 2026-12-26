@@ -192,10 +192,49 @@ def validate_webinar_date_and_slot(
     return chosen_date, matched_slot
 
 
-def _serialize_booking(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def compute_booking_window_ist(webinar_date_val: Any, time_slot_raw: Any) -> Tuple[Optional[datetime], Optional[datetime]]:
+    """Computes exact IST start and +2 hour finish timestamps from webinar_date and time_slot."""
+    d_obj: Optional[date] = None
+    if isinstance(webinar_date_val, datetime):
+        d_obj = webinar_date_val.date()
+    elif isinstance(webinar_date_val, date):
+        d_obj = webinar_date_val
+    else:
+        ds = str(webinar_date_val or "").strip()[:10]
+        if ds:
+            try:
+                d_obj = date.fromisoformat(ds)
+            except Exception:
+                d_obj = None
+    if d_obj is None:
+        return None, None
+
+    slot_upper = str(time_slot_raw or "").strip().upper()
+    hh_mm: Optional[Tuple[int, int]] = None
+    for slot_label, pair in SLOT_TIME_MAP.items():
+        if slot_label.upper() == slot_upper:
+            hh_mm = pair
+            break
+    if hh_mm is None:
+        return None, None
+
+    slot_start_ist = datetime(d_obj.year, d_obj.month, d_obj.day, hh_mm[0], hh_mm[1], tzinfo=IST_TZ)
+    finish_at_ist = slot_start_ist + timedelta(hours=2)
+    return slot_start_ist, finish_at_ist
+
+
+def _serialize_booking(row: Optional[Dict[str, Any]], now_override: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
     if not row:
         return None
     wdate = row.get("webinar_date")
+    slot = str(row.get("time_slot") or "")
+    status_val = str(row.get("status") or "scheduled").strip().lower()
+    slot_start_ist, finish_at_ist = compute_booking_window_ist(wdate, slot)
+    now_ist = get_ist_now(now_override)
+    passed_finish = bool(finish_at_ist is not None and now_ist >= finish_at_ist)
+    is_finished = status_val == "finished" or (status_val != "cancelled" and passed_finish)
+    if is_finished and status_val == "scheduled":
+        status_val = "finished"
     return {
         "id": int(row["id"]) if row.get("id") is not None else None,
         "user_id": str(row.get("user_id") or ""),
@@ -205,8 +244,11 @@ def _serialize_booking(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]
         "store_name": str(row.get("store_name") or ""),
         "store_handle": str(row.get("store_handle") or ""),
         "webinar_date": wdate.isoformat() if hasattr(wdate, "isoformat") else str(wdate or "")[:10],
-        "time_slot": str(row.get("time_slot") or ""),
-        "status": str(row.get("status") or "scheduled"),
+        "time_slot": slot,
+        "status": status_val,
+        "is_finished": is_finished,
+        "slot_start_iso": slot_start_ist.isoformat() if slot_start_ist else None,
+        "finish_at_iso": finish_at_ist.isoformat() if finish_at_ist else None,
         "admin_notified": bool(row.get("admin_notified", False)),
         "created_at": str(row.get("created_at") or "")[:19],
     }
@@ -315,6 +357,9 @@ def render_merchant_webinar_email_html(booking: Dict[str, Any]) -> str:
                 <div style="font-size:20px;font-weight:900;color:#065f46;margin-top:4px;">{safe_date} &bull; {safe_slot}</div>
               </div>
               <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#475569;"><strong>Important:</strong> Webinar link will be sent to your registered email (<strong>{safe_email}</strong>) 30 minutes before starting the webinar.</p>
+              <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:12px;line-height:1.6;color:#78350f;">
+                <strong>Note:</strong> If you want to reschedule your webinar, send an email to <a href="mailto:priyamrana069@gmail.com" style="color:#3730a3;font-weight:700;text-decoration:underline;">priyamrana069@gmail.com</a> with all your account details.
+              </div>
             </td>
           </tr>
         </table>
@@ -341,7 +386,7 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
     ident_keys_fn = deps["ident_keys"]
     get_user_entitlements_fn = deps["get_user_entitlements"]
 
-    def _get_existing_booking(cur, ident_keys: List[str]) -> Optional[Dict[str, Any]]:
+    def _get_existing_booking(conn, cur, ident_keys: List[str]) -> Optional[Dict[str, Any]]:
         cur.execute(
             """
             SELECT * FROM webinar_bookings
@@ -353,7 +398,22 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
             (ident_keys,),
         )
         row = _row_to_dict(cur, cur.fetchone())
-        return _serialize_booking(row) if row else None
+        if not row:
+            return None
+
+        cur_status = str(row.get("status") or "scheduled").strip().lower()
+        _, finish_at_ist = compute_booking_window_ist(row.get("webinar_date"), row.get("time_slot"))
+        now_ist = get_ist_now()
+        if cur_status == "scheduled" and finish_at_ist is not None and now_ist >= finish_at_ist:
+            if row.get("id") is not None:
+                cur.execute(
+                    "UPDATE webinar_bookings SET status = 'finished' WHERE id = %s",
+                    (int(row["id"]),),
+                )
+                conn.commit()
+            row["status"] = "finished"
+
+        return _serialize_booking(row, now_override=now_ist)
 
     @router.get("/api/webinars/status")
     def get_webinar_status(request: Request, user_id: Optional[str] = None):
@@ -367,7 +427,7 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
-            existing = _get_existing_booking(cur, ident_keys)
+            existing = _get_existing_booking(conn, cur, ident_keys)
         finally:
             conn.close()
 
@@ -409,7 +469,7 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
         store_handle = ""
         store_name = ""
         try:
-            existing = _get_existing_booking(cur, ident_keys)
+            existing = _get_existing_booking(conn, cur, ident_keys)
             if existing:
                 return JSONResponse(
                     status_code=409,
@@ -465,7 +525,7 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
                 )
             except Exception:
                 conn.rollback()
-                existing_after = _get_existing_booking(cur, ident_keys)
+                existing_after = _get_existing_booking(conn, cur, ident_keys)
                 if existing_after:
                     return JSONResponse(
                         status_code=409,
