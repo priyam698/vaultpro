@@ -19,7 +19,7 @@ import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from services.cart_recovery_worker import is_brevo_configured, send_brevo_recovery_email
@@ -259,6 +259,7 @@ def render_admin_webinar_email_html(booking: Dict[str, Any], live_store_url: str
               <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;padding:14px 16px;margin-bottom:18px;">
                 <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#3730a3;">Requested Session Schedule (IST)</div>
                 <div style="font-size:18px;font-weight:900;color:#0f172a;margin-top:4px;">{safe_date} &bull; {safe_slot}</div>
+                <div style="font-size:12px;font-weight:700;color:#312e81;margin-top:4px;">Duration: 45–60 minutes &bull; 1-on-1 Live Onboarding Session</div>
                 <div style="font-size:12px;color:#4338ca;margin-top:2px;">Send the joining link to <strong>{safe_email}</strong> at least 30 minutes prior.</div>
               </div>
               <table role="presentation" width="100%" cellpadding="6" cellspacing="0" border="0" style="font-size:13px;border-collapse:collapse;">
@@ -308,9 +309,9 @@ def render_merchant_webinar_email_html(booking: Dict[str, Any]) -> str:
           <tr>
             <td style="padding:24px;">
               <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">Hi {safe_name},</p>
-              <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">Your complimentary live onboarding webinar with a Zephyr representative is confirmed for:</p>
+              <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">Your complimentary live onboarding webinar (<strong>45–60 minutes</strong> with a personal Zephyr representative) is confirmed for:</p>
               <div style="background:#ecfdf5;border:1px solid #86efac;border-radius:14px;padding:16px;margin:16px 0;text-align:center;">
-                <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#047857;">Confirmed Schedule</div>
+                <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#047857;">Confirmed Schedule &bull; 45–60 Minutes</div>
                 <div style="font-size:20px;font-weight:900;color:#065f46;margin-top:4px;">{safe_date} &bull; {safe_slot}</div>
               </div>
               <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#475569;"><strong>Important:</strong> Webinar link will be sent to your registered email (<strong>{safe_email}</strong>) 30 minutes before starting the webinar.</p>
@@ -379,7 +380,7 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.post("/api/webinars/book")
-    def book_webinar(request: Request, payload: dict):
+    def book_webinar(request: Request, payload: dict, background_tasks: BackgroundTasks):
         user_dict = resolve_user(request, payload.get("user_id"))
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
@@ -491,7 +492,7 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
         admin_html = render_admin_webinar_email_html(booking_out, live_store_url, req_ts_ist)
         merch_html = render_merchant_webinar_email_html(booking_out)
 
-        # Send admin + merchant notifications safely with short non-hanging wait cap
+        # Dispatch admin + merchant notifications asynchronously via FastAPI BackgroundTasks (instant <200ms response!)
         def _send_emails_worker():
             ok_adm = False
             try:
@@ -499,7 +500,7 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
                     ok_adm, _ = send_brevo_recovery_email(admin_to, subj_admin, admin_html, store_name="Zephyr Onboarding")
                     send_brevo_recovery_email(
                         merchant_email,
-                        f"Webinar Confirmed: {booking_out['webinar_date']} at {matched_slot}",
+                        f"Webinar Confirmed (45–60 min): {booking_out['webinar_date']} at {matched_slot}",
                         merch_html,
                         store_name="Zephyr Onboarding",
                     )
@@ -529,12 +530,11 @@ def create_webinars_router(deps: Dict[str, Any]) -> APIRouter:
                         except Exception:
                             pass
 
-        t = threading.Thread(target=_send_emails_worker, daemon=True)
-        t.start()
-        t.join(timeout=2.5)
+        background_tasks.add_task(_send_emails_worker)
 
         return {
             "ok": True,
+            "duration_label": "45–60 minutes",
             "message": "Webinar link will be sent to your registered email 30 minutes before starting the webinar.",
             "booking": booking_out,
         }

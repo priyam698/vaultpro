@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Zephyr Drive | Cloud Storage & Advanced Studio Workspace</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   
  <!-- Instant Guest Redirect Guard -->
@@ -7144,6 +7145,9 @@ async function saveBrandingPreferences() {
 
     function signOut() {
       try {
+        fetch("/api/auth/logout-cache", { method: "POST", credentials: "same-origin", headers: _getDashAuthHeaders(), keepalive: true }).catch(() => {});
+      } catch (_) {}
+      try {
         Object.keys(sessionStorage).forEach(k => { if (k.startsWith("zephyr_boot_v1:")) sessionStorage.removeItem(k); });
       } catch (_) {}
       localStorage.clear();
@@ -7152,6 +7156,7 @@ async function saveBrandingPreferences() {
     }
     window._applyDashboardBootPayload = function(boot) {
       if (!boot || typeof boot !== "object") return;
+      window._latestBootPayload = boot;
       try {
         if (boot.quota) {
           const data = boot.quota;
@@ -7323,10 +7328,8 @@ async function triggerAppInstall() {
     }
 
     function openPlansModal() {
-        // 1. Fetch & render active subscriptions using unified backend entitlements
-        fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
-            .then(r => { if (!r.ok) return null; return r.json(); })
-            .then(payload => {
+        // 1. Render immediately from cached boot payload (0ms!), then silently refresh in background
+        const renderSubPayload = (payload) => {
                 if (!payload || payload.detail) return;
                 const subs = Array.isArray(payload) ? payload : (payload?.subscriptions || []);
                 const list = document.getElementById("activeSubsList");
@@ -7387,7 +7390,13 @@ async function triggerAppInstall() {
 
                 // Render available plans with 3 TB ceiling check
                 renderAvailablePlans(effectiveGb);
-            });
+        };
+        if (window._latestBootPayload && window._latestBootPayload.user_subscriptions) {
+            try { renderSubPayload(window._latestBootPayload.user_subscriptions); } catch (_) {}
+        }
+        fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`, { credentials: 'same-origin', headers: _getDashAuthHeaders() })
+            .then(r => { if (!r.ok) return null; return r.json(); })
+            .then(payload => { renderSubPayload(payload); });
 
     const modal = document.getElementById("plansModal");
     if (modal) {
@@ -7441,10 +7450,10 @@ function renderAvailablePlans(currentStackedGb) {
         return;
     }
         const plans = [
-            { id: "micro", name: "Zephyr Micro", badge: "Starter Plus", gb: 15, price: "$1.00/mo", priceUsd: 1.80, desc: "Extra lightweight storage for personal archives." },
-            { id: "lite", name: "Zephyr Lite", badge: "Essential", gb: 30, price: "$2.00/mo", priceUsd: 2.50, desc: "Dedicated vault for students & project sharing." },
-            { id: "plus", name: "Zephyr Plus", badge: "Creator", gb: 80, price: "$3.00/mo", priceUsd: 4.50, desc: "High capacity for creators & active teams." },
-            { id: "pro", name: "Zephyr Pro", badge: "Pro Member", gb: 200, price: "$5.00/mo", priceUsd: 7.00, desc: "Complete studio setup with full edge capabilities." }
+            { id: "micro", name: "Zephyr Micro", badge: "Starter Plus", gb: 15, price: "$1.00/mo", priceUsd: 1.80, desc: "Extra lightweight storage for personal archives.", webinarPerk: false },
+            { id: "lite", name: "Zephyr Lite", badge: "Essential", gb: 30, price: "$2.00/mo", priceUsd: 2.50, desc: "Dedicated vault for students & project sharing.", webinarPerk: false },
+            { id: "plus", name: "Zephyr Plus", badge: "Creator", gb: 80, price: "$3.00/mo", priceUsd: 4.50, desc: "High capacity for creators & active teams.", webinarPerk: true },
+            { id: "pro", name: "Zephyr Pro", badge: "Pro Member", gb: 200, price: "$5.00/mo", priceUsd: 7.00, desc: "Complete studio setup with full edge capabilities.", webinarPerk: true }
         ];
 
         // 3 TB Information Title & Grid Container
@@ -7474,6 +7483,7 @@ function renderAvailablePlans(currentStackedGb) {
                                 </div>
                                 <span class="text-[10px] uppercase tracking-wider font-mono font-bold mt-1 block" style="color: #4f46e5 !important;">${p.badge}</span>
                                 <p class="text-[11px] mt-1.5 leading-snug text-slate-600" style="color: #475569 !important;">${p.desc}</p>
+                                ${p.webinarPerk ? `<div class="mt-2 flex items-start gap-1.5 text-[11px] font-semibold" style="color:#4338ca !important;"><span class="font-bold">✓</span><span>1-on-1 Live Onboarding Webinar (45–60 min with personal representative)</span></div>` : ""}
                                 <p class="plans-card-price text-sm font-mono font-extrabold mt-2.5 text-slate-900" style="color: #0f172a !important;">${p.price}</p>
                             </div>
                             <button 
@@ -14950,15 +14960,18 @@ async function rotateSfWebhookSecret() {
 
 <!-- LIVE ONBOARDING WEBINAR BOOKING MODAL (PLUS & PRO) -->
 <div id="webinarModal" class="hidden fixed inset-0 z-[130] items-center justify-center p-4" style="background: rgba(14, 11, 43, 0.58); backdrop-filter: blur(6px);">
-  <div class="w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl" style="background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a;">
-    <div class="px-6 py-4 flex items-center justify-between gap-3" style="background: #0E0B2B; color: #ffffff !important;">
-      <div>
-        <div class="text-[10px] font-mono font-bold uppercase tracking-wider" style="color: #a5b4fc !important;">Plus &amp; Pro Exclusive</div>
-        <h3 class="keep-white text-base font-black mt-0.5" style="color: #ffffff !important;">Book Your Live Onboarding Webinar</h3>
+  <div class="w-full max-w-xl rounded-3xl shadow-2xl flex flex-col overflow-hidden" style="background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a; max-height: 90vh;">
+    <div class="px-6 py-4 flex items-center justify-between gap-3 shrink-0" style="background: #0E0B2B; color: #ffffff !important;">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[10px] font-mono font-bold uppercase tracking-wider" style="color: #a5b4fc !important;">Plus &amp; Pro Exclusive</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold" style="background: rgba(99,102,241,0.28); border: 1px solid rgba(165,180,252,0.45); color: #e0e7ff !important;">Duration: 45 Minutes – 1 Hour &bull; 1-on-1 Live Session</span>
+        </div>
+        <h3 class="keep-white text-base font-black" style="color: #ffffff !important;">Book Your Live Onboarding Webinar</h3>
       </div>
-      <button type="button" onclick="window.closeWebinarModal()" aria-label="Close webinar modal" class="keep-white w-8 h-8 rounded-xl flex items-center justify-center font-bold cursor-pointer" style="background: rgba(255,255,255,0.12); color: #ffffff !important;">&times;</button>
+      <button type="button" onclick="window.closeWebinarModal()" aria-label="Close webinar modal" class="keep-white w-8 h-8 rounded-xl flex items-center justify-center font-bold cursor-pointer shrink-0" style="background: rgba(255,255,255,0.12); color: #ffffff !important;">&times;</button>
     </div>
-    <div id="webinarModalBody" class="p-6 space-y-4 text-xs" style="background: #ffffff; color: #0f172a;">
+    <div id="webinarModalBody" class="p-6 space-y-4 text-xs overflow-y-auto" style="background: #ffffff; color: #0f172a; max-height: calc(90vh - 82px); overflow-y: auto;">
       <div class="py-8 text-center font-semibold" style="color: #475569;">Checking your plan &amp; available IST slots...</div>
     </div>
   </div>
@@ -15047,15 +15060,24 @@ async function rotateSfWebhookSecret() {
         + '<div class="col-span-2"><div class="text-[10px] font-bold uppercase" style="color:#047857;">Registered Email</div><div class="font-mono font-bold mt-0.5" style="color:#0f172a;">' + wbEsc(b.merchant_email) + '</div></div>'
         + '</div>'
         + '</div>'
-        + '<div class="rounded-xl p-3 text-xs leading-relaxed" style="background:#eef2ff;border:1px solid #c7d2fe;color:#312e81;">Webinar link will be sent to your registered email 30 minutes before starting the webinar.</div>'
+        + '<div class="rounded-xl p-3 text-xs leading-relaxed" style="background:#eef2ff;border:1px solid #c7d2fe;color:#312e81;"><strong>Duration: 45–60 minutes (1-on-1 Live Session)</strong> &bull; Webinar link will be sent to your registered email 30 minutes before starting the webinar.</div>'
         + '<div class="flex justify-end pt-1"><button type="button" onclick="window.closeWebinarModal()" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;">Done</button></div>';
       return;
     }
     if (!wbState.selectedDate) wbState.selectedDate = s.min_date_ist || s.today_ist || '';
     body.innerHTML = '<div id="wbAlertBox" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>'
-      + '<div class="rounded-2xl p-3.5 space-y-1" style="background:#eef2ff;border:1px solid #c7d2fe;">'
-      + '<div class="font-black text-xs" style="color:#312e81;">1-on-1 Live Walkthrough Included With Your ' + wbEsc(String(s.plan_tier || 'plus').toUpperCase()) + ' Plan</div>'
-      + '<p class="text-[11px] leading-snug" style="color:#4338ca;">Book 1 live in-depth onboarding session with a Zephyr representative. Pick your preferred date and IST slot below.</p>'
+      + '<div class="rounded-2xl p-3.5 space-y-2" style="background:#eef2ff;border:1px solid #c7d2fe;">'
+      + '<div class="flex flex-wrap items-center justify-between gap-2">'
+      + '<div class="font-black text-xs" style="color:#312e81;">1 Complimentary Live Session Included (' + wbEsc(String(s.plan_tier || 'plus').toUpperCase()) + ')</div>'
+      + '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold" style="background:#ffffff;border:1px solid #c7d2fe;color:#3730a3;">Duration: 45 Minutes – 1 Hour</span>'
+      + '</div>'
+      + '<div class="text-[11px] font-extrabold uppercase tracking-wider pt-1" style="color:#3730a3;">What This Live Webinar Covers</div>'
+      + '<ul class="space-y-1.5 text-[11px] leading-snug" style="color:#1e293b;">'
+      + '<li class="flex items-start gap-1.5"><span style="color:#4f46e5;font-weight:900;">✓</span><span><strong>Dedicated Personal Representative:</strong> Guided live 1-on-1 session with a Zephyr product specialist focused on your business.</span></li>'
+      + '<li class="flex items-start gap-1.5"><span style="color:#4f46e5;font-weight:900;">✓</span><span><strong>Step-by-Step How to Use Zephyr:</strong> Complete walkthrough of Cloud Drive Vault, Zero-Knowledge Transfers, E-Sign, and your 0%-Fee Creator Storefront.</span></li>'
+      + '<li class="flex items-start gap-1.5"><span style="color:#4f46e5;font-weight:900;">✓</span><span><strong>In-Depth Live Feature Setup:</strong> Deep dive into Direct Payouts (Cashfree + PayPal), Custom Branding, Coupons, Upsells &amp; Order Bumps, Cart Abandonment, Email Marketing, Affiliates &amp; Buyer Referrals.</span></li>'
+      + '<li class="flex items-start gap-1.5"><span style="color:#4f46e5;font-weight:900;">✓</span><span><strong>Live Interactive Q&amp;A Session:</strong> Ask anything about your store setup, pricing, workflow automation, or growth strategy and get answers live on the call.</span></li>'
+      + '</ul>'
       + '</div>'
       + '<div>'
       + '<label for="webinarDateInput" class="block text-[11px] font-bold mb-1.5" style="color:#334155;">Select Webinar Date</label>'

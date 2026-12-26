@@ -9,6 +9,7 @@ Security guarantees:
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from collections import OrderedDict
@@ -97,6 +98,19 @@ dashboard_boot_cache = BoundedTTLCache(max_size=1000, default_ttl=45.0)
 # 3. Public storefront/PDP reads, keyed strictly by "s:<handle_lower>" or "p:<handle_lower>:<pid>", 60s TTL
 storefront_read_cache = BoundedTTLCache(max_size=500, default_ttl=60.0)
 
+# 4. Supabase access-token verification cache (keyed by sha256 prefix of token), 120s TTL
+auth_token_cache = BoundedTTLCache(max_size=2000, default_ttl=120.0)
+
+# 5. Active plan cookie cache for GET / (keyed by lowercase email/user_id), 120s TTL
+plan_cookie_cache = BoundedTTLCache(max_size=2000, default_ttl=120.0)
+
+
+def invalidate_auth_token(token: str) -> None:
+    clean = str(token or "").strip()
+    if clean:
+        th = hashlib.sha256(clean.encode("utf-8")).hexdigest()[:24]
+        auth_token_cache.delete(f"sb_user_tok:{th}")
+
 
 def normalize_ident(raw: Any) -> str:
     return str(raw or "").strip().lower()
@@ -120,6 +134,7 @@ def invalidate_user_dashboard(idents: Iterable[Any]) -> int:
         seen.append(norm)
         removed += dashboard_boot_cache.delete_prefix(f"u:{norm}:")
         user_alias_cache.delete(f"alias:{norm}")
+        plan_cookie_cache.delete(f"plan:{norm}")
     return removed
 
 

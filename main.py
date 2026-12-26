@@ -81,6 +81,9 @@ from services.perf_cache import (
     user_alias_cache,
     dashboard_boot_cache,
     storefront_read_cache,
+    auth_token_cache,
+    plan_cookie_cache,
+    invalidate_auth_token,
     user_cache_key,
     invalidate_user_dashboard,
     invalidate_store_handle,
@@ -574,7 +577,7 @@ def get_db():
                 continue
             # Only ping connections idle >=20s (saves 1 full remote Supabase RTT per warm request)
             _ret_at = float(getattr(raw_conn, "_zp_returned_at", 0.0) or 0.0)
-            if _ret_at <= 0.0 or (time.monotonic() - _ret_at) >= 20.0:
+            if _ret_at <= 0.0 or (time.monotonic() - _ret_at) >= 30.0:
                 with raw_conn.cursor() as _ping:
                     _ping.execute("SELECT 1")
                 if not raw_conn.autocommit:
@@ -2519,17 +2522,24 @@ async def index_page(request: Request):
 
     # CRITICAL FIX: Overwrite stale browser cookie with true active plan (offloaded off event loop)
     if user_email:
-        def _lookup_plan(email: str) -> str:
-            conn = get_db()
+        _pc_key = f"plan:{user_email.strip().lower()}"
+        _cached_plan = plan_cookie_cache.get(_pc_key)
+        if _cached_plan is not None:
+            if (request.cookies.get("plan") or "").lower() != _cached_plan:
+                response.set_cookie(key="plan", value=_cached_plan, max_age=2592000)
+        else:
+            def _lookup_plan(email: str) -> str:
+                conn = get_db()
+                try:
+                    return get_highest_active_plan(email, conn)
+                finally:
+                    conn.close()
             try:
-                return get_highest_active_plan(email, conn)
-            finally:
-                conn.close()
-        try:
-            true_active_plan = await asyncio.to_thread(_lookup_plan, user_email)
-            response.set_cookie(key="plan", value=true_active_plan, max_age=2592000)
-        except Exception:
-            pass
+                true_active_plan = await asyncio.to_thread(_lookup_plan, user_email)
+                plan_cookie_cache.set(_pc_key, true_active_plan, ttl_seconds=120.0)
+                response.set_cookie(key="plan", value=true_active_plan, max_age=2592000)
+            except Exception:
+                pass
 
     return response
 
@@ -2664,7 +2674,9 @@ async def about_page(request: Request):
 
 @app.get("/pricing", response_class=HTMLResponse)
 async def pricing_page(request: Request):
-    return render_template("pricing.html", request)
+    resp = render_template("pricing.html", request)
+    resp.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
+    return resp
 
 @app.get("/branding", response_class=HTMLResponse)
 async def branding_page(request: Request):
@@ -10473,23 +10485,60 @@ def _extract_bearer_token(request: Request) -> str:
     return ""
 
 
+def _verify_supabase_jwt_locally(token: str) -> Optional[dict]:
+    """0ms local HS256 JWT verification when SUPABASE_JWT_SECRET is configured."""
+    secret = os.getenv("SUPABASE_JWT_SECRET", "").strip()
+    if not secret:
+        return None
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        def _b64dec(s: str) -> bytes:
+            pad = "=" * ((4 - len(s) % 4) % 4)
+            return base64.urlsafe_b64decode(s + pad)
+        hdr = json.loads(_b64dec(parts[0]).decode("utf-8", errors="ignore") or "{}")
+        if str(hdr.get("alg") or "").upper() != "HS256":
+            return None
+        signing_input = f"{parts[0]}.{parts[1]}".encode("ascii")
+        expected_sig = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
+        actual_sig = _b64dec(parts[2])
+        if not hmac.compare_digest(expected_sig, actual_sig):
+            return None
+        claims = json.loads(_b64dec(parts[1]).decode("utf-8", errors="ignore") or "{}")
+        exp = float(claims.get("exp") or 0)
+        if exp and exp < time.time():
+            return None
+        sb_uid = str(claims.get("sub") or "").strip().lower()
+        sb_email = str(claims.get("email") or "").strip().lower()
+        if sb_uid or sb_email:
+            return {"ok": True, "id": sb_uid, "email": sb_email}
+    except Exception:
+        return None
+    return None
+
 def _verify_supabase_access_token(token: str) -> Optional[dict]:
     """
-    Verifies a Supabase access token against /auth/v1/user (cached 120s in-memory by token hash).
+    Verifies a Supabase access token via local HS256 JWT check (0ms) or bounded /auth/v1/user cache (120s TTL).
     Returns {"id": "<uuid>", "email": "<lowercase_email>"} on success, else None.
     """
     clean_tok = (token or "").strip()
     if not clean_tok or len(clean_tok) < 20:
         return None
+    cache_key = f"sb_user_tok:{hashlib.sha256(clean_tok.encode('utf-8')).hexdigest()[:24]}"
+    cached = auth_token_cache.get(cache_key)
+    if cached is not None:
+        return cached if cached.get("ok") else None
+
+    local_info = _verify_supabase_jwt_locally(clean_tok)
+    if local_info:
+        auth_token_cache.set(cache_key, local_info, ttl_seconds=120.0)
+        return local_info
+
     sb_url = (SUPABASE_URL or os.getenv("SUPABASE_URL", "")).strip().rstrip("/")
     sb_key = (SUPABASE_ANON_KEY or os.getenv("SUPABASE_ANON_KEY", "")).strip()
     if not sb_url or not sb_key:
         return None
-
-    cache_key = f"sb_user_tok:{hashlib.sha256(clean_tok.encode('utf-8')).hexdigest()[:24]}"
-    cached = _ttl_cache_get(cache_key)
-    if cached is not None:
-        return cached if cached.get("ok") else None
 
     try:
         req = urllib.request.Request(
@@ -10501,18 +10550,28 @@ def _verify_supabase_access_token(token: str) -> Optional[dict]:
             },
             method="GET",
         )
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=3) as resp:
             data = json.loads(resp.read().decode("utf-8", errors="ignore") or "{}")
             sb_uid = str(data.get("id") or "").strip().lower()
             sb_email = str(data.get("email") or "").strip().lower()
             if sb_uid or sb_email:
                 info = {"ok": True, "id": sb_uid, "email": sb_email}
-                _ttl_cache_set(cache_key, info, ttl_seconds=120.0)
+                auth_token_cache.set(cache_key, info, ttl_seconds=120.0)
                 return info
     except Exception as _sb_err:
-        _ttl_cache_set(cache_key, {"ok": False}, ttl_seconds=20.0)
+        auth_token_cache.set(cache_key, {"ok": False}, ttl_seconds=20.0)
         print(f"[SUPABASE TOKEN WARN] /auth/v1/user verification failed: {type(_sb_err).__name__}", flush=True)
     return None
+
+@app.post("/api/auth/logout-cache")
+def clear_auth_token_cache(request: Request):
+    tok = _extract_bearer_token(request)
+    if tok:
+        invalidate_auth_token(tok)
+    em = _get_session_email(request)
+    if em:
+        invalidate_user_dashboard([em])
+    return {"ok": True}
 
 
 def _resolve_authenticated_store_user(request: Request, explicit_user_id: Optional[str] = None) -> dict:
