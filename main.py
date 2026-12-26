@@ -77,6 +77,15 @@ except Exception:
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
+from services.perf_cache import (
+    user_alias_cache,
+    dashboard_boot_cache,
+    storefront_read_cache,
+    user_cache_key,
+    invalidate_user_dashboard,
+    invalidate_store_handle,
+    format_server_timing,
+)
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
@@ -148,7 +157,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response: Response = await call_next(request)
         _dur_ms = round((time.perf_counter() - _t0) * 1000.0, 2)
         path = request.url.path
-        response.headers["Server-Timing"] = f"app;dur={_dur_ms}"
+        _existing_st = response.headers.get("Server-Timing", "")
+        response.headers["Server-Timing"] = f"{_existing_st}, app;dur={_dur_ms}" if _existing_st else f"app;dur={_dur_ms}"
         response.headers["X-Response-Time-ms"] = str(_dur_ms)
         response.headers["X-Process-Time-Ms"] = str(_dur_ms)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -464,7 +474,7 @@ def _init_db_pool():
         conn_str = _normalized_db_url()
         # Compatible with Supabase Transaction Pooler (port 6543, no server-side prepared statements)
         _pool_min = max(1, int(os.getenv("DB_POOL_MIN", "2")))
-        _pool_max = max(_pool_min + 2, int(os.getenv("DB_POOL_MAX", "20")))
+        _pool_max = max(_pool_min + 2, int(os.getenv("DB_POOL_MAX", "30")))
         _DB_POOL = pg_pool.ThreadedConnectionPool(
             minconn=_pool_min,
             maxconn=_pool_max,
@@ -523,6 +533,8 @@ class _PooledConnection:
         except Exception:
             is_dead = True
         try:
+            if not is_dead:
+                setattr(raw, "_zp_returned_at", time.monotonic())
             pool_ref.putconn(raw, close=is_dead)
         except Exception:
             try:
@@ -560,11 +572,13 @@ def get_db():
             if raw_conn.closed:
                 pool_ref.putconn(raw_conn, close=True)
                 continue
-            # Lightweight liveness test for dropped idle Supabase connections
-            with raw_conn.cursor() as _ping:
-                _ping.execute("SELECT 1")
-            if not raw_conn.autocommit:
-                raw_conn.rollback()
+            # Only ping connections idle >=20s (saves 1 full remote Supabase RTT per warm request)
+            _ret_at = float(getattr(raw_conn, "_zp_returned_at", 0.0) or 0.0)
+            if _ret_at <= 0.0 or (time.monotonic() - _ret_at) >= 20.0:
+                with raw_conn.cursor() as _ping:
+                    _ping.execute("SELECT 1")
+                if not raw_conn.autocommit:
+                    raw_conn.rollback()
             return _PooledConnection(raw_conn, pool_ref)
         except Exception as conn_err:
             if raw_conn is not None:
@@ -628,12 +642,14 @@ def _invalidate_store_cache_by_handle(handle: Optional[str]):
     clean = str(handle).strip().lstrip("@").lower()
     if clean:
         _ttl_cache_delete(f"storefront:{clean}")
+        invalidate_store_handle(clean)
 
 def _invalidate_store_cache_by_user(user_id: Optional[str], extra_handle: Optional[str] = None):
     if extra_handle:
         _invalidate_store_cache_by_handle(extra_handle)
     if not user_id:
         return
+    invalidate_user_dashboard([user_id])
     try:
         conn = get_db()
         cur = conn.cursor()
@@ -1754,7 +1770,7 @@ def cancel_dodo_gateway_subscription(dodo_sub_id: str) -> bool:
             return False
 
 @app.get("/api/user-subscriptions")
-async def get_user_subscriptions(user_id: str):
+def get_user_subscriptions(user_id: str):
     conn = get_db()
     cursor = conn.cursor()
     try:
@@ -1881,6 +1897,7 @@ async def toggle_auto_renew(req: ToggleAutoRenewRequest):
     """, (req.auto_renew, req.subscription_id, req.user_id))
     conn.commit()
     conn.close()
+    invalidate_user_dashboard([req.user_id])
 
     end_dt = sub.get("subscription_end_at") or (datetime.utcnow() + timedelta(days=30))
     end_date_str = str(end_dt)[:10]
@@ -1920,7 +1937,7 @@ async def clean_duplicates(user_id: str):
     conn.close()
     return {"status": "success", "message": "Cleaned up 2 duplicate Micro plans. Storage reduced by 30 GB!"}
 @app.get("/api/drive/storage-alert")
-async def get_storage_alert(user_id: str):
+def get_storage_alert(user_id: str):
     conn = get_db()
     cursor = conn.cursor()
     now = datetime.utcnow()
@@ -7524,7 +7541,7 @@ def _recalc_legacy_payout_pointer(cursor, matched_col: str, user_ident: str, rem
 # 1. GET PAYOUT STATUS (MULTI-RAIL + LEGACY COMPAT)
 # ------------------------------------------------------------
 @app.get("/api/payouts/status")
-async def get_multi_rail_payout_status(request: Request, user_id: Optional[str] = None):
+def get_multi_rail_payout_status(request: Request, user_id: Optional[str] = None):
     ident = str(user_id or "").strip()
     if not ident:
         try:
@@ -10419,10 +10436,14 @@ def _user_ident_keys(user_dict: Optional[dict], fallback_ident: str = "") -> Lis
 
 
 def _resolve_user_ident_keys(cursor, raw_ident: str) -> List[str]:
-    """Expands either a Supabase UUID or email into both lowercase keys via the users table."""
+    """Expands either a Supabase UUID or email into both lowercase keys (5-min bounded LRU cache)."""
     clean = str(raw_ident or "").strip()
     if not clean:
         return [""]
+    ckey = f"alias:{clean.lower()}"
+    cached = user_alias_cache.get(ckey)
+    if cached is not None:
+        return list(cached)
     try:
         cursor.execute(
             "SELECT user_id, email FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
@@ -10430,10 +10451,14 @@ def _resolve_user_ident_keys(cursor, raw_ident: str) -> List[str]:
         )
         row = cursor.fetchone()
         if row:
-            return _user_ident_keys(dict(row), clean)
+            keys = _user_ident_keys(dict(row), clean)
+            user_alias_cache.set(ckey, list(keys), ttl_seconds=300.0)
+            return keys
     except Exception:
         pass
-    return [clean.lower()]
+    fallback = [clean.lower()]
+    user_alias_cache.set(ckey, list(fallback), ttl_seconds=60.0)
+    return fallback
 
 
 def _extract_bearer_token(request: Request) -> str:
@@ -15279,6 +15304,224 @@ async def _start_background_cart_recovery():
         )
     start_cart_recovery_worker(get_db, _base_url_fn)
 
+
+
+
+def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tuple:
+    """
+    Single-connection, 3-query consolidated dashboard boot loader (strictly isolated per user_id).
+    Returns (payload, db_ms, total_ms, cache_status).
+    """
+    t0 = time.perf_counter()
+    clean_uid = str(uid or "").strip()
+    if not clean_uid:
+        ent = compute_user_entitlements(None, [])
+        return {
+            "quota": {"tier": ent["tier"], "effective_gb": ent["effective_gb"], "used_bytes": 0, "quota_bytes": ent["quota_bytes"], "plan_price": ent["plan_price"], "features": ent["features"], "limits": ent["limits"], "subscription_end_at": None, "grace_period_end_at": None},
+            "files": [],
+            "storage_alert": {"type": "NORMAL", "message": None},
+            "status": {"connected": False, "payouts_enabled": False, "is_paid_plan": False, "supports_inr": False, "supports_usd": False, "coverage_label": "Setup Needed", "labels": [], "active_names": [], "rails": {"cashfree": {"connected": False, "active": False, "label": "", "details": {}}, "paypal": {"connected": False, "active": False, "label": "", "details": {}}}},
+            "user_subscriptions": {"subscriptions": [], "effective_gb": ent["effective_gb"], "quota_bytes": ent["quota_bytes"], "tier": ent["tier"], "features": ent["features"], "limits": ent["limits"]},
+        }, 0.0, (time.perf_counter() - t0) * 1000.0, "BYPASS"
+
+    ckey = user_cache_key(clean_uid, "boot")
+    if not force_refresh:
+        cached = dashboard_boot_cache.get(ckey)
+        if cached is not None:
+            return cached, 0.0, (time.perf_counter() - t0) * 1000.0, "HIT"
+
+    t_db = time.perf_counter()
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        # Query 1: User profile + payout rails + quota metadata
+        cursor.execute(
+            "SELECT * FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
+            (clean_uid, clean_uid),
+        )
+        user_row = cursor.fetchone()
+        if not user_row:
+            ent = compute_user_entitlements(None, [])
+            payload = {
+                "quota": {"tier": ent["tier"], "effective_gb": ent["effective_gb"], "used_bytes": 0, "quota_bytes": ent["quota_bytes"], "plan_price": ent["plan_price"], "features": ent["features"], "limits": ent["limits"], "subscription_end_at": None, "grace_period_end_at": None},
+                "files": [],
+                "storage_alert": {"type": "NORMAL", "message": None},
+                "status": {"connected": False, "payouts_enabled": False, "is_paid_plan": False, "supports_inr": False, "supports_usd": False, "coverage_label": "Setup Needed", "labels": [], "active_names": [], "rails": {"cashfree": {"connected": False, "active": False, "label": "", "details": {}}, "paypal": {"connected": False, "active": False, "label": "", "details": {}}}},
+                "user_subscriptions": {"subscriptions": [], "effective_gb": ent["effective_gb"], "quota_bytes": ent["quota_bytes"], "tier": ent["tier"], "features": ent["features"], "limits": ent["limits"]},
+            }
+            db_ms = (time.perf_counter() - t_db) * 1000.0
+            dashboard_boot_cache.set(ckey, payload, ttl_seconds=15.0)
+            return payload, db_ms, (time.perf_counter() - t0) * 1000.0, "MISS"
+
+        user_dict = dict(user_row)
+        ident_keys = _user_ident_keys(user_dict, clean_uid)
+        user_alias_cache.set(f"alias:{clean_uid.lower()}", list(ident_keys), ttl_seconds=300.0)
+        if user_dict.get("user_id"):
+            user_alias_cache.set(f"alias:{str(user_dict['user_id']).lower()}", list(ident_keys), ttl_seconds=300.0)
+        if user_dict.get("email"):
+            user_alias_cache.set(f"alias:{str(user_dict['email']).strip().lower()}", list(ident_keys), ttl_seconds=300.0)
+
+        # Query 2: All subscriptions (reused for quota, user_subscriptions, AND storage_alert!)
+        cursor.execute(
+            """
+            SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id, created_at
+            FROM user_subscriptions
+            WHERE LOWER(user_id::text) = ANY(%s)
+            ORDER BY created_at DESC
+            """,
+            (ident_keys,),
+        )
+        subs = [dict(r) for r in (cursor.fetchall() or [])]
+
+        # Query 3: All drive_files (reused for files list AND storage_alert used_bytes!)
+        try:
+            cursor.execute(
+                """
+                SELECT id, filename, file_type, size_bytes, created_at,
+                       COALESCE(is_listed, FALSE) AS is_listed,
+                       product_title, product_description,
+                       COALESCE(category, 'General') AS category,
+                       cover_image_url,
+                       COALESCE(gallery_images_json, '[]') AS gallery_images_json,
+                       COALESCE(price_usd, 0.00) AS price_usd,
+                       COALESCE(price_currency, 'USD') AS price_currency,
+                       base_price,
+                       COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
+                       COALESCE(sort_order, 0) AS sort_order,
+                       COALESCE(product_type, 'file') AS product_type,
+                       platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash
+                FROM drive_files
+                WHERE LOWER(user_id::text) = ANY(%s)
+                ORDER BY created_at DESC
+                """,
+                (ident_keys,),
+            )
+            file_rows = [dict(r) for r in (cursor.fetchall() or [])]
+        except Exception:
+            conn.rollback()
+            cursor.execute(
+                "SELECT id, filename, file_type, size_bytes, created_at FROM drive_files WHERE LOWER(user_id::text) = ANY(%s) ORDER BY created_at DESC",
+                (ident_keys,),
+            )
+            file_rows = [dict(r) for r in (cursor.fetchall() or [])]
+
+        ent = compute_user_entitlements(user_dict, subs)
+        resolved_tier = ent["tier"]
+        resolved_quota = ent["quota_bytes"]
+        if (user_dict.get("tier") or "free").lower() != resolved_tier or int(user_dict.get("storage_quota_bytes") or 0) != resolved_quota:
+            try:
+                cursor.execute(
+                    "UPDATE users SET tier = %s, storage_quota_bytes = %s, grace_period_end_at = NULL WHERE user_id::text = %s::text",
+                    (resolved_tier, resolved_quota, str(user_dict.get("user_id") or clean_uid)),
+                )
+                conn.commit()
+                user_dict["tier"] = resolved_tier
+                user_dict["storage_quota_bytes"] = resolved_quota
+            except Exception:
+                conn.rollback()
+    finally:
+        conn.close()
+    db_ms = (time.perf_counter() - t_db) * 1000.0
+
+    tier_names = {"free": "Free Starter", "micro": "Zephyr Micro", "lite": "Zephyr Lite", "essential": "Zephyr Essential", "plus": "Zephyr Plus", "creator": "Zephyr Creator", "pro": "Zephyr Pro"}
+    now = datetime.utcnow()
+    formatted_subs = []
+    active_quota_sum = 0
+    expired_grace = []
+    for s in subs:
+        end_dt = s.get("subscription_end_at")
+        active = is_sub_active(end_dt)
+        t = str(s.get("tier") or "free").lower()
+        qb = int(s.get("quota_bytes") or 0)
+        if active:
+            active_quota_sum += qb
+        elif end_dt is not None:
+            try:
+                end_naive = end_dt.replace(tzinfo=None) if getattr(end_dt, "tzinfo", None) else end_dt
+                if end_naive <= now and (end_naive + timedelta(days=5)) > now:
+                    expired_grace.append(end_naive)
+            except Exception:
+                pass
+        formatted_subs.append({
+            "id": s.get("id"), "tier": t, "name": tier_names.get(t, t.capitalize()),
+            "gb": round(qb / (1024**3)), "price": float(s.get("price") or 0.0),
+            "auto_renew": (s.get("auto_renew") if s.get("auto_renew") is not None else True) if active else False,
+            "is_active": active, "subscription_end_at": str(end_dt)[:19] if end_dt else "Active",
+        })
+
+    files_out = [
+        {
+            "id": str(f["id"]), "filename": f["filename"] or "Untitled", "file_type": f["file_type"] or "Unknown",
+            "size_bytes": int(f.get("size_bytes") or 0), "size_mb": round(int(f.get("size_bytes") or 0) / (1024 * 1024), 2),
+            "created_at": str(f.get("created_at") or "")[:19], "is_listed": bool(f.get("is_listed", False)),
+            "product_title": f.get("product_title") or "", "product_description": f.get("product_description") or "",
+            "category": f.get("category") or "General", "cover_image_url": f.get("cover_image_url") or "",
+            "gallery_images": _parse_gallery_images(f.get("gallery_images_json")),
+            "price_usd": float(f.get("price_usd") or 0.0), "price_currency": str(f.get("price_currency") or "USD").upper(),
+            "base_price": float(f["base_price"]) if f.get("base_price") is not None else float(f.get("price_usd") or 0.0),
+            "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)), "sort_order": int(f.get("sort_order") or 0),
+            "product_type": str(f.get("product_type") or "file").strip().lower(),
+            "platform_tags": str(f.get("platform_tags") or "").strip(), "version_label": str(f.get("version_label") or "").strip(),
+            "delivery_access_url": str(f.get("delivery_access_url") or "").strip(),
+            "delivery_notes": str(f.get("delivery_notes") or "").strip(), "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
+        }
+        for f in file_rows
+    ]
+
+    total_used_bytes = sum(int(f.get("size_bytes") or 0) for f in file_rows)
+    alert_quota = active_quota_sum if active_quota_sum > 0 else 5368709120
+    excess_bytes = max(0, total_used_bytes - alert_quota)
+    if expired_grace and excess_bytes > 0:
+        first_expiry = min(expired_grace)
+        purge_date = (first_expiry + timedelta(days=5)).strftime("%Y-%m-%d")
+        days_left = max(1, (first_expiry + timedelta(days=5) - now).days)
+        alert_obj = {"type": "EXPIRATION_WARNING", "message": f"Storage Alert: Your plan has expired with {round(excess_bytes / (1024**3), 1)} GB excess data. Files will be deleted on {purge_date} ({days_left} days left) unless upgraded!"}
+    elif total_used_bytes >= alert_quota and alert_quota > 0:
+        alert_obj = {"type": "STORAGE_FULL", "message": "Storage Full! You have reached your storage limit. Upgrade your plan to upload more files."}
+    else:
+        alert_obj = {"type": "NORMAL", "message": None}
+
+    payload = {
+        "quota": {
+            "tier": ent["tier"], "effective_gb": ent["effective_gb"],
+            "used_bytes": int(user_dict.get("storage_used_bytes") or 0),
+            "quota_bytes": ent["quota_bytes"], "plan_price": ent["plan_price"],
+            "features": ent["features"], "limits": ent["limits"],
+            "subscription_end_at": str(user_dict.get("subscription_end_at"))[:19] if user_dict.get("subscription_end_at") else None,
+            "grace_period_end_at": str(user_dict.get("grace_period_end_at"))[:19] if user_dict.get("grace_period_end_at") else None,
+        },
+        "files": files_out,
+        "storage_alert": alert_obj,
+        "status": _build_payout_rails_public_payload(user_dict),
+        "user_subscriptions": {
+            "subscriptions": formatted_subs, "effective_gb": ent["effective_gb"],
+            "quota_bytes": ent["quota_bytes"], "tier": ent["tier"],
+            "features": ent["features"], "limits": ent["limits"],
+        },
+    }
+
+    # Strictly namespace cache entries by verified user_id / email only (never shared across users)
+    for _ik in ident_keys:
+        if _ik:
+            dashboard_boot_cache.set(user_cache_key(_ik, "boot"), payload, ttl_seconds=45.0)
+    dashboard_boot_cache.set(ckey, payload, ttl_seconds=45.0)
+    return payload, db_ms, (time.perf_counter() - t0) * 1000.0, "MISS"
+
+
+@app.get("/api/dashboard/boot")
+def get_dashboard_boot(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    ident = str(user_id or "").strip()
+    if not ident:
+        try:
+            _u = _resolve_authenticated_store_user(request, None)
+            ident = str(_u.get("user_id") or _u.get("email") or "").strip()
+        except Exception:
+            ident = ""
+    payload, db_ms, total_ms, cache_st = _build_dashboard_boot_payload(ident, force_refresh=bool(refresh))
+    response.headers["Server-Timing"] = format_server_timing(db_ms, total_ms, cache_st)
+    response.headers["X-Process-Time-Ms"] = f"{total_ms:.2f}"
+    response.headers["Cache-Control"] = "private, no-store"
+    return payload
 
 @app.get("/store-setup", response_class=HTMLResponse)
 async def store_setup_redirect():

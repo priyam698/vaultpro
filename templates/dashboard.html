@@ -7135,13 +7135,82 @@ async function saveBrandingPreferences() {
     }
 
     function signOut() {
+      try {
+        Object.keys(sessionStorage).forEach(k => { if (k.startsWith("zephyr_boot_v1:")) sessionStorage.removeItem(k); });
+      } catch (_) {}
       localStorage.clear();
       sessionStorage.clear();
       window.location.href = "/auth";
     }
-    loadDriveData();
-    // Auto-sync unified backend entitlements (single source of truth, zero double-counting)
-    fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
+    window._applyDashboardBootPayload = function(boot) {
+      if (!boot || typeof boot !== "object") return;
+      try {
+        if (boot.quota) {
+          const data = boot.quota;
+          const apiTier = (data.tier || "free").toLowerCase();
+          const serverQuotaBytes = Number(data.quota_bytes || 0);
+          const serverEffGb = Number(data.effective_gb || 0) || (serverQuotaBytes > 0 ? Math.round(serverQuotaBytes / (1024**3)) : 5);
+          currentAccountQuotaBytes = serverQuotaBytes > 0 ? serverQuotaBytes : (serverEffGb * 1024**3);
+          window._latestEffectiveGb = Math.min(3000, Math.max(5, serverEffGb));
+          window.currentUsedBytes = Number(data.used_bytes || 0);
+          if (typeof _syncDashboardTierBadges === "function") _syncDashboardTierBadges(apiTier);
+          if (typeof applyPlanFeatureLocks === "function" && data.features) applyPlanFeatureLocks(data.features, data.limits, apiTier);
+          if (typeof updateDashboardVaultDisplay === "function") updateDashboardVaultDisplay(window._latestEffectiveGb);
+        }
+        if (Array.isArray(boot.files)) {
+          allFiles = boot.files;
+          if (typeof renderFiles === "function") renderFiles(allFiles);
+        }
+        if (boot.storage_alert) {
+          const banner = document.getElementById("storageAlertBanner");
+          const bannerText = document.getElementById("storageAlertText");
+          if (boot.storage_alert.message && banner && bannerText) {
+            bannerText.innerText = boot.storage_alert.message;
+            banner.classList.remove("hidden");
+          } else if (banner) {
+            banner.classList.add("hidden");
+          }
+        }
+        if (boot.status && typeof renderMultiRailPayoutCard === "function") {
+          renderMultiRailPayoutCard(boot.status);
+        }
+      } catch (applyErr) { console.warn("Boot apply notice:", applyErr); }
+    };
+    window.loadDashboardBoot = async function(forceRefresh) {
+      const uid = currentUserId || localStorage.getItem("user_email") || "";
+      if (!uid) { loadDriveData(); return; }
+      const cacheKey = "zephyr_boot_v1:" + uid.toLowerCase();
+      if (!forceRefresh) {
+        try {
+          const raw = sessionStorage.getItem(cacheKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.ts && (Date.now() - parsed.ts) < 60000 && parsed.data) {
+              window._applyDashboardBootPayload(parsed.data);
+            }
+          }
+        } catch (_) {}
+      }
+      try {
+        const qs = forceRefresh ? "&refresh=1" : "";
+        const res = await fetch(`/api/dashboard/boot?user_id=${encodeURIComponent(uid)}${qs}`, { credentials: "same-origin", headers: _getDashAuthHeaders() });
+        if (res.ok) {
+          const boot = await res.json();
+          if (boot && boot.quota) {
+            window._zephyrBootHydrated = true;
+            window._applyDashboardBootPayload(boot);
+            try { sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: boot })); } catch (_) {}
+            return boot;
+          }
+        }
+      } catch (_) {}
+      // Clean fallback to legacy endpoints if boot route is unavailable
+      loadDriveData();
+      return null;
+    };
+    window._zephyrBootPromise = window.loadDashboardBoot(false);
+    // Legacy fallback entitlement sync skipped when consolidated boot succeeded
+    if (false) fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
         .then(r => { if (!r.ok) return null; return r.json(); })
         .then(payload => {
             if (!payload || payload.detail) return;
@@ -7515,7 +7584,7 @@ function renderAvailablePlans(currentStackedGb) {
     }
 }
 // Check storage capacity and grace period status on page load
-document.addEventListener("DOMContentLoaded", checkAccountStorageStatus);
+document.addEventListener("DOMContentLoaded", () => { if (!window._zephyrBootHydrated && !window._zephyrBootPromise) checkAccountStorageStatus(); });
 
 async function checkAccountStorageStatus() {
     try {
@@ -7646,7 +7715,7 @@ async function checkAccountStorageStatus() {
           }
         });
 
-        window.addEventListener('DOMContentLoaded', checkBankLinkState);
+        window.addEventListener('DOMContentLoaded', () => { if (!window._zephyrBootHydrated && !window._zephyrBootPromise) checkBankLinkState(); });
         checkBankLinkState();
       })();
     </script>

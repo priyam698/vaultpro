@@ -1805,6 +1805,21 @@
       } catch (_) {}
     }
 
+    // Cached-Promise lazy external SDK loader (loads payment SDKs strictly on demand)
+    const _extScriptPromises = Object.create(null);
+    window._loadExternalScriptOnce = function(src) {
+      if (_extScriptPromises[src]) return _extScriptPromises[src];
+      _extScriptPromises[src] = new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.async = true;
+        el.onload = () => resolve(true);
+        el.onerror = () => { delete _extScriptPromises[src]; reject(new Error('Failed to load ' + src)); };
+        document.head.appendChild(el);
+      });
+      return _extScriptPromises[src];
+    };
+
     window.addEventListener('DOMContentLoaded', () => {
       captureAndTrackBref();
     });
