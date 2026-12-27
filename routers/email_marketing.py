@@ -576,6 +576,14 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     get_db = deps["get_db"]
     resolve_user = deps["resolve_user"]
     ident_keys_fn = deps["ident_keys"]
+    require_feature_fn = deps.get("require_feature")
+    require_tier_fn = deps.get("require_plan_tier")
+
+    def _require_em(user_dict: dict):
+        if require_feature_fn:
+            require_feature_fn(user_dict["user_id"], "email_marketing", "Email Marketing & Broadcasts")
+        elif require_tier_fn:
+            require_tier_fn(user_dict, "pro", "Email Marketing & Broadcasts")
 
     def _store_ctx(cursor, ident_keys: List[str], user_dict: dict, base_url: str) -> Tuple[str, str, str]:
         cursor.execute(
@@ -623,6 +631,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     def email_marketing_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
+        _require_em(user_dict)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         base = _public_base_url(request)
@@ -740,6 +749,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     ):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
+        _require_em(user_dict)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         flt = str(filter or "all").strip().lower()
         search = str(q or "").strip().lower()
@@ -805,6 +815,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.post("/api/store/email-marketing/subscribers")
     def add_or_import_subscribers(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_em(user_dict)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
 
@@ -869,6 +880,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.post("/api/store/email-marketing/subscribers/{subscriber_id}/status")
     def update_subscriber_status(subscriber_id: int, request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_em(user_dict)
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         new_status = str(payload.get("status") or "").strip().lower()
         if new_status not in ("subscribed", "unsubscribed"):
@@ -896,6 +908,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.delete("/api/store/email-marketing/subscribers/{subscriber_id}")
     def delete_subscriber(subscriber_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
+        _require_em(user_dict)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
         cur = conn.cursor()
@@ -914,6 +927,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.get("/api/store/email-marketing/subscribers/export.csv")
     def export_subscribers_csv(request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
+        _require_em(user_dict)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
         cur = conn.cursor()
@@ -946,6 +960,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.post("/api/store/email-marketing/campaigns")
     def save_campaign_draft(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_em(user_dict)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
 
@@ -1023,6 +1038,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.post("/api/store/email-marketing/campaigns/preview-count")
     def preview_segment_count(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_em(user_dict)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         seg = str(payload.get("segment_type") or "all_subscribers").strip().lower()
@@ -1175,6 +1191,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.delete("/api/store/email-marketing/campaigns/{campaign_id}")
     def delete_campaign(campaign_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
+        _require_em(user_dict)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()
         cur = conn.cursor()

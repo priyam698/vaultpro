@@ -512,7 +512,15 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
     get_db = deps["get_db"]
     resolve_user = deps["resolve_user"]
     ident_keys_fn = deps["ident_keys"]
+    require_feature_fn = deps.get("require_feature")
+    require_tier_fn = deps.get("require_plan_tier")
     get_rates_fn = deps.get("get_currency_rates") or (lambda: {"USD": 1.0, "INR": 84.0})
+
+    def _require_upsells(user_dict: dict):
+        if require_feature_fn:
+            require_feature_fn(user_dict["user_id"], "upsells", "Upsells & Order Bumps")
+        elif require_tier_fn:
+            require_tier_fn(user_dict, "pro", "Upsells & Order Bumps")
 
     def _expand_upsell_ident_keys(cur, base_keys: List[str]) -> List[str]:
         keys = []
@@ -609,6 +617,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
     def list_creator_upsells(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
+        _require_upsells(user_dict)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         rates = get_rates_fn()
 
@@ -711,6 +720,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
     @router.post("/api/store/upsells")
     def create_creator_upsell(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_upsells(user_dict)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         rates = get_rates_fn()
@@ -757,6 +767,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
     @router.patch("/api/store/upsells/{offer_id}")
     def update_creator_upsell(offer_id: int, request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_upsells(user_dict)
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
         rates = get_rates_fn()
 
@@ -816,6 +827,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
     @router.delete("/api/store/upsells/{offer_id}")
     def delete_creator_upsell(offer_id: int, request: Request, user_id: Optional[str] = None):
         user_dict = resolve_user(request, user_id)
+        _require_upsells(user_dict)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
 
         conn = get_db()

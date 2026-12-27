@@ -141,15 +141,23 @@ def _resolve_api_key_creator(
     _check_rate_limit(candidate_hash)
 
     plan_tier = "free"
+    ent_features = {}
     if get_entitlements_fn:
         try:
             ent = get_entitlements_fn(str(user_row.get("user_id") or ""))
             if ent and ent.get("tier"):
                 plan_tier = str(ent["tier"]).lower()
+                ent_features = dict(ent.get("features") or {})
         except Exception:
             plan_tier = str(user_row.get("tier") or "free").lower()
     else:
         plan_tier = str(user_row.get("tier") or "free").lower()
+
+    if ent_features and not ent_features.get("developer_api", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Developer API & MCP Store Endpoint require Zephyr PRO.",
+        )
 
     return {
         "user_id": str(user_row.get("user_id") or matched_row["user_id"]),

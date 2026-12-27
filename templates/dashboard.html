@@ -1216,7 +1216,7 @@ body {
           <span class="font-black text-2xl tracking-tight">Zephyr</span>
         </a>
         <span class="badge-drive text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Drive</span>
-        <span id="tierBadge" class="badge-pro text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">★ PRO</span>
+        <span id="tierBadge" class="badge-pro text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">...</span>
       </div>
 
     <!-- Header Actions Group -->
@@ -1263,7 +1263,7 @@ body {
         <div>
           <div class="flex items-center justify-between text-xs font-bold">
             <span class="text-slate-400">Vault Capacity</span>
-            <span id="tierPill" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Free Tier</span>
+            <span id="tierPill" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Checking...</span>
           </div>
           <div class="mt-2 flex items-baseline justify-between gap-2 flex-wrap">
             <h2 id="quotaDisplay" class="text-2xl font-black font-mono">0.00 GB / 5.00 GB</h2>
@@ -3927,6 +3927,12 @@ if (document.readyState === 'loading') {
       const brandBtn = document.querySelector('button.btn-branding');
       if (brandBtn && Object.prototype.hasOwnProperty.call(f, 'custom_branding')) {
         brandBtn.title = f.custom_branding ? 'Customize Studio Branding' : 'Requires Zephyr PLUS or higher';
+      }
+      if (window._activeSfView && SF_NAV_FEATURE_MAP[window._activeSfView]) {
+        const curCfg = SF_NAV_FEATURE_MAP[window._activeSfView];
+        if (Object.prototype.hasOwnProperty.call(f, curCfg.key) && !f[curCfg.key] && typeof switchSfView === 'function') {
+          switchSfView('home');
+        }
       }
     }
 
@@ -7036,6 +7042,12 @@ function handleBrandingFile(event, type) {
 }
 
 function openBrandingModal() {
+  if (window.zephyrPlanFeatures && Object.prototype.hasOwnProperty.call(window.zephyrPlanFeatures, 'custom_branding') && !window.zephyrPlanFeatures.custom_branding) {
+    if (typeof openPlansModalForFeature === 'function') {
+      openPlansModalForFeature('Custom Studio Branding requires Zephyr PLUS or higher.', 'PLUS');
+    }
+    return;
+  }
   fetch(`/api/branding/${currentUserId}`)
     .then(r => r.json())
     .then(b => {
@@ -7959,6 +7971,12 @@ function renderAvailablePlans(currentStackedGb) {
     
 
     function openBrandingModal() {
+  if (window.zephyrPlanFeatures && Object.prototype.hasOwnProperty.call(window.zephyrPlanFeatures, 'custom_branding') && !window.zephyrPlanFeatures.custom_branding) {
+    if (typeof openPlansModalForFeature === 'function') {
+      openPlansModalForFeature('Custom Studio Branding requires Zephyr PLUS or higher.', 'PLUS');
+    }
+    return;
+  }
         const modal = document.getElementById("brandingModal");
         if (modal) {
             modal.classList.remove("hidden");
@@ -9343,6 +9361,12 @@ async function loadStorefrontManager(forceRefresh) {
 }
 
 function renderStorefrontManager() {
+  if (sfState && sfState.tier && typeof _syncDashboardTierBadges === 'function') {
+    _syncDashboardTierBadges(sfState.tier);
+  }
+  if (sfState && sfState.features && typeof applyPlanFeatureLocks === 'function') {
+    applyPlanFeatureLocks(sfState.features, sfState.limits, sfState.tier);
+  }
   // Stats
   document.getElementById('sfStatLeads').textContent = sfState.stats?.total_leads ?? 0;
   document.getElementById('sfStatOrders').textContent = sfState.stats?.paid_orders ?? 0;
@@ -12475,6 +12499,9 @@ async function loadStoreAccountSettings(forceRefresh) {
     if (pBadge) pBadge.textContent = `Plan: ${cleanTierName}`;
     const bPlan = document.getElementById('sfSetBillingPlan');
     if (bPlan) bPlan.textContent = cleanTierName;
+    if (data.tier && typeof _syncDashboardTierBadges === 'function') {
+      _syncDashboardTierBadges(data.tier);
+    }
 
     const sHandle = document.getElementById('sfSetStoreHandle');
     if (sHandle) sHandle.textContent = data.store?.handle ? `/store/@${data.store.handle}` : 'Not set yet';

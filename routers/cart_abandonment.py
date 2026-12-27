@@ -231,6 +231,14 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
     get_db = deps["get_db"]
     resolve_user = deps["resolve_user"]
     ident_keys_fn = deps["ident_keys"]
+    require_feature_fn = deps.get("require_feature")
+    require_tier_fn = deps.get("require_plan_tier")
+
+    def _require_ca(user_dict: dict):
+        if require_feature_fn:
+            require_feature_fn(user_dict["user_id"], "cart_abandonment", "Cart Abandonment Recovery")
+        elif require_tier_fn:
+            require_tier_fn(user_dict, "pro", "Cart Abandonment Recovery")
     get_rates_fn = deps.get("get_currency_rates") or (lambda: {"USD": 1.0, "INR": 84.0})
 
     def _load_settings_and_store(cursor, ident_keys: List[str]):
@@ -257,6 +265,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
     ):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
+        _require_ca(user_dict)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         st_filter = str(status or "all").strip().lower()
 
@@ -381,6 +390,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
     @router.put("/api/store/cart-abandonment/settings")
     def save_cart_abandonment_settings(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_ca(user_dict)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
 
@@ -458,6 +468,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
     def send_test_recovery_email(request: Request, payload: dict = None):
         payload = payload or {}
         user_dict = resolve_user(request, payload.get("user_id"))
+        _require_ca(user_dict)
         to_email = str(user_dict.get("email") or "").strip().lower()
         if not to_email or "@" not in to_email:
             raise HTTPException(status_code=400, detail="Your account email could not be determined for test delivery.")
@@ -504,6 +515,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
     @router.post("/api/store/cart-abandonment/carts/{cart_id}/send-now")
     def send_cart_reminder_now(cart_id: int, request: Request):
         user_dict = resolve_user(request, request.query_params.get("user_id"))
+        _require_ca(user_dict)
         ident_keys = ident_keys_fn(user_dict, request.query_params.get("user_id") or "")
         if not is_brevo_configured():
             raise HTTPException(status_code=400, detail="Brevo email service (BREVO_API_KEY) is not configured on the server.")
@@ -576,6 +588,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
     @router.post("/api/store/cart-abandonment/carts/{cart_id}/dismiss")
     def dismiss_abandoned_cart(cart_id: int, request: Request):
         user_dict = resolve_user(request, request.query_params.get("user_id"))
+        _require_ca(user_dict)
         ident_keys = ident_keys_fn(user_dict, request.query_params.get("user_id") or "")
         conn = get_db()
         cur = conn.cursor()

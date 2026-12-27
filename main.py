@@ -4670,7 +4670,12 @@ async def get_branding(user_id: str):
             "brand_bg_url": None,
             "brand_accent_color": "#6366f1"
         }
-    return dict(row)
+    out = dict(row)
+    try:
+        out["tier"] = get_user_entitlements_by_id(user_id)["tier"]
+    except Exception:
+        pass
+    return out
 
 @app.post("/api/branding/update")
 async def update_branding(data: BrandingUpdatePayload):
@@ -9560,7 +9565,7 @@ async def verify_dodo_subscription(request: Request, payload: dict):
                 sub_data,
                 force_active=True,
             )
-            subs_payload = await get_user_subscriptions(result["user_id"])
+            subs_payload = await asyncio.to_thread(get_user_subscriptions, result["user_id"])
             return {
                 "verified": True,
                 "status": "active",
@@ -9626,7 +9631,7 @@ async def sync_dodo_subscriptions(request: Request):
 
     dodo_api_key, dodo_base = _get_dodo_api_config()
     if not dodo_api_key:
-        subs_payload = await get_user_subscriptions(canonical_uid)
+        subs_payload = await asyncio.to_thread(get_user_subscriptions, canonical_uid)
         return {
             "ok": True,
             "synced": 0,
@@ -9638,7 +9643,7 @@ async def sync_dodo_subscriptions(request: Request):
         }
 
     if not user_email or "@" not in user_email:
-        subs_payload = await get_user_subscriptions(canonical_uid)
+        subs_payload = await asyncio.to_thread(get_user_subscriptions, canonical_uid)
         return {
             "ok": True,
             "synced": 0,
@@ -9775,7 +9780,11 @@ async def sync_dodo_subscriptions(request: Request):
         finally:
             conn.close()
 
-    subs_payload = await get_user_subscriptions(canonical_uid)
+    try:
+        invalidate_user_dashboard([canonical_uid, user_email])
+    except Exception:
+        pass
+    subs_payload = await asyncio.to_thread(get_user_subscriptions, canonical_uid)
     return {
         "ok": True,
         "synced": synced_count,
@@ -12183,6 +12192,7 @@ async def update_store_promo(promo_id: int, request: Request, payload: dict):
 @app.patch("/api/store/coupons/{coupon_id}/toggle")
 async def toggle_store_coupon(coupon_id: int, request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    require_feature(user_dict["user_id"], "coupons", "Discounts & Coupons")
     ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
     is_active = bool(payload.get("is_active", True))
 
@@ -12208,6 +12218,7 @@ async def toggle_store_coupon(coupon_id: int, request: Request, payload: dict):
 @app.delete("/api/store/coupons/{coupon_id}")
 async def delete_store_coupon(coupon_id: int, request: Request, user_id: Optional[str] = None):
     user_dict = _resolve_authenticated_store_user(request, user_id)
+    require_feature(user_dict["user_id"], "coupons", "Discounts & Coupons")
     ident_keys = _user_ident_keys(user_dict, user_id or "")
 
     conn = get_db()
@@ -15404,6 +15415,7 @@ _STORE_ROUTER_DEPS = {
     "ident_keys": _user_ident_keys,
     "resolve_tier": resolve_user_tier,
     "get_user_entitlements": get_user_entitlements_by_id,
+    "require_feature": require_feature,
     "has_plan_tier": has_plan_tier,
     "require_plan_tier": require_plan_tier,
     "feature_flags": get_storefront_feature_flags,
@@ -15532,7 +15544,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
             return payload, db_ms, (time.perf_counter() - t0) * 1000.0, "MISS"
 
         user_dict = dict(user_row)
-        ident_keys = _user_ident_keys(user_dict, clean_uid)
+        ident_keys = _resolve_user_ident_keys(cursor, str(user_dict.get("user_id") or clean_uid))
         user_alias_cache.set(f"alias:{clean_uid.lower()}", list(ident_keys), ttl_seconds=300.0)
         if user_dict.get("user_id"):
             user_alias_cache.set(f"alias:{str(user_dict['user_id']).lower()}", list(ident_keys), ttl_seconds=300.0)
