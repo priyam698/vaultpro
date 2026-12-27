@@ -7,7 +7,6 @@ Tables:
 - store_email_campaign_sends: Per-recipient send & open/click tracking records.
 """
 
-from __future__ import annotations
 
 import base64
 import csv
@@ -621,7 +620,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/email-marketing/overview")
-    def email_marketing_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    def email_marketing_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])
@@ -737,7 +736,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         q: str = Query(""),
         product_id: str = Query(""),
         user_id: Optional[str] = None,
-        refresh: int = 0,
+        refresh: Optional[str] = None,
     ):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)

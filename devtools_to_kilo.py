@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-BASE_URL = os.getenv("ZEPHYR_URL", "https://zephyr-drive.onrender.com").rstrip("/")
+BASE_URL = os.getenv("ZEPHYR_URL", "https://zephyr-drive-sg.onrender.com").rstrip("/")
 DEFAULT_ROUTES = [
     "/dashboard",
 ]

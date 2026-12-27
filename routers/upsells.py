@@ -7,7 +7,6 @@ Tables:
 - store_leads_orders migrations: upsell_items_json, bump_offer_ids_json, upsell_offer_id, upsell_conversions_recorded.
 """
 
-from __future__ import annotations
 
 import json
 import threading
@@ -607,7 +606,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/upsells")
-    def list_creator_upsells(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    def list_creator_upsells(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")

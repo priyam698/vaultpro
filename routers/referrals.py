@@ -9,7 +9,6 @@ Tables:
 - store_referral_conversions: Idempotent conversion ledger (UNIQUE(user_id, order_id)) + payout tracking.
 """
 
-from __future__ import annotations
 
 import html
 import re
@@ -836,7 +835,7 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/referrals/overview")
-    def referrals_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    def referrals_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])

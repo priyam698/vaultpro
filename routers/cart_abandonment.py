@@ -8,7 +8,6 @@ Tables:
 - store_leads_orders migration: recovery_token TEXT.
 """
 
-from __future__ import annotations
 
 import json
 import secrets
@@ -254,7 +253,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
         response: Response,
         status: str = Query("all", description="Filter: all|abandoned|reminded|recovered|dismissed"),
         user_id: Optional[str] = None,
-        refresh: int = 0,
+        refresh: Optional[str] = None,
     ):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)

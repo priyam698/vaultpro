@@ -95,7 +95,7 @@ def create_store_onboarding_router(deps: Dict[str, Any]) -> APIRouter:
     invalidate_store_cache = deps.get("invalidate_store_cache")
 
     @router.get("/api/store/onboarding")
-    def get_store_onboarding(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    def get_store_onboarding(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])

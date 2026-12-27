@@ -6,7 +6,6 @@ supporting 19 platforms with smart @handle -> canonical https:// URL normalizati
 scheme validation (blocks javascript:, data:, vbscript:, etc.).
 """
 
-from __future__ import annotations
 
 import json
 import re
@@ -289,7 +288,7 @@ def create_social_links_router(deps: Dict[str, Any]) -> APIRouter:
     invalidate_store_cache = deps["invalidate_store_cache"]
 
     @router.get("/api/store/social-links")
-    def get_store_social_links(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    def get_store_social_links(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")

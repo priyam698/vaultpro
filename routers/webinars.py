@@ -10,7 +10,6 @@ Features:
 - Full-detail HTML Brevo notifications to Admin and registered Merchant.
 """
 
-from __future__ import annotations
 
 import html
 import os

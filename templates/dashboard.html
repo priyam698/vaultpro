@@ -4016,12 +4016,63 @@ if (document.readyState === 'loading') {
       return currentUserId || localStorage.getItem('user_email') || '';
     }
 
+    window.extractApiError = function(errOrData, fallback = 'Request failed') {
+      try {
+        if (!errOrData) return fallback;
+        if (typeof errOrData === 'string') return errOrData.trim() || fallback;
+        if (errOrData instanceof Error) {
+          const m = String(errOrData.message || '').trim();
+          return (m && m !== '[object Object]') ? m : fallback;
+        }
+        if (Array.isArray(errOrData)) {
+          const parts = errOrData.map(e => window.extractApiError(e, '')).filter(Boolean);
+          return parts.length ? parts.join('; ') : fallback;
+        }
+        if (typeof errOrData === 'object') {
+          if (errOrData.detail !== undefined) {
+            if (Array.isArray(errOrData.detail)) {
+              const items = errOrData.detail.map(item => {
+                if (typeof item === 'string') return item;
+                if (item && typeof item === 'object') {
+                  const loc = Array.isArray(item.loc) ? item.loc.slice(1).join('.') : '';
+                  const msg = item.msg || item.message || JSON.stringify(item);
+                  return loc ? `${loc}: ${msg}` : String(msg);
+                }
+                return String(item || '');
+              }).filter(Boolean);
+              if (items.length) return items.join('; ');
+            } else {
+              const d = window.extractApiError(errOrData.detail, '');
+              if (d) return d;
+            }
+          }
+          if (errOrData.message !== undefined) {
+            const m = window.extractApiError(errOrData.message, '');
+            if (m) return m;
+          }
+          if (errOrData.error !== undefined) {
+            const er = window.extractApiError(errOrData.error, '');
+            if (er) return er;
+          }
+          if (errOrData.msg !== undefined) {
+            const ms = window.extractApiError(errOrData.msg, '');
+            if (ms) return ms;
+          }
+          const s = JSON.stringify(errOrData);
+          if (s && s !== '{}' && s !== '[]') return s.slice(0, 240);
+        }
+      } catch (_) {}
+      return fallback;
+    };
+
     async function _dashSafeJson(res, fallbackMsg = 'Request failed') {
       const raw = await res.text();
       let data = null;
       try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = null; }
       if (!res.ok) {
-        const msg = (data && (data.detail || data.message)) || (raw ? raw.slice(0, 180) : '') || `${fallbackMsg} (HTTP ${res.status})`;
+        const msg = data
+          ? window.extractApiError(data, `${fallbackMsg} (HTTP ${res.status})`)
+          : ((raw ? raw.slice(0, 180) : '') || `${fallbackMsg} (HTTP ${res.status})`);
         throw new Error(msg);
       }
       if (data === null) throw new Error(`${fallbackMsg}: invalid server response`);
@@ -4091,7 +4142,7 @@ if (document.readyState === 'loading') {
         succeeded = true;
         return out;
       } catch (err) {
-        var errMsg = (err && err.message) ? err.message : 'Refresh failed. Please try again.';
+        var errMsg = window.extractApiError(err, 'Refresh failed. Please try again.');
         window.showDashboardRefreshToast(errMsg, true);
         return null;
       } finally {
@@ -10004,7 +10055,14 @@ window.loadStoreAffiliates = async function(forceRefresh, showNotice, btnEl) {
       try {
         await exec();
       } catch (err) {
-        _affAlert(err && err.message ? err.message : 'Could not load affiliate overview.', true);
+        var b = document.getElementById('sfAffBrevoBadge');
+        if (b && b.textContent && b.textContent.indexOf('Checking') !== -1) {
+          b.textContent = 'Status Unavailable';
+          b.style.background = '#fef2f2';
+          b.style.border = '1px solid #fecaca';
+          b.style.color = '#991b1b';
+        }
+        _affAlert(window.extractApiError(err, 'Could not load affiliate overview.'), true);
         throw err;
       }
     });
@@ -10012,7 +10070,14 @@ window.loadStoreAffiliates = async function(forceRefresh, showNotice, btnEl) {
   try {
     await exec();
   } catch (err) {
-    _affAlert(err && err.message ? err.message : 'Could not load affiliate overview.', true);
+    var b = document.getElementById('sfAffBrevoBadge');
+    if (b && b.textContent && b.textContent.indexOf('Checking') !== -1) {
+      b.textContent = 'Status Unavailable';
+      b.style.background = '#fef2f2';
+      b.style.border = '1px solid #fecaca';
+      b.style.color = '#991b1b';
+    }
+    _affAlert(window.extractApiError(err, 'Could not load affiliate overview.'), true);
   }
 };
 
@@ -13523,7 +13588,7 @@ async function rotateSfWebhookSecret() {
         try {
           await exec();
         } catch (err) {
-          showMsg(err && err.message ? err.message : 'Could not load upsells.', true);
+          showMsg(window.extractApiError(err, 'Could not load upsells.'), true);
           throw err;
         }
       });
@@ -13531,7 +13596,7 @@ async function rotateSfWebhookSecret() {
     try {
       await exec();
     } catch (err) {
-      showMsg(err && err.message ? err.message : 'Could not load upsells.', true);
+      showMsg(window.extractApiError(err, 'Could not load upsells.'), true);
     }
   };
 
@@ -13845,13 +13910,13 @@ async function rotateSfWebhookSecret() {
     };
     if (btnEl && typeof window.runWithRefreshButton === 'function') {
       return window.runWithRefreshButton(btnEl, async function() {
-        try { await exec(); } catch (err) { showMsg(err && err.message ? err.message : 'Could not load cart abandonment.', true); throw err; }
+        try { await exec(); } catch (err) { showMsg(window.extractApiError(err, 'Could not load cart abandonment.'), true); throw err; }
       });
     }
     try {
       await exec();
     } catch (err) {
-      showMsg(err && err.message ? err.message : 'Could not load cart abandonment.', true);
+      showMsg(window.extractApiError(err, 'Could not load cart abandonment.'), true);
     }
   };
 
@@ -14177,13 +14242,13 @@ async function rotateSfWebhookSecret() {
     };
     if (btnEl && typeof window.runWithRefreshButton === 'function') {
       return window.runWithRefreshButton(btnEl, async function() {
-        try { await exec(); } catch (err) { showAlert(err && err.message ? err.message : 'Could not load email marketing.', true); throw err; }
+        try { await exec(); } catch (err) { showAlert(window.extractApiError(err, 'Could not load email marketing.'), true); throw err; }
       });
     }
     try {
       await exec();
     } catch (err) {
-      showAlert(err && err.message ? err.message : 'Could not load email marketing.', true);
+      showAlert(window.extractApiError(err, 'Could not load email marketing.'), true);
     }
   };
 
@@ -15236,13 +15301,13 @@ async function rotateSfWebhookSecret() {
     };
     if (btnEl && typeof window.runWithRefreshButton === 'function') {
       return window.runWithRefreshButton(btnEl, async function() {
-        try { await exec(); } catch (err) { showMsg(err && err.message ? err.message : 'Could not load social links.', true); throw err; }
+        try { await exec(); } catch (err) { showMsg(window.extractApiError(err, 'Could not load social links.'), true); throw err; }
       });
     }
     try {
       await exec();
     } catch (err) {
-      showMsg(err && err.message ? err.message : 'Could not load social links.', true);
+      showMsg(window.extractApiError(err, 'Could not load social links.'), true);
     }
   };
 
@@ -15549,7 +15614,7 @@ async function rotateSfWebhookSecret() {
         try {
           await exec();
         } catch (err) {
-          if (reqId === state.loadSeq) showAlert(err && err.message ? err.message : 'Could not load referrals.', true);
+          if (reqId === state.loadSeq) showAlert(window.extractApiError(err, 'Could not load referrals.'), true);
           throw err;
         }
       });
@@ -15558,7 +15623,7 @@ async function rotateSfWebhookSecret() {
       await exec();
     } catch (err) {
       if (reqId !== state.loadSeq) return;
-      showAlert(err && err.message ? err.message : 'Could not load referrals.', true);
+      showAlert(window.extractApiError(err, 'Could not load referrals.'), true);
     }
   };
 

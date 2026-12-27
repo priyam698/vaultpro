@@ -425,7 +425,7 @@ def install_auto_heal(app: FastAPI) -> AutoHealReporter:
         h.strip().lower()
         for h in os.getenv(
             "AUTO_HEAL_ALLOWED_HOSTS",
-            "zephyr-drive.onrender.com,localhost,127.0.0.1",
+            "zephyr-drive-sg.onrender.com,zephyr-drive.onrender.com,localhost,127.0.0.1",
         ).split(",")
         if h.strip()
     }

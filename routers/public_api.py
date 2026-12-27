@@ -9,7 +9,6 @@ Constant-time hash verification (hmac.compare_digest), per-key rate limiting (42
 and strict multi-tenant scoping to the authenticated creator's user_id.
 """
 
-from __future__ import annotations
 
 import hashlib
 import hmac
@@ -19,7 +18,7 @@ import time
 import urllib.parse
 from collections import deque
 from datetime import datetime
-from typing import Any, Callable, Deque, Dict, List, Optional
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response

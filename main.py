@@ -5311,11 +5311,14 @@ async def delete_signature_request(doc_id: str):
     return {"status": "deleted", "doc_id": doc_id}
 
 # ----------------- Zephyr Drive Storage Engine -----------------
+def _is_refresh_flag(val: Optional[str] = None) -> bool:
+    return str(val or "").strip().lower() in ("1", "true", "yes", "on")
+
 @app.get("/api/quota")
 @app.get("/api/drive/quota")
-async def get_drive_quota(response: Response, user_id: str, refresh: int = 0):
+async def get_drive_quota(response: Response, user_id: str, refresh: Optional[str] = None):
     response.headers["Cache-Control"] = "private, no-store"
-    if refresh:
+    if _is_refresh_flag(refresh):
         invalidate_user_dashboard([user_id])
     def _get_quota_sync(uid: str):
         conn = get_db()
@@ -5387,9 +5390,9 @@ async def get_drive_quota(response: Response, user_id: str, refresh: int = 0):
     return await asyncio.to_thread(_get_quota_sync, user_id)
 
 @app.get("/api/drive/files")
-async def get_drive_files(response: Response, user_id: str, refresh: int = 0):
+async def get_drive_files(response: Response, user_id: str, refresh: Optional[str] = None):
     response.headers["Cache-Control"] = "private, no-store"
-    if refresh and user_id:
+    if _is_refresh_flag(refresh) and user_id:
         invalidate_user_dashboard([user_id])
     if not user_id or user_id.strip() == "":
         return []
@@ -11456,12 +11459,12 @@ def _compute_discounted_usd(base_price: float, coupon: Optional[dict]) -> float:
 
 # ----------------- Storefront Manager APIs (Authenticated & Scoped) -----------------
 @app.get("/api/store/profile")
-async def get_store_profile(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+async def get_store_profile(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
     response.headers["Cache-Control"] = "private, no-store"
     user_dict = _resolve_authenticated_store_user(request, user_id)
     uid = user_dict["user_id"]
     ident_keys = _user_ident_keys(user_dict, user_id or "")
-    if refresh:
+    if _is_refresh_flag(refresh):
         invalidate_user_dashboard(ident_keys)
     ent_live = get_user_entitlements_by_id(uid)
     tier = ent_live["tier"]
@@ -12227,7 +12230,7 @@ async def delete_store_coupon(coupon_id: int, request: Request, user_id: Optiona
 
 
 @app.get("/api/store/ledger")
-async def get_store_ledger(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+async def get_store_ledger(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
     response.headers["Cache-Control"] = "private, no-store"
     user_dict = _resolve_authenticated_store_user(request, user_id)
     ident_keys = _user_ident_keys(user_dict, user_id or "")
@@ -14111,7 +14114,7 @@ def _serialize_tx_row(row: dict, role: str) -> dict:
 
 
 @app.get("/api/transactions")
-async def get_user_transactions(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+async def get_user_transactions(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
     response.headers["Cache-Control"] = "private, no-store"
     user_dict = _resolve_authenticated_store_user(request, user_id)
     uid = str(user_dict.get("user_id") or "").strip()
@@ -15684,7 +15687,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
 
 
 @app.get("/api/dashboard/boot")
-def get_dashboard_boot(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+def get_dashboard_boot(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
     ident = str(user_id or "").strip()
     if not ident:
         try:
@@ -15692,7 +15695,7 @@ def get_dashboard_boot(request: Request, response: Response, user_id: Optional[s
             ident = str(_u.get("user_id") or _u.get("email") or "").strip()
         except Exception:
             ident = ""
-    payload, db_ms, total_ms, cache_st = _build_dashboard_boot_payload(ident, force_refresh=bool(refresh))
+    payload, db_ms, total_ms, cache_st = _build_dashboard_boot_payload(ident, force_refresh=_is_refresh_flag(refresh))
     response.headers["Server-Timing"] = format_server_timing(db_ms, total_ms, cache_st)
     response.headers["X-Process-Time-Ms"] = f"{total_ms:.2f}"
     response.headers["Cache-Control"] = "private, no-store"

@@ -13,7 +13,6 @@ Features:
   startup-only DDL/indexes, perf_cache TTL + instant write invalidation, Brevo via BackgroundTasks.
 """
 
-from __future__ import annotations
 
 import html
 import re
@@ -22,7 +21,7 @@ import threading
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
@@ -936,7 +935,7 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
     # Creator Dashboard Endpoints (Authenticated, Pro-gated, Cached)
     # ------------------------------------------------------------------
     @router.get("/api/store/affiliates/overview")
-    def get_affiliates_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    def get_affiliates_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         _require_pro(user_dict)
@@ -945,7 +944,7 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
         base = _public_base_url(request)
 
         ckey = user_cache_key(uid, "affiliates_overview")
-        if refresh:
+        if str(refresh or "").strip().lower() in ("1", "true", "yes", "on"):
             _invalidate_aff_cache(ident_keys + [uid])
         elif ckey:
             cached = dashboard_boot_cache.get(ckey)
