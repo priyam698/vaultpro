@@ -1775,7 +1775,7 @@ def cancel_dodo_gateway_subscription(dodo_sub_id: str) -> bool:
             return False
 
 @app.get("/api/user-subscriptions")
-def get_user_subscriptions(user_id: str):
+async def get_user_subscriptions(user_id: str):
     conn = get_db()
     cursor = conn.cursor()
     try:
