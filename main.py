@@ -8458,6 +8458,7 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
     conn.rollback()
     cursor = conn.cursor()
     promoted_store_tx = None
+    promoted_aff_order = None
     try:
         cursor.execute(
             """
@@ -8472,17 +8473,20 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
         )
         sess_row = cursor.fetchone()
         # Promote matching pending storefront order atomically (if this escrow session belongs to a storefront purchase)
+        promoted_aff_order = None
         if tx_ref:
             cursor.execute(
                 """
                 UPDATE store_leads_orders
                 SET status = 'paid'
                 WHERE tx_ref = %s AND status = 'pending'
-                RETURNING id, tx_ref, creator_user_id, seller_email, store_handle, store_name, file_id, buyer_email, amount, currency, coupon_code, coupon_counted, gateway, item_title, recovery_token, buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct
+                RETURNING id, tx_ref, creator_user_id, seller_email, store_handle, store_name, file_id, buyer_email, amount, currency, coupon_code, coupon_counted, ref_code, gateway, item_title, recovery_token, buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct
                 """,
                 (tx_ref,),
             )
             newly_paid = cursor.fetchone()
+            if newly_paid and newly_paid.get("ref_code") and not newly_paid.get("buyer_referral_code"):
+                promoted_aff_order = dict(newly_paid)
             if newly_paid:
                 if newly_paid.get("coupon_code") and not newly_paid.get("coupon_counted"):
                     cursor.execute(
@@ -8548,6 +8552,23 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
     finally:
         conn.close()
 
+    if promoted_aff_order:
+        try:
+            _aff_base = (
+                os.getenv("PUBLIC_BASE_URL", "").strip()
+                or os.getenv("APP_URL", "").strip()
+                or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+                or "https://zephyr-drive.onrender.com"
+            )
+            process_affiliate_conversion_for_order(
+                get_db,
+                promoted_aff_order,
+                get_currency_rates_per_usd(),
+                _aff_base,
+                send_email_async=True,
+            )
+        except Exception as _aff_ex:
+            print(f"[AFFILIATE ESCROW NOTICE]: {_aff_ex}", flush=True)
     if promoted_store_tx:
         try:
             threading.Thread(
@@ -9154,10 +9175,33 @@ async def verify_upi_utr_payment(payload: dict):
             (tx_ref, file_id)
         )
         cursor.execute(
-            "UPDATE store_leads_orders SET status = 'paid' WHERE tx_ref = %s AND status = 'pending'",
+            """
+            UPDATE store_leads_orders
+            SET status = 'paid'
+            WHERE tx_ref = %s AND status = 'pending'
+            RETURNING id, tx_ref, creator_user_id, seller_email, store_handle, store_name, file_id, buyer_email, amount, currency, coupon_code, gateway, item_title, ref_code, buyer_referral_code
+            """,
             (tx_ref,)
         )
+        utr_paid_order = cursor.fetchone()
         conn.commit()
+        if utr_paid_order and utr_paid_order.get("ref_code") and not utr_paid_order.get("buyer_referral_code"):
+            try:
+                _utr_base = (
+                    os.getenv("PUBLIC_BASE_URL", "").strip()
+                    or os.getenv("APP_URL", "").strip()
+                    or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+                    or "https://zephyr-drive.onrender.com"
+                )
+                process_affiliate_conversion_for_order(
+                    get_db,
+                    dict(utr_paid_order),
+                    get_currency_rates_per_usd(),
+                    _utr_base,
+                    send_email_async=True,
+                )
+            except Exception:
+                pass
     except HTTPException:
         raise
     except Exception as e:
@@ -11400,6 +11444,20 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
     conn = get_db()
     cursor = conn.cursor()
     try:
+        expanded_emails = [k for k in ident_keys if "@" in k]
+        if expanded_emails:
+            try:
+                cursor.execute(
+                    "SELECT user_id, email FROM users WHERE LOWER(COALESCE(email, '')) = ANY(%s)",
+                    (expanded_emails,),
+                )
+                for _ur in (cursor.fetchall() or []):
+                    for _uk in (_ur.get("user_id"), _ur.get("email")):
+                        _ks = str(_uk or "").strip().lower()
+                        if _ks and _ks not in ident_keys:
+                            ident_keys.append(_ks)
+            except Exception:
+                pass
         cursor.execute("SELECT * FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1", (ident_keys,))
         store = cursor.fetchone()
 
@@ -11454,10 +11512,10 @@ async def get_store_profile(request: Request, user_id: Optional[str] = None):
 
         cursor.execute("""
             SELECT COUNT(*) AS total_orders,
-                   COUNT(*) FILTER (WHERE gateway = 'free' AND status IN ('completed', 'paid')) AS total_leads,
-                   COUNT(*) FILTER (WHERE gateway != 'free' AND status IN ('completed', 'paid')) AS paid_orders,
-                   COALESCE(SUM(CASE WHEN currency = 'USD' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_usd,
-                   COALESCE(SUM(CASE WHEN currency = 'INR' AND status IN ('completed', 'paid') THEN amount ELSE 0 END), 0) AS revenue_inr
+                   COUNT(*) FILTER (WHERE LOWER(COALESCE(gateway, 'free')) = 'free' AND LOWER(COALESCE(status, '')) IN ('completed', 'paid', 'unlocked')) AS total_leads,
+                   COUNT(*) FILTER (WHERE LOWER(COALESCE(gateway, 'free')) != 'free' AND LOWER(COALESCE(status, '')) IN ('completed', 'paid', 'unlocked')) AS paid_orders,
+                   COALESCE(SUM(CASE WHEN UPPER(COALESCE(currency, 'USD')) = 'USD' AND LOWER(COALESCE(status, '')) IN ('completed', 'paid', 'unlocked') THEN amount ELSE 0 END), 0) AS revenue_usd,
+                   COALESCE(SUM(CASE WHEN UPPER(COALESCE(currency, 'USD')) = 'INR' AND LOWER(COALESCE(status, '')) IN ('completed', 'paid', 'unlocked') THEN amount ELSE 0 END), 0) AS revenue_inr
             FROM store_leads_orders
             WHERE LOWER(creator_user_id::text) = ANY(%s)
                OR LOWER(COALESCE(seller_id, '')) = ANY(%s)
@@ -12541,11 +12599,15 @@ async def public_creator_storefront(request: Request, handle: str):
     def _load_ref_info_sync(ident_k, uid_s):
         _c = get_db()
         try:
-            return get_public_referral_widget_info(_c.cursor(), ident_k, uid_s)
+            _cur = _c.cursor()
+            return (
+                get_public_referral_widget_info(_cur, ident_k, uid_s),
+                get_public_affiliate_footer_info(_cur, ident_k, uid_s),
+            )
         finally:
             _c.close()
 
-    _sf_ref_info = await asyncio.to_thread(_load_ref_info_sync, _user_ident_keys(dict(store)), str(store["user_id"]))
+    _sf_ref_info, _sf_aff_info = await asyncio.to_thread(_load_ref_info_sync, _user_ident_keys(dict(store)), str(store["user_id"]))
 
     return render_template("storefront.html", request, {
         "not_found": False,
@@ -12570,6 +12632,7 @@ async def public_creator_storefront(request: Request, handle: str):
         "categories": categories,
         "social_links": parse_active_social_links(store.get("social_links_json")),
         "referral_info": _sf_ref_info,
+        "affiliate_info": _sf_aff_info,
         "payout": payout,
         "accent_color": store.get("brand_accent_color") or "#6366f1",
         "hide_zephyr_badge": tier == "pro",
@@ -12802,6 +12865,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             "order_bumps": order_bumps,
             "social_links": parse_active_social_links(store.get("social_links_json")),
             "referral_info": get_public_referral_widget_info(cursor, ident_keys, str(store["user_id"])),
+            "affiliate_info": get_public_affiliate_footer_info(cursor, ident_keys, str(store["user_id"])),
             "payout": payout,
             "accent_color": store.get("brand_accent_color") or "#6366f1",
             "hide_zephyr_badge": tier == "pro",
@@ -12838,6 +12902,7 @@ async def public_product_detail_page(request: Request, handle: str, product_id: 
                 "order_bumps": [],
                 "social_links": [],
                 "referral_info": {"enabled": False, "show_post_purchase_card": False, "show_storefront_widget": False, "friend_discount_percent": 15, "min_order_usd": 0.0},
+                "affiliate_info": {"enabled": False, "allow_self_signup": False, "show_footer_link": False, "cookie_window_days": 30},
                 "payout": {},
                 "accent_color": ctx.get("accent_color") or "#6366f1",
                 "hide_zephyr_badge": bool(ctx.get("hide_zephyr_badge", False)),
@@ -13617,7 +13682,8 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     store_name_val = row_dict.get("store_name") or row_dict.get("brand_title") or "Zephyr Creator Store"
     store_handle_val = (row_dict.get("store_handle") or "").strip().lower() or None
     seller_email_val = (row_dict.get("creator_email") or "").strip().lower() or None
-    ref_code_val = str(payload.get("ref_code") or request.cookies.get("zephyr_ref") or "").strip().upper()[:64] or None
+    _raw_ref = str(payload.get("affiliate_code") or payload.get("ref_code") or request.cookies.get("zephyr_ref") or "").strip().upper()
+    ref_code_val = re.sub(r"[^A-Z0-9_-]", "", _raw_ref)[:64] or None
     exp_hours = int(row_dict.get("download_link_expiry_hours") or 168)
     dl_expires_at = (datetime.utcnow() + timedelta(hours=exp_hours)) if exp_hours > 0 else None
     bump_ids_json = json.dumps([int(b["offer_id"]) for b in verified_bumps])
@@ -13727,6 +13793,17 @@ async def storefront_paid_return_download(
                     except Exception as _ue:
                         print(f"[UPSELL CONV NOTICE]: {_ue}", flush=True)
                     conn.commit()
+                    try:
+                        if newly_paid.get("ref_code") and not newly_paid.get("buyer_referral_code"):
+                            process_affiliate_conversion_for_order(
+                                get_db,
+                                dict(newly_paid),
+                                get_currency_rates_per_usd(),
+                                _get_public_base_url(request),
+                                send_email_async=True,
+                            )
+                    except Exception as _aff_dl_ex:
+                        print(f"[AFFILIATE DOWNLOAD NOTICE]: {_aff_dl_ex}", flush=True)
                     try:
                         mark_abandoned_cart_recovered(
                             get_db,
@@ -15240,6 +15317,12 @@ from routers.social_links import (
     parse_active_social_links,
 )
 from routers.webinars import init_webinars_db, create_webinars_router
+from routers.affiliates import (
+    init_affiliates_db,
+    create_affiliates_router,
+    get_public_affiliate_footer_info,
+    process_affiliate_conversion_for_order,
+)
 from routers.referrals import (
     init_referrals_db,
     create_referrals_router,
@@ -15282,6 +15365,7 @@ init_email_marketing_db(get_db)
 init_social_links_db(get_db)
 init_referrals_db(get_db)
 init_webinars_db(get_db)
+init_affiliates_db(get_db)
 
 _STORE_ROUTER_DEPS = {
     "get_db": get_db,
@@ -15307,6 +15391,7 @@ app.include_router(create_email_marketing_router(_STORE_ROUTER_DEPS))
 app.include_router(create_social_links_router(_STORE_ROUTER_DEPS))
 app.include_router(create_referrals_router(_STORE_ROUTER_DEPS))
 app.include_router(create_webinars_router(_STORE_ROUTER_DEPS))
+app.include_router(create_affiliates_router(_STORE_ROUTER_DEPS))
 
 
 _PERF_INDEXES_LOCK = threading.Lock()

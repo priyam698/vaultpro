@@ -798,12 +798,22 @@
   {% include '_store_checkout.html' %}
   {% endif %}
 
-  {% if not hide_zephyr_badge %}
+  {% set show_aff_footer = affiliate_info is defined and affiliate_info and affiliate_info.show_footer_link %}
+  {% if not hide_zephyr_badge or show_aff_footer %}
   <footer class="relative z-10 border-t border-white/10 py-5 text-center">
-    <a href="/" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-semibold text-slate-300 transition">
-      <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="w-4 h-4 object-contain shrink-0">
-      <span>0% Fee Storefront &middot; Powered by <strong class="text-white">Zephyr</strong></span>
-    </a>
+    <div class="flex flex-wrap items-center justify-center gap-3 px-4">
+      {% if not hide_zephyr_badge %}
+      <a href="/" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-semibold text-slate-300 transition">
+        <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="w-4 h-4 object-contain shrink-0">
+        <span>0% Fee Storefront &middot; Powered by <strong class="text-white">Zephyr</strong></span>
+      </a>
+      {% endif %}
+      {% if show_aff_footer %}
+      <a href="/store/@{{ store.handle }}/affiliates" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-bold text-slate-300 transition">
+        <span>Affiliates &middot; Earn Commissions &rarr;</span>
+      </a>
+      {% endif %}
+    </div>
   </footer>
   {% endif %}
 </body>

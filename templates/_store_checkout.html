@@ -238,7 +238,7 @@
   <!-- Server Data -->
   <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
   <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
-  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'referral_info': referral_info if referral_info is defined else {'enabled': False}} | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'referral_info': referral_info if referral_info is defined else {'enabled': False}, 'affiliate_info': affiliate_info if affiliate_info is defined else {'enabled': False, 'cookie_window_days': 30}} | tojson }}</script>
 
   <script>
     const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
@@ -1043,6 +1043,7 @@
             buyer_email: email,
             gateway,
             coupon_code: (!activeUpsellOffer && appliedCoupon) ? appliedCoupon.code : '',
+            affiliate_code: getStoredRefCode(),
             ref_code: getStoredRefCode(),
             referral_code: (!activeUpsellOffer && typeof _getStoredBref === 'function' && _getStoredBref()) ? _getStoredBref().code : '',
             bump_offer_ids: activeUpsellOffer ? [] : Array.from(selectedBumpOfferIds),
@@ -1110,9 +1111,31 @@
       btn.textContent = vid.muted ? '🔇 Muted' : '🔊 Sound On';
     }
 
-    // 30-day Affiliate Referral Attribution (?ref=CODE)
+    // Dynamic Cookie-Window Affiliate Attribution (?ref=CODE)
+    const _AFF_LS_KEY = `zephyr_aff_ref_${(STORE_META.handle || 'store').toLowerCase()}`;
+    function _saveStoredRefCode(code, windowDays) {
+      const days = Math.max(1, Math.min(365, Number(windowDays || (STORE_META.affiliate_info && STORE_META.affiliate_info.cookie_window_days) || 30)));
+      const maxAge = days * 86400;
+      const expiresAt = Date.now() + maxAge * 1000;
+      document.cookie = `zephyr_ref=${encodeURIComponent(code)}; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
+      localStorage.setItem('zephyr_ref', code);
+      localStorage.setItem(_AFF_LS_KEY, JSON.stringify({
+        code: code,
+        handle: (STORE_META.handle || '').toLowerCase(),
+        expiresAt: expiresAt
+      }));
+    }
+
     function getStoredRefCode() {
       try {
+        const rawObj = JSON.parse(localStorage.getItem(_AFF_LS_KEY) || 'null');
+        if (rawObj && rawObj.code) {
+          if (rawObj.expiresAt && Date.now() > Number(rawObj.expiresAt)) {
+            localStorage.removeItem(_AFF_LS_KEY);
+          } else if (!rawObj.handle || rawObj.handle === (STORE_META.handle || '').toLowerCase()) {
+            return String(rawObj.code).trim().toUpperCase();
+          }
+        }
         const m = document.cookie.match(/(?:^|;\s*)zephyr_ref=([^;]+)/);
         if (m && m[1]) return decodeURIComponent(m[1]).trim().toUpperCase();
         const ls = localStorage.getItem('zephyr_ref');
@@ -1121,22 +1144,27 @@
       return '';
     }
 
-    function captureAndTrackReferral() {
+    async function captureAndTrackReferral() {
       try {
         const refRaw = new URLSearchParams(window.location.search).get('ref') || '';
         const refCode = refRaw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40);
-        if (!refCode) return;
-        const maxAge = 60 * 60 * 24 * 30;
-        document.cookie = `zephyr_ref=${encodeURIComponent(refCode)}; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
-        localStorage.setItem('zephyr_ref', refCode);
+        if (!refCode || !STORE_META.handle) return;
+        const defaultDays = Number((STORE_META.affiliate_info && STORE_META.affiliate_info.cookie_window_days) || 30);
+        _saveStoredRefCode(refCode, defaultDays);
         const ssKey = `zephyr_ref_tracked_${STORE_META.handle}_${refCode}`;
         if (!sessionStorage.getItem(ssKey)) {
           sessionStorage.setItem(ssKey, '1');
-          fetch('/api/storefront/ref-click', {
+          const res = await fetch('/api/public/affiliates/track-click', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ handle: STORE_META.handle, ref_code: refCode })
-          }).catch(() => {});
+            body: JSON.stringify({ handle: STORE_META.handle, code: refCode })
+          }).catch(() => null);
+          if (res && res.ok) {
+            const d = await res.json().catch(() => null);
+            if (d && d.valid) {
+              _saveStoredRefCode(d.code || refCode, d.cookie_window_days || defaultDays);
+            }
+          }
         }
       } catch (_) {}
     }

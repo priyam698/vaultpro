@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if mode == 'partner' and partner %}{{ partner.name }} · Affiliate Portal | {{ store.display_name }}{% elif store %}{{ store.display_name }} Affiliate Program{% else %}Affiliate Portal | Zephyr{% endif %}</title>
+  <link rel="icon" href="/static/icon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=perf14">
+  <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f6f5ff;
+      color: #0e0b2b;
+    }
+    .aff-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1.5rem;
+      box-shadow: 0 14px 36px -22px rgba(15, 23, 42, 0.16);
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between relative light-theme">
+  {% include '_aurora_bg.html' %}
+
+  <header class="day-dark-nav relative z-30 sticky top-0" style="background: #0E0B2B; border-bottom: 1px solid rgba(255,255,255,0.10);">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <a href="{% if store and store.store_url %}{{ store.store_url }}{% else %}/{% endif %}" class="flex items-center gap-2.5 min-w-0">
+        {% if store and store.logo_url %}
+          <img src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-8 h-8 rounded-xl object-contain bg-white/10 p-1 shrink-0" onerror="this.style.display='none';">
+        {% else %}
+          <img src="/static/icon-192.png" alt="Zephyr" class="w-8 h-8 object-contain shrink-0">
+        {% endif %}
+        <div class="min-w-0">
+          <div class="font-extrabold text-sm keep-white truncate" style="color: #ffffff !important;">{% if store %}{{ store.display_name }}{% else %}Zephyr Affiliates{% endif %}</div>
+          <div class="text-[11px] font-mono truncate" style="color: #a9a4cc !important;">{% if store and store.handle %}@{{ store.handle }} &middot; {% endif %}Affiliate Program</div>
+        </div>
+      </a>
+      <div class="flex items-center gap-2 shrink-0">
+        {% if store and store.store_url %}
+        <a href="{{ store.store_url }}" class="keep-white px-3.5 py-1.5 rounded-xl text-xs font-bold transition" style="background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); color: #ffffff !important;">
+          Visit Store &rarr;
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+    {% if mode == 'not_found' %}
+    <div class="aff-card p-8 max-w-md mx-auto text-center space-y-4">
+      <div class="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center text-2xl font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">?</div>
+      <h1 class="text-xl font-black" style="color: #0f172a;">Affiliate Page Not Found</h1>
+      <p class="text-xs leading-relaxed" style="color: #475569;">This affiliate signup page or partner portal link is invalid or no longer active.</p>
+      <a href="/" class="keep-white inline-block px-5 py-2.5 rounded-xl text-xs font-bold" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff !important;">Back to Zephyr</a>
+    </div>
+
+    {% elif mode == 'signup' %}
+    <!-- PUBLIC JOIN AFFILIATE PROGRAM -->
+    <section class="aff-card p-6 sm:p-8 space-y-6">
+      <div class="space-y-2 border-b pb-5" style="border-color: #e2e8f0;">
+        <span class="inline-block px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Creator Partner Program</span>
+        <h1 class="text-2xl sm:text-3xl font-black tracking-tight" style="color: #0f172a;">Join {{ store.display_name }}&rsquo;s Affiliate Program</h1>
+        <p class="text-sm" style="color: #475569;">Share products you love and earn automatic commissions on every verified customer purchase.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Default Commission</div>
+          <div class="text-2xl font-black font-mono mt-1" style="color: #4f46e5;">{{ settings.default_commission_percent | round(1) }}%</div>
+          <div class="text-[11px] mt-0.5" style="color: #475569;">Earned on paid orders</div>
+        </div>
+        <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Cookie Attribution Window</div>
+          <div class="text-2xl font-black font-mono mt-1" style="color: #0f172a;">{{ settings.cookie_window_days }} Days</div>
+          <div class="text-[11px] mt-0.5" style="color: #475569;">Credit persists across visits</div>
+        </div>
+        <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Onboarding Review</div>
+          <div class="text-lg font-black mt-1" style="color: #047857;">{% if settings.auto_approve %}Instant Approval{% else %}Creator Review{% endif %}</div>
+          <div class="text-[11px] mt-0.5" style="color: #475569;">{% if settings.auto_approve %}Get your ?ref= link immediately{% else %}Approved partners get emailed link{% endif %}</div>
+        </div>
+      </div>
+
+      {% if settings.payout_note %}
+      <div class="rounded-2xl p-4 text-xs leading-relaxed" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;">
+        <strong>Payout Terms &amp; Notes:</strong> {{ settings.payout_note }}
+      </div>
+      {% endif %}
+
+      {% if not program_open %}
+      <div class="rounded-2xl p-6 text-center space-y-2" style="background: #f8fafc; border: 1px dashed #cbd5e1;">
+        <div class="text-sm font-black" style="color: #0f172a;">Applications Currently Closed</div>
+        <p class="text-xs" style="color: #475569;">Public self-signup is currently paused by the store owner. Existing partners can still access their Portal URL directly.</p>
+      </div>
+      {% else %}
+      <div id="affApplyFormWrap" class="space-y-4">
+        <div id="affApplyErr" class="hidden rounded-xl px-4 py-3 text-xs font-semibold" style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div>
+            <label for="affApplyName" class="block font-bold mb-1.5" style="color: #334155;">Full Name *</label>
+            <input id="affApplyName" type="text" placeholder="Alex Rivera" class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          </div>
+          <div>
+            <label for="affApplyEmail" class="block font-bold mb-1.5" style="color: #334155;">Email Address *</label>
+            <input id="affApplyEmail" type="email" placeholder="alex@example.com" class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          </div>
+          <div>
+            <label for="affApplyCode" class="block font-bold mb-1.5" style="color: #334155;">Preferred Code (Optional)</label>
+            <input id="affApplyCode" type="text" placeholder="Leave blank to auto-generate (e.g. ALEX20)" class="w-full rounded-xl px-3.5 py-2.5 font-mono uppercase focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          </div>
+          <div>
+            <label for="affApplyMethod" class="block font-bold mb-1.5" style="color: #334155;">Preferred Payout Method</label>
+            <select id="affApplyMethod" class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+              <option value="UPI">UPI (India)</option>
+              <option value="PayPal">PayPal (Global USD)</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label for="affApplyDetails" class="block font-bold mb-1.5" style="color: #334155;">Payout Handle / Account Details</label>
+            <input id="affApplyDetails" type="text" placeholder="Your UPI ID (name@upi) or PayPal email" class="w-full rounded-xl px-3.5 py-2.5 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          </div>
+        </div>
+        <div class="flex justify-end pt-2">
+          <button type="button" id="affApplySubmitBtn" onclick="submitPublicAffiliateApplication()" class="keep-white px-6 py-3 rounded-xl text-xs font-black cursor-pointer transition" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff !important;">
+            Submit Affiliate Application &rarr;
+          </button>
+        </div>
+      </div>
+
+      <div id="affApplySuccess" class="hidden rounded-2xl p-5 space-y-4" style="background: #ecfdf5; border: 1px solid #86efac; color: #065f46;">
+        <div class="text-base font-black" id="affApplySuccessTitle">Application Submitted!</div>
+        <p class="text-xs leading-relaxed" id="affApplySuccessMsg"></p>
+        <div id="affApplyApprovedLinks" class="hidden space-y-3">
+          <div>
+            <div class="text-[10px] font-bold uppercase mb-1" style="color: #047857;">Your Live Affiliate Link</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="affApplyLiveUrl" type="text" readonly class="flex-1 min-w-[200px] rounded-xl px-3 py-2 font-mono text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+              <button type="button" onclick="copyPortalInput('affApplyLiveUrl', this)" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #4f46e5; color: #ffffff !important;">Copy Link</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <a id="affApplyPortalHref" href="#" class="keep-white px-4 py-2 rounded-xl text-xs font-bold" style="background: #0f172a; color: #ffffff !important;">Open Partner Dashboard &rarr;</a>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+
+    {% elif mode == 'partner' and partner %}
+    <!-- NO-LOGIN PARTNER SELF-SERVE PORTAL -->
+    <section class="aff-card p-6 sm:p-8 space-y-6">
+      <div class="flex flex-wrap items-start justify-between gap-4 border-b pb-5" style="border-color: #e2e8f0;">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase"
+              style="{% if partner.status == 'active' %}background:#dcfce7;color:#166534;border:1px solid #86efac;{% elif partner.status == 'pending' %}background:#fef3c7;color:#92400e;border:1px solid #fde68a;{% else %}background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;{% endif %}">
+              {{ partner.status }}
+            </span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
+              Commission: {{ partner.commission_percent }}%
+            </span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">
+              Code: {{ partner.code }}
+            </span>
+          </div>
+          <h1 class="text-2xl font-black mt-2" style="color: #0f172a;">Welcome, {{ partner.name }}</h1>
+          <p class="text-xs mt-0.5" style="color: #475569;">Live affiliate performance for <strong>{{ store.display_name }}</strong> ({{ settings.cookie_window_days }}-day cookie window).</p>
+        </div>
+        {% if partner.payout_method or partner.payout_details %}
+        <div class="rounded-xl px-3.5 py-2 text-xs" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Configured Payout</div>
+          <div class="font-bold mt-0.5" style="color: #0f172a;">{{ partner.payout_method or 'Custom' }}{% if partner.payout_details %} &middot; <span class="font-mono text-[11px]">{{ partner.payout_details }}</span>{% endif %}</div>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Storefront Share Link Bar -->
+      {% if partner.affiliate_url %}
+      <div class="rounded-2xl p-4 sm:p-5 space-y-3" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+        <div class="text-[11px] font-black uppercase tracking-wider" style="color: #3730a3;">Your Main Storefront Referral Link</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="partnerMainAffUrl" type="text" readonly value="{{ partner.affiliate_url }}" class="flex-1 min-w-[220px] rounded-xl px-3.5 py-2 font-mono text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          <button type="button" onclick="copyPortalInput('partnerMainAffUrl', this)" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #4f46e5; color: #ffffff !important;">Copy Link</button>
+          <a href="https://wa.me/?text={{ ('Check out ' ~ store.display_name ~ ': ' ~ partner.affiliate_url) | urlencode }}" target="_blank" rel="noopener noreferrer" class="keep-white px-3.5 py-2 rounded-xl text-xs font-bold" style="background: #16a34a; color: #ffffff !important;">WhatsApp</a>
+          <a href="https://twitter.com/intent/tweet?text={{ ('Check out ' ~ store.display_name ~ ' ' ~ partner.affiliate_url) | urlencode }}" target="_blank" rel="noopener noreferrer" class="keep-white px-3.5 py-2 rounded-xl text-xs font-bold" style="background: #0f172a; color: #ffffff !important;">Share on X</a>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Partner Live KPIs -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Clicks</div>
+          <div class="text-xl font-black font-mono mt-1" style="color: #0f172a;">{{ partner.clicks }}</div>
+        </div>
+        <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Sales</div>
+          <div class="text-xl font-black font-mono mt-1" style="color: #4f46e5;">{{ partner.sales_count }}</div>
+        </div>
+        <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Conv. Rate</div>
+          <div class="text-xl font-black font-mono mt-1" style="color: #0f172a;">{{ partner.conversion_rate }}%</div>
+        </div>
+        <div class="rounded-2xl p-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #64748b;">Revenue</div>
+          <div class="text-base font-black font-mono mt-1" style="color: #0f172a;">${{ "%.2f"|format(partner.revenue_usd) }}</div>
+          <div class="text-[10px] font-mono" style="color: #475569;">&#8377;{{ "%.2f"|format(partner.revenue_inr) }}</div>
+        </div>
+        <div class="rounded-2xl p-4" style="background: #fffbeb; border: 1px solid #fde68a;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #92400e;">Owed</div>
+          <div class="text-base font-black font-mono mt-1" style="color: #b45309;">${{ "%.2f"|format(partner.commission_owed_usd) }}</div>
+          <div class="text-[10px] font-mono" style="color: #92400e;">&#8377;{{ "%.2f"|format(partner.commission_owed_inr) }}</div>
+        </div>
+        <div class="rounded-2xl p-4" style="background: #ecfdf5; border: 1px solid #86efac;">
+          <div class="text-[10px] font-mono uppercase font-bold" style="color: #047857;">Paid</div>
+          <div class="text-base font-black font-mono mt-1" style="color: #065f46;">${{ "%.2f"|format(partner.commission_paid_usd) }}</div>
+          <div class="text-[10px] font-mono" style="color: #047857;">&#8377;{{ "%.2f"|format(partner.commission_paid_inr) }}</div>
+        </div>
+      </div>
+
+      <!-- Quick Per-Product Links -->
+      {% if products %}
+      <div class="space-y-3">
+        <h2 class="text-sm font-black" style="color: #0f172a;">Per-Product ?ref={{ partner.code }} Links</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {% for prod in products %}
+          <div class="rounded-xl p-3 flex items-center justify-between gap-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+            <div class="min-w-0">
+              <div class="text-xs font-bold truncate" style="color: #0f172a;">{{ prod.title }}</div>
+              <div class="text-[10px] font-mono truncate" style="color: #64748b;">{{ prod.url }}</div>
+            </div>
+            <button type="button" data-copy-url="{{ prod.url }}" onclick="copyDirectPortalStr(this.dataset.copyUrl, this)" class="px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #3730a3;">
+              Copy Link
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Recent Conversions Table (Buyer Email Masked) -->
+      <div class="space-y-3">
+        <h2 class="text-sm font-black" style="color: #0f172a;">Recent Conversions &amp; Payout Status</h2>
+        <div class="overflow-x-auto rounded-2xl border" style="border-color: #e2e8f0;">
+          <table class="w-full text-left text-xs">
+            <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+              <tr class="font-mono text-[10px] uppercase" style="color: #64748b;">
+                <th class="py-2.5 px-3">Date</th>
+                <th class="py-2.5 px-3">Product</th>
+                <th class="py-2.5 px-3">Buyer</th>
+                <th class="py-2.5 px-3">Order Value</th>
+                <th class="py-2.5 px-3">Commission</th>
+                <th class="py-2.5 px-3">Payout Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: #f1f5f9;">
+              {% if not conversions %}
+              <tr><td colspan="6" class="py-8 text-center text-xs" style="color: #64748b;">No referred sales yet. Share your link to start earning!</td></tr>
+              {% else %}
+              {% for c in conversions %}
+              <tr>
+                <td class="py-2.5 px-3 font-mono text-[11px]" style="color: #64748b;">{{ c.created_at[:10] }}</td>
+                <td class="py-2.5 px-3 font-bold" style="color: #0f172a;">{{ c.product_summary }}</td>
+                <td class="py-2.5 px-3 font-mono text-[11px]" style="color: #475569;">{{ c.buyer_email }}</td>
+                <td class="py-2.5 px-3 font-mono" style="color: #0f172a;">${{ "%.2f"|format(c.order_amount_usd) }} <span class="text-[10px]" style="color: #64748b;">(&#8377;{{ "%.2f"|format(c.order_amount_inr) }})</span></td>
+                <td class="py-2.5 px-3 font-mono font-bold" style="color: #047857;">${{ "%.2f"|format(c.commission_usd) }} <span class="text-[10px]" style="color: #475569;">(&#8377;{{ "%.2f"|format(c.commission_inr) }})</span></td>
+                <td class="py-2.5 px-3">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                    style="{% if c.payout_status == 'paid' %}background:#dcfce7;color:#166534;{% elif c.payout_status == 'voided' %}background:#ffe4e6;color:#be123c;{% else %}background:#fef3c7;color:#92400e;{% endif %}">
+                    {{ c.payout_status }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="relative z-10 py-5 text-center text-[11px]" style="color: #64748b;">
+    Powered by <strong style="color: #0f172a;">Zephyr</strong> Storefront Affiliates
+  </footer>
+
+  <script>
+    function copyPortalInput(id, btn) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      copyDirectPortalStr(el.value, btn);
+    }
+
+    function copyDirectPortalStr(txt, btn) {
+      var s = String(txt || '');
+      if (!s) return;
+      var orig = btn ? btn.textContent : '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(s).then(function() {
+          if (btn) { btn.textContent = 'Copied!'; setTimeout(function() { btn.textContent = orig; }, 1600); }
+        }).catch(function() { window.prompt('Copy link:', s); });
+      } else {
+        window.prompt('Copy link:', s);
+      }
+    }
+
+    async function submitPublicAffiliateApplication() {
+      var errEl = document.getElementById('affApplyErr');
+      var btn = document.getElementById('affApplySubmitBtn');
+      if (errEl) errEl.classList.add('hidden');
+
+      var name = (document.getElementById('affApplyName')?.value || '').trim();
+      var email = (document.getElementById('affApplyEmail')?.value || '').trim();
+      var preferred_code = (document.getElementById('affApplyCode')?.value || '').trim().toUpperCase();
+      var payout_method = (document.getElementById('affApplyMethod')?.value || '').trim();
+      var payout_details = (document.getElementById('affApplyDetails')?.value || '').trim();
+      var handle = {{ (store.handle if store else '') | tojson }};
+
+      if (!name || !email) {
+        if (errEl) { errEl.textContent = 'Please enter both your name and email address.'; errEl.classList.remove('hidden'); }
+        return;
+      }
+
+      if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
+      try {
+        var res = await fetch('/api/public/affiliates/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ handle: handle, name: name, email: email, preferred_code: preferred_code, payout_method: payout_method, payout_details: payout_details })
+        });
+        var data = await res.json().catch(function() { return {}; });
+        if (!res.ok) throw new Error(data.detail || 'Could not submit application.');
+
+        var wrap = document.getElementById('affApplyFormWrap');
+        var succ = document.getElementById('affApplySuccess');
+        if (wrap) wrap.classList.add('hidden');
+        if (succ) succ.classList.remove('hidden');
+
+        var t = document.getElementById('affApplySuccessTitle');
+        var m = document.getElementById('affApplySuccessMsg');
+        var links = document.getElementById('affApplyApprovedLinks');
+        if (data.auto_approved && data.partner) {
+          if (t) t.textContent = "You're Approved! Start Sharing Now";
+          if (m) m.textContent = 'Your affiliate code ' + data.partner.code + ' is active immediately at ' + data.partner.commission_percent + '% commission.';
+          var inp = document.getElementById('affApplyLiveUrl');
+          if (inp) inp.value = data.partner.affiliate_url || '';
+          var ph = document.getElementById('affApplyPortalHref');
+          if (ph) ph.href = data.partner.portal_url || '#';
+          if (links) links.classList.remove('hidden');
+        } else {
+          if (t) t.textContent = 'Application Received!';
+          if (m) m.textContent = 'Thank you for applying! As soon as the store owner approves your application, you will receive an email with your referral link and Partner Dashboard.';
+        }
+      } catch (err) {
+        if (errEl) { errEl.textContent = (err && err.message) || 'Could not submit application.'; errEl.classList.remove('hidden'); }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Submit Affiliate Application \u2192'; }
+      }
+    }
+  </script>
+</body>
+</html>

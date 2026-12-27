@@ -3233,47 +3233,213 @@ body {
       <!-- Pro Suite: Affiliate & Referral Tracking + Custom Domain & Ad Pixels -->
       <div id="sfProSuiteWrap" class="space-y-6">
 
-        <!-- Affiliate & Referral Tracking (Pro Only) -->
-        <div data-sf-card="affiliates" class="hidden rounded-3xl p-6 space-y-4" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+        <!-- Affiliate Program Suite (Pro Only) -->
+        <div data-sf-card="affiliates" class="hidden sf-card rounded-3xl p-5 sm:p-6 space-y-5" style="background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.14);">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3" style="border-bottom: 1px solid #e2e8f0;">
             <div>
-              <h3 class="text-sm font-black flex items-center gap-2" style="color: #0f172a;">
-                <span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><path d="M20.42 4.58a5.4 5.4 0 0 0-7.65 0l-.77.78-.77-.78a5.4 5.4 0 0 0-7.65 7.65l1.06 1.06L12 20.58l7.31-7.29 1.11-1.06a5.4 5.4 0 0 0 0-7.65z"/></svg></span><span>Affiliate &amp; Referral Tracking</span>
-              </h3>
-              <p class="text-[11px] mt-0.5" style="color: #475569;">Track partner links (`?ref=CODE`), clicks, conversions &amp; commissions owed.</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-lg font-black flex items-center gap-2" style="color: #0f172a;">
+                  <span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><path d="M20.42 4.58a5.4 5.4 0 0 0-7.65 0l-.77.78-.77-.78a5.4 5.4 0 0 0-7.65 7.65l1.06 1.06L12 20.58l7.31-7.29 1.11-1.06a5.4 5.4 0 0 0 0-7.65z"/></svg></span><span>Affiliate Program</span>
+                </h3>
+                <span id="sfAffBrevoBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569;">Checking Brevo...</span>
+                <button type="button" id="sfAffLockBadge" onclick="openPlansModal()" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold cursor-pointer" style="background: #fef3c7; border: 1px solid #fde68a; color: #92400e;"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Pro</button>
+              </div>
+              <p class="text-xs mt-0.5" style="color: #475569;">Recruit creators, track <code class="font-mono text-[11px]">?ref=CODE</code> sales across INR &amp; USD checkouts, approve applicants, and manage payouts.</p>
             </div>
-            <button type="button" id="sfAffLockBadge" onclick="openPlansModal()" class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold cursor-pointer" style="background: #fef3c7; border: 1px solid #fde68a; color: #92400e;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Pro</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="sfAffCopySignupBtn" onclick="window.copyAffPublicSignupLink(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Copy Public Signup Link</button>
+              <button type="button" onclick="window.loadStoreAffiliates(true, true)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
+            </div>
           </div>
 
           <div id="sfAffLockedNote" class="hidden rounded-2xl p-4 text-xs flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #475569;">
-            <span>Upgrade to <strong style="color: #0f172a;">Zephyr Pro</strong> to recruit affiliates, generate `?ref=` links, and track commission payouts automatically.</span>
+            <span>Upgrade to <strong style="color: #0f172a;">Zephyr Pro</strong> to launch your public affiliate signup page, partner portals, and automated commission ledger.</span>
             <button type="button" onclick="openPlansModal()" class="px-3.5 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Pro</button>
           </div>
 
-          <div id="sfAffControls" class="space-y-3">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <input id="sfAffName" type="text" placeholder="Partner Name" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
-              <input id="sfAffEmail" type="email" placeholder="Partner Email (optional)" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
-              <input id="sfAffCode" type="text" placeholder="Code e.g. ALEX20" class="rounded-xl px-3 py-2 font-mono uppercase focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
-              <input id="sfAffPct" type="number" min="1" max="90" step="0.5" value="20" placeholder="Commission %" class="rounded-xl px-3 py-2 font-mono focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+          <div id="sfAffControls" class="space-y-5">
+            <div id="sfAffAlert" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>
+
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Active Partners</div>
+                <div class="flex items-center gap-2 mt-1">
+                  <span id="sfAffKpiPartners" class="text-xl font-black" style="color: #0f172a;">0</span>
+                  <span id="sfAffKpiPending" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold" style="background: #fef3c7; border: 1px solid #fde68a; color: #92400e;">0 pending</span>
+                </div>
+                <div class="text-[11px] mt-0.5" style="color: #4f46e5;">Unique ?ref= partner links</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Clicks &amp; Conversions</div>
+                <div id="sfAffKpiClicksConv" class="text-xl font-black mt-1" style="color: #0f172a;">0 / 0</div>
+                <div id="sfAffKpiRate" class="text-[11px] mt-0.5" style="color: #64748b;">0.0% conversion rate</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Affiliate Revenue</div>
+                <div id="sfAffKpiRevUsd" class="text-xl font-black mt-1" style="color: #0f172a;">$0.00</div>
+                <div id="sfAffKpiRevInr" class="text-[11px] mt-0.5" style="color: #64748b;">&#8377;0.00 INR</div>
+              </div>
+              <div class="rounded-2xl p-3.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-[11px] font-semibold" style="color: #64748b;">Commissions (Owed / Paid)</div>
+                <div id="sfAffKpiOwed" class="text-sm font-black mt-1 font-mono" style="color: #b45309;">Owed: $0.00 / &#8377;0.00</div>
+                <div id="sfAffKpiPaid" class="text-[11px] mt-0.5 font-mono" style="color: #047857;">Paid: $0.00 / &#8377;0.00</div>
+              </div>
             </div>
-            <button type="button" id="sfAffAddBtn" onclick="createStorefrontAffiliate()" class="px-4 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">+ Add Affiliate Partner</button>
-            <p id="sfAffMsg" class="hidden text-[11px] font-semibold"></p>
-            <div class="overflow-x-auto max-h-60 overflow-y-auto">
-              <table class="w-full text-left text-[11px]">
-                <thead>
-                  <tr style="border-bottom: 1px solid #e2e8f0; color: #64748b;" class="font-mono text-[10px] uppercase">
-                    <th class="py-2 pr-2">Partner / Link</th>
-                    <th class="py-2 px-1">Clicks</th>
-                    <th class="py-2 px-1">Sales</th>
-                    <th class="py-2 px-1">Owed</th>
-                    <th class="py-2 pl-1 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="sfAffTableBody">
-                  <tr><td colspan="5" class="py-4 text-center" style="color: #64748b;">No affiliates added yet.</td></tr>
-                </tbody>
-              </table>
+
+            <!-- 3 Sub-Tabs -->
+            <div class="flex flex-wrap gap-2 border-b pb-3" style="border-color: #e2e8f0;">
+              <button type="button" data-aff-tab="partners" onclick="window.switchSfAffTab('partners')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Partners &amp; Links</button>
+              <button type="button" data-aff-tab="ledger" onclick="window.switchSfAffTab('ledger')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Conversions &amp; Payout Ledger</button>
+              <button type="button" data-aff-tab="settings" onclick="window.switchSfAffTab('settings')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Program Settings</button>
+            </div>
+
+            <!-- SUB-TAB 1: Partners & Links -->
+            <div id="sfAffPanePartners" class="space-y-4">
+              <div id="sfAffPendingBox" class="hidden rounded-2xl p-4 space-y-2.5" style="background: #fffbeb; border: 1px solid #fde68a;">
+                <div class="text-xs font-black uppercase tracking-wider" style="color: #92400e;">Pending Affiliate Applications</div>
+                <div id="sfAffPendingList" class="space-y-2"></div>
+              </div>
+
+              <div class="rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div class="text-xs font-black" style="color: #0f172a;">Add New Affiliate Partner</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                  <input id="sfAffName" type="text" placeholder="Partner Name *" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <input id="sfAffEmail" type="email" placeholder="Partner Email (for notifications)" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <input id="sfAffCode" type="text" placeholder="Code e.g. ALEX20 (blank=auto)" class="rounded-xl px-3 py-2 font-mono uppercase focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <input id="sfAffPct" type="number" min="1" max="90" step="0.5" value="20" placeholder="Commission %" class="rounded-xl px-3 py-2 font-mono focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <select id="sfAffPayoutMethod" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                    <option value="">Payout Method (Optional)</option>
+                    <option value="UPI">UPI</option>
+                    <option value="PayPal">PayPal</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Other">Other</option>
+                  </select>
+                  <input id="sfAffPayoutDetails" type="text" placeholder="Payout details (UPI ID / PayPal email)" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <p id="sfAffMsg" class="hidden text-[11px] font-semibold"></p>
+                  <button type="button" id="sfAffAddBtn" onclick="createStorefrontAffiliate()" class="ml-auto px-4 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">+ Add Affiliate Partner</button>
+                </div>
+              </div>
+
+              <div id="sfAffEditBox" class="hidden rounded-2xl p-4 space-y-3" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                <div class="flex items-center justify-between">
+                  <div class="text-xs font-black" style="color: #312e81;">Edit Partner: <span id="sfAffEditCodeLabel" class="font-mono"></span></div>
+                  <button type="button" onclick="window.closeSfAffEdit()" class="text-xs font-bold cursor-pointer" style="color: #4338ca;">Cancel</button>
+                </div>
+                <input id="sfAffEditId" type="hidden">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                  <input id="sfAffEditName" type="text" placeholder="Name" class="rounded-xl px-3 py-2" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <input id="sfAffEditEmail" type="email" placeholder="Email" class="rounded-xl px-3 py-2" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <input id="sfAffEditPct" type="number" min="1" max="90" step="0.5" placeholder="Commission %" class="rounded-xl px-3 py-2 font-mono" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <input id="sfAffEditPayoutDetails" type="text" placeholder="Payout details" class="rounded-xl px-3 py-2" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+                <div class="flex justify-end gap-2">
+                  <button type="button" onclick="window.closeSfAffEdit()" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155;">Cancel</button>
+                  <button type="button" onclick="window.saveSfAffEdit(this)" class="keep-white px-4 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #4f46e5; color: #ffffff;">Save Partner</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <input id="sfAffSearch" type="search" placeholder="Search partners by name, email, or code..." oninput="window.renderSfAffPartners()" class="w-full sm:w-80 rounded-xl px-3 py-1.5 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              </div>
+
+              <div class="overflow-x-auto rounded-2xl" style="border: 1px solid #e2e8f0;">
+                <table class="w-full text-left text-xs">
+                  <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569;">
+                    <tr>
+                      <th class="px-3.5 py-2.5 font-bold">Partner / Details</th>
+                      <th class="px-3 py-2.5 font-bold">Code / Links</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Clicks / Sales</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Revenue</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Owed / Paid</th>
+                      <th class="px-3 py-2.5 font-bold">Status</th>
+                      <th class="px-3.5 py-2.5 font-bold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfAffTableBody">
+                    <tr><td colspan="7" class="px-4 py-8 text-center text-xs" style="color: #64748b;">No affiliates added yet.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 2: Conversions & Payout Ledger -->
+            <div id="sfAffPaneLedger" class="hidden space-y-3.5">
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-aff-lflt="all" onclick="window.setSfAffLedgerFilter('all')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">All</button>
+                <button type="button" data-aff-lflt="pending" onclick="window.setSfAffLedgerFilter('pending')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Pending Payout</button>
+                <button type="button" data-aff-lflt="paid" onclick="window.setSfAffLedgerFilter('paid')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Paid</button>
+                <button type="button" data-aff-lflt="voided" onclick="window.setSfAffLedgerFilter('voided')" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569;">Voided</button>
+              </div>
+              <div class="overflow-x-auto rounded-2xl" style="border: 1px solid #e2e8f0;">
+                <table class="w-full text-left text-xs">
+                  <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569;">
+                    <tr>
+                      <th class="px-3.5 py-2.5 font-bold">Date</th>
+                      <th class="px-3 py-2.5 font-bold">Partner</th>
+                      <th class="px-3 py-2.5 font-bold">Buyer / Order</th>
+                      <th class="px-3 py-2.5 font-bold">Product</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Order Amount</th>
+                      <th class="px-3 py-2.5 font-bold text-right">Commission</th>
+                      <th class="px-3 py-2.5 font-bold">Status</th>
+                      <th class="px-3.5 py-2.5 font-bold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfAffConvTableBody">
+                    <tr><td colspan="8" class="px-4 py-8 text-center text-xs" style="color: #64748b;">No affiliate conversions recorded yet.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 3: Program Settings -->
+            <div id="sfAffPaneSettings" class="hidden space-y-4">
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <label class="flex items-center justify-between gap-3 rounded-2xl p-3.5 cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                  <div>
+                    <div class="text-xs font-black" style="color: #312e81;">Enable Affiliate Program</div>
+                    <div class="text-[11px]" style="color: #4338ca;">Track ?ref= partner clicks and automatically attribute paid order commissions.</div>
+                  </div>
+                  <input type="checkbox" id="sfAffSetEnabled" checked class="w-5 h-5 accent-indigo-600 shrink-0">
+                </label>
+
+                <label class="flex items-center justify-between gap-3 rounded-2xl p-3.5 cursor-pointer" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                  <div>
+                    <div class="text-xs font-black" style="color: #0f172a;">Allow Public Partner Applications</div>
+                    <div class="text-[11px]" style="color: #475569;">Enable your /store/@handle/affiliates signup page &amp; footer link.</div>
+                  </div>
+                  <input type="checkbox" id="sfAffSetSelfSignup" checked class="w-5 h-5 accent-indigo-600 shrink-0">
+                </label>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label class="block font-bold mb-1" style="color: #334155;">Default Commission (%)</label>
+                  <input id="sfAffSetCommPct" type="number" min="1" max="90" step="0.5" value="20" class="w-full rounded-xl px-3 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+                <div>
+                  <label class="block font-bold mb-1" style="color: #334155;">Cookie Window (Days)</label>
+                  <input id="sfAffSetCookieDays" type="number" min="1" max="365" value="30" class="w-full rounded-xl px-3 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+                <label class="flex items-center gap-2.5 rounded-xl p-3 cursor-pointer mt-4 sm:mt-0" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">
+                  <input type="checkbox" id="sfAffSetAutoApprove" class="w-4 h-4 accent-indigo-600 shrink-0">
+                  <div>
+                    <div class="font-bold">Auto-Approve Applications</div>
+                    <div class="text-[10px]" style="color: #64748b;">Grant live ?ref= links immediately</div>
+                  </div>
+                </label>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold mb-1" style="color: #334155;">Payout Terms &amp; Note (shown on public signup page)</label>
+                <textarea id="sfAffSetPayoutNote" rows="2" placeholder="e.g. Commissions are settled on the 1st of every month via UPI or PayPal." class="w-full rounded-xl px-3.5 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+              </div>
+
+              <div class="flex items-center gap-3 pt-1">
+                <button type="button" id="sfAffSaveSettingsBtn" onclick="window.saveSfAffSettings(this)" class="keep-white px-5 py-2.5 rounded-xl text-xs font-black cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Save Settings</button>
+              </div>
             </div>
           </div>
         </div>
@@ -9079,9 +9245,7 @@ function renderStorefrontManager() {
     setBannerMediaMode('image', true);
   }
 
-  if (feats.affiliates) {
-    loadStorefrontAffiliates();
-  }
+  /* Affiliates tab loads lazily with SWR on tab open (never blocks Home boot). */
 
   // Products table
   const prodTbody = document.getElementById('sfProductsTableBody');
@@ -9157,6 +9321,8 @@ function renderStorefrontManager() {
       </tr>`;
     }).join('');
   }
+  if (typeof syncSfHomeKpis === 'function') syncSfHomeKpis();
+  if (typeof renderSfSalesChart === 'function') renderSfSalesChart(window._sfChartDays || 7);
   if (typeof renderSfAnalytics === 'function') renderSfAnalytics();
 }
 
@@ -9420,114 +9586,475 @@ async function resetBuyerDownloads(orderId, btn) {
   }
 }
 
-async function loadStorefrontAffiliates() {
-  const tbody = document.getElementById('sfAffTableBody');
-  if (!tbody || !(sfState.features || {}).affiliates) return;
-  const uid = currentUserId || localStorage.getItem('user_email') || '';
-  try {
-    const res = await fetch(`/api/storefront/affiliates?user_id=${encodeURIComponent(uid)}`, {
-      credentials: 'include',
-      headers: _getDashAuthHeaders()
-    });
-    const data = await _dashSafeJson(res, 'Could not load affiliates');
-    const rows = data.affiliates || [];
-    if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center" style="color: #64748b;">No affiliates added yet.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = rows.map(a => `
-      <tr style="border-bottom: 1px solid #f1f5f9;">
-        <td class="py-2 pr-2">
-          <div class="font-bold" style="color: #0f172a;">${sfEscape(a.affiliate_name)} <span class="text-[10px] font-mono px-1.5 py-0.5 rounded" style="background: #eef2ff; color: #3730a3;">${sfEscape(a.commission_percent)}%</span></div>
-          <div class="flex items-center gap-1.5 mt-0.5">
-            <code class="text-[10px] font-mono" style="color: #475569;">?ref=${sfEscape(a.ref_code)}</code>
-            <button type="button" onclick="copyAffiliateLink('${sfEscape(a.ref_code)}')" class="text-[9px] font-bold cursor-pointer underline" style="color: #4f46e5;">Copy</button>
-          </div>
-        </td>
-        <td class="py-2 px-1 font-mono" style="color: #334155;">${Number(a.clicks || 0)}</td>
-        <td class="py-2 px-1 font-mono" style="color: #334155;">${Number(a.conversions || 0)}</td>
-        <td class="py-2 px-1 font-mono font-bold" style="color: ${Number(a.total_commission_owed || 0) > 0 ? '#047857' : '#64748b'};">$${Number(a.total_commission_owed || 0).toFixed(2)}</td>
-        <td class="py-2 pl-1 text-right whitespace-nowrap space-x-1">
-          ${Number(a.total_commission_owed || 0) > 0 ? `<button type="button" onclick="markAffiliatePaid(${Number(a.id)}, this)" class="px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer" style="background: #dcfce7; border: 1px solid #86efac; color: #166534;">Mark Paid</button>` : ''}
-          <button type="button" onclick="deleteStorefrontAffiliate(${Number(a.id)})" class="px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Del</button>
-        </td>
-      </tr>
-    `).join('');
-  } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center" style="color: #be123c;">${sfEscape(err.message)}</td></tr>`;
+var sfAffState = {
+  data: null,
+  activeTab: 'partners',
+  ledgerFilter: 'all',
+  lastLoadedAt: 0
+};
+
+function _affAlert(msg, isErr) {
+  var el = document.getElementById('sfAffAlert');
+  if (!el) return;
+  if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+  el.classList.remove('hidden');
+  el.textContent = msg;
+  el.style.background = isErr ? '#fef2f2' : '#ecfdf5';
+  el.style.border = isErr ? '1px solid #fecaca' : '1px solid #86efac';
+  el.style.color = isErr ? '#991b1b' : '#065f46';
+}
+
+function _affCopyText(txt, label) {
+  var s = String(txt || '');
+  if (!s) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(s).then(function() { _affAlert(label || 'Copied to clipboard!', false); })
+      .catch(function() { window.prompt('Copy URL:', s); });
+  } else {
+    window.prompt('Copy URL:', s);
   }
 }
 
+window.copyAffPublicSignupLink = function(btn) {
+  var d = sfAffState.data || {};
+  var url = d.public_signup_url;
+  if (!url) {
+    var handle = (d.store_handle || (sfState.store && sfState.store.handle) || document.getElementById('sfHandle')?.value || '').trim().replace(/^@/, '');
+    if (!handle) { _affAlert('Save your @handle in Store Builder first to unlock your public affiliate signup link.', true); return; }
+    url = window.location.origin + '/store/@' + encodeURIComponent(handle) + '/affiliates';
+  }
+  _affCopyText(url, 'Public signup URL copied!');
+  if (btn) {
+    var o = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(function() { btn.textContent = o; }, 1600);
+  }
+};
+
+window.switchSfAffTab = function(tab) {
+  var t = tab || 'partners';
+  sfAffState.activeTab = t;
+  document.querySelectorAll('[data-aff-tab]').forEach(function(btn) {
+    var act = btn.dataset.affTab === t;
+    btn.style.background = act ? '#eef2ff' : '#ffffff';
+    btn.style.border = act ? '1px solid #c7d2fe' : '1px solid #e2e8f0';
+    btn.style.color = act ? '#3730a3' : '#475569';
+  });
+  var pp = document.getElementById('sfAffPanePartners');
+  var pl = document.getElementById('sfAffPaneLedger');
+  var ps = document.getElementById('sfAffPaneSettings');
+  if (pp) pp.classList.toggle('hidden', t !== 'partners');
+  if (pl) pl.classList.toggle('hidden', t !== 'ledger');
+  if (ps) ps.classList.toggle('hidden', t !== 'settings');
+};
+
+window.setSfAffLedgerFilter = function(flt) {
+  sfAffState.ledgerFilter = flt || 'all';
+  document.querySelectorAll('[data-aff-lflt]').forEach(function(btn) {
+    var act = btn.dataset.affLflt === sfAffState.ledgerFilter;
+    btn.style.background = act ? '#eef2ff' : '#ffffff';
+    btn.style.border = act ? '1px solid #c7d2fe' : '1px solid #e2e8f0';
+    btn.style.color = act ? '#3730a3' : '#475569';
+  });
+  window.renderSfAffConversions();
+};
+
+function _renderSfAffOverview(data) {
+  if (!data) return;
+  sfAffState.data = data;
+
+  var brevoBadge = document.getElementById('sfAffBrevoBadge');
+  if (brevoBadge) {
+    if (data.brevo_connected) {
+      brevoBadge.textContent = '✓ Brevo Connected';
+      brevoBadge.style.background = '#ecfdf5';
+      brevoBadge.style.border = '1px solid #86efac';
+      brevoBadge.style.color = '#065f46';
+    } else {
+      brevoBadge.textContent = 'Brevo Not Configured';
+      brevoBadge.style.background = '#fffbeb';
+      brevoBadge.style.border = '1px solid #fde68a';
+      brevoBadge.style.color = '#92400e';
+    }
+  }
+
+  var sum = data.summary || {};
+  var elP = document.getElementById('sfAffKpiPartners');
+  if (elP) elP.textContent = String(sum.active_partners || 0);
+  var elPend = document.getElementById('sfAffKpiPending');
+  if (elPend) {
+    var pCnt = Number(sum.pending_applications || 0);
+    elPend.textContent = pCnt + ' pending';
+    elPend.classList.toggle('hidden', pCnt <= 0);
+  }
+  var elCC = document.getElementById('sfAffKpiClicksConv');
+  if (elCC) elCC.textContent = Number(sum.total_clicks || 0) + ' / ' + Number(sum.total_sales || 0);
+  var elRate = document.getElementById('sfAffKpiRate');
+  if (elRate) elRate.textContent = Number(sum.conversion_rate || 0).toFixed(1) + '% conversion rate';
+  var elRU = document.getElementById('sfAffKpiRevUsd');
+  if (elRU) elRU.textContent = '$' + Number(sum.revenue_usd || 0).toFixed(2);
+  var elRI = document.getElementById('sfAffKpiRevInr');
+  if (elRI) elRI.textContent = '₹' + Number(sum.revenue_inr || 0).toFixed(2) + ' INR';
+  var elOw = document.getElementById('sfAffKpiOwed');
+  if (elOw) elOw.textContent = 'Owed: $' + Number(sum.owed_usd || 0).toFixed(2) + ' / ₹' + Number(sum.owed_inr || 0).toFixed(2);
+  var elPd = document.getElementById('sfAffKpiPaid');
+  if (elPd) elPd.textContent = 'Paid: $' + Number(sum.paid_usd || 0).toFixed(2) + ' / ₹' + Number(sum.paid_inr || 0).toFixed(2);
+
+  var st = data.settings || {};
+  var setChk = function(id, v) { var el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+  var setVal = function(id, v) { var el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
+  setChk('sfAffSetEnabled', st.is_enabled !== false);
+  setChk('sfAffSetSelfSignup', st.allow_self_signup !== false);
+  setChk('sfAffSetAutoApprove', Boolean(st.auto_approve));
+  setVal('sfAffSetCommPct', st.default_commission_percent ?? 20);
+  setVal('sfAffSetCookieDays', st.cookie_window_days ?? 30);
+  setVal('sfAffSetPayoutNote', st.payout_note || '');
+
+  var pctInp = document.getElementById('sfAffPct');
+  if (pctInp && !pctInp.dataset.userEdited) {
+    pctInp.value = String(st.default_commission_percent ?? 20);
+  }
+
+  window.renderSfAffPartners();
+  window.renderSfAffConversions();
+}
+
+window.renderSfAffPartners = function() {
+  var d = sfAffState.data || {};
+  var allPartners = Array.isArray(d.partners) ? d.partners : [];
+  var pendingBox = document.getElementById('sfAffPendingBox');
+  var pendingList = document.getElementById('sfAffPendingList');
+  var pendingRows = allPartners.filter(function(p) { return p.status === 'pending'; });
+  if (pendingBox && pendingList) {
+    if (!pendingRows.length) {
+      pendingBox.classList.add('hidden');
+      pendingList.innerHTML = '';
+    } else {
+      pendingBox.classList.remove('hidden');
+      pendingList.innerHTML = pendingRows.map(function(p) {
+        return '<div class="rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs" style="background:#ffffff;border:1px solid #fde68a;">'
+          + '<div class="min-w-0">'
+          + '<div class="font-bold" style="color:#0f172a;">' + sfEscape(p.name) + ' <span class="font-mono text-[11px]" style="color:#475569;">(' + sfEscape(p.email || 'no email') + ')</span></div>'
+          + '<div class="text-[11px] font-mono" style="color:#64748b;">Code: ' + sfEscape(p.code) + (p.payout_method ? ' &bull; ' + sfEscape(p.payout_method) + ' ' + sfEscape(p.payout_details || '') : '') + '</div>'
+          + '</div>'
+          + '<div class="flex items-center gap-1.5">'
+          + '<button type="button" onclick="window.updateSfAffStatus(' + Number(p.id) + ', \'active\', this)" class="keep-white px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#059669;color:#ffffff;">Approve</button>'
+          + '<button type="button" onclick="window.updateSfAffStatus(' + Number(p.id) + ', \'rejected\', this)" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#ffe4e6;border:1px solid #fecdd3;color:#be123c;">Reject</button>'
+          + '</div>'
+          + '</div>';
+      }).join('');
+    }
+  }
+
+  var tbody = document.getElementById('sfAffTableBody');
+  if (!tbody) return;
+  var q = (document.getElementById('sfAffSearch')?.value || '').trim().toLowerCase();
+  var rows = allPartners.filter(function(p) {
+    if (!q) return true;
+    return [p.name, p.email, p.code, p.payout_method, p.payout_details, p.status].join(' ').toLowerCase().includes(q);
+  });
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-xs" style="color:#64748b;">No matching affiliate partners yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(function(p) {
+    var st = String(p.status || 'active').toLowerCase();
+    var stStyle = st === 'active'
+      ? 'background:#dcfce7;color:#166534;border:1px solid #86efac;'
+      : (st === 'pending'
+        ? 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;'
+        : 'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;');
+    var hasOwed = Number(p.commission_owed_usd || 0) > 0 || Number(p.commission_owed_inr || 0) > 0;
+    var toggleTarget = st === 'active' ? 'paused' : 'active';
+    var toggleLabel = st === 'active' ? 'Pause' : 'Resume';
+    return '<tr style="border-bottom:1px solid #f1f5f9;">'
+      + '<td class="px-3.5 py-2.5">'
+      + '<div class="font-bold" style="color:#0f172a;">' + sfEscape(p.name) + ' <span class="text-[10px] font-mono px-1.5 py-0.5 rounded" style="background:#eef2ff;color:#3730a3;">' + Number(p.commission_percent || 0) + '%</span></div>'
+      + '<div class="text-[10px]" style="color:#64748b;">' + sfEscape(p.email || 'No email') + (p.payout_details ? ' &bull; ' + sfEscape(p.payout_method || '') + ': ' + sfEscape(p.payout_details) : '') + '</div>'
+      + '</td>'
+      + '<td class="px-3 py-2.5">'
+      + '<div class="font-mono font-bold text-[11px]" style="color:#312e81;">?ref=' + sfEscape(p.code) + '</div>'
+      + '<div class="flex items-center gap-2 mt-0.5">'
+      + '<button type="button" onclick="copyAffiliateLink(\'' + sfEscape(p.code) + '\')" class="text-[10px] font-bold underline cursor-pointer" style="color:#4f46e5;">Copy Link</button>'
+      + (p.portal_url ? '<a href="' + sfEscape(p.portal_url) + '" target="_blank" rel="noopener" class="text-[10px] font-bold underline" style="color:#047857;">Portal ↗</a>' : '')
+      + '</div>'
+      + '</td>'
+      + '<td class="px-3 py-2.5 text-right font-mono" style="color:#334155;">' + Number(p.clicks || 0) + ' / ' + Number(p.sales_count || 0) + '<div class="text-[10px]" style="color:#64748b;">' + Number(p.conversion_rate || 0).toFixed(1) + '%</div></td>'
+      + '<td class="px-3 py-2.5 text-right font-mono" style="color:#0f172a;">$' + Number(p.revenue_usd || 0).toFixed(2) + '<div class="text-[10px]" style="color:#64748b;">₹' + Number(p.revenue_inr || 0).toFixed(2) + '</div></td>'
+      + '<td class="px-3 py-2.5 text-right font-mono"><div class="font-bold" style="color:' + (hasOwed ? '#b45309' : '#64748b') + ';">$' + Number(p.commission_owed_usd || 0).toFixed(2) + ' / ₹' + Number(p.commission_owed_inr || 0).toFixed(2) + '</div><div class="text-[10px]" style="color:#047857;">Paid: $' + Number(p.commission_paid_usd || 0).toFixed(2) + '</div></td>'
+      + '<td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase" style="' + stStyle + '">' + sfEscape(st) + '</span></td>'
+      + '<td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">'
+      + (hasOwed ? '<button type="button" onclick="markAffiliatePaid(' + Number(p.id) + ', this)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Mark All Paid</button>' : '')
+      + '<button type="button" onclick="window.openSfAffEdit(' + Number(p.id) + ')" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">Edit</button>'
+      + (st !== 'pending' ? '<button type="button" onclick="window.updateSfAffStatus(' + Number(p.id) + ', \'' + toggleTarget + '\', this)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#f8fafc;border:1px solid #cbd5e1;color:#334155;">' + toggleLabel + '</button>' : '')
+      + '<button type="button" onclick="deleteStorefrontAffiliate(' + Number(p.id) + ')" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#ffe4e6;border:1px solid #fecdd3;color:#be123c;">Del</button>'
+      + '</td>'
+      + '</tr>';
+  }).join('');
+};
+
+window.renderSfAffConversions = function() {
+  var tbody = document.getElementById('sfAffConvTableBody');
+  if (!tbody) return;
+  var d = sfAffState.data || {};
+  var convs = Array.isArray(d.conversions) ? d.conversions : [];
+  var flt = sfAffState.ledgerFilter || 'all';
+  var rows = flt === 'all' ? convs : convs.filter(function(c) { return String(c.payout_status || '').toLowerCase() === flt; });
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-xs" style="color:#64748b;">No conversions match this filter yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(function(c) {
+    var ps = String(c.payout_status || 'pending').toLowerCase();
+    var pStyle = ps === 'paid'
+      ? 'background:#dcfce7;color:#166534;'
+      : (ps === 'voided' ? 'background:#ffe4e6;color:#be123c;' : 'background:#fef3c7;color:#92400e;');
+    return '<tr style="border-bottom:1px solid #f1f5f9;">'
+      + '<td class="px-3.5 py-2.5 font-mono text-[11px]" style="color:#64748b;">' + sfEscape(String(c.created_at || '').slice(0, 10)) + '</td>'
+      + '<td class="px-3 py-2.5"><div class="font-bold" style="color:#0f172a;">' + sfEscape(c.partner_name || 'Partner') + '</div><div class="text-[10px] font-mono" style="color:#4338ca;">' + sfEscape(c.affiliate_code) + '</div></td>'
+      + '<td class="px-3 py-2.5"><div class="font-semibold" style="color:#0f172a;">' + sfEscape(c.buyer_email || '—') + '</div><div class="text-[10px] font-mono" style="color:#64748b;">' + sfEscape(c.order_id) + '</div></td>'
+      + '<td class="px-3 py-2.5 truncate max-w-[160px]" style="color:#334155;">' + sfEscape(c.product_summary) + '</td>'
+      + '<td class="px-3 py-2.5 text-right font-mono" style="color:#0f172a;">$' + Number(c.order_amount_usd || 0).toFixed(2) + '<div class="text-[10px]" style="color:#64748b;">₹' + Number(c.order_amount_inr || 0).toFixed(2) + '</div></td>'
+      + '<td class="px-3 py-2.5 text-right font-mono font-bold" style="color:#047857;">$' + Number(c.commission_usd || 0).toFixed(2) + '<div class="text-[10px]" style="color:#64748b;">₹' + Number(c.commission_inr || 0).toFixed(2) + ' (' + Number(c.commission_percent || 0) + '%)</div></td>'
+      + '<td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase" style="' + pStyle + '">' + sfEscape(ps) + '</span></td>'
+      + '<td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">'
+      + (ps === 'pending' ? '<button type="button" onclick="window.markSfAffConversionPaid(' + Number(c.id) + ', this)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Mark Paid</button>' : '')
+      + (ps !== 'voided' ? '<button type="button" onclick="window.voidSfAffConversion(' + Number(c.id) + ', this)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background:#ffe4e6;border:1px solid #fecdd3;color:#be123c;">Void</button>' : '')
+      + '</td>'
+      + '</tr>';
+  }).join('');
+};
+
+window.loadStoreAffiliates = async function(forceRefresh, showNotice) {
+  if (!(sfState.features || {}).affiliates) return;
+  if (sfAffState.data && !forceRefresh) {
+    _renderSfAffOverview(sfAffState.data);
+    if ((Date.now() - Number(sfAffState.lastLoadedAt || 0)) < 20000) return;
+  }
+  try {
+    var hdrs = await getAuthHeaders();
+    var uid = await _resolveDashAuthUid();
+    var url = '/api/store/affiliates/overview?user_id=' + encodeURIComponent(uid) + (forceRefresh ? '&refresh=1' : '');
+    var res = await fetch(url, { credentials: 'same-origin', headers: hdrs, cache: 'no-store' });
+    var data = await _dashSafeJson(res, 'Could not load affiliate overview');
+    sfAffState.lastLoadedAt = Date.now();
+    _renderSfAffOverview(data);
+    if (showNotice) _affAlert('Affiliate metrics refreshed.', false);
+  } catch (err) {
+    _affAlert(err && err.message ? err.message : 'Could not load affiliate overview.', true);
+  }
+};
+
+async function loadStorefrontAffiliates() {
+  return window.loadStoreAffiliates(false, false);
+}
+
+window.saveSfAffSettings = async function(btn) {
+  var orig = btn ? btn.textContent : 'Save Settings';
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  _affAlert('', false);
+  try {
+    var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+    var uid = await _resolveDashAuthUid();
+    var payload = {
+      user_id: uid,
+      is_enabled: Boolean(document.getElementById('sfAffSetEnabled')?.checked),
+      default_commission_percent: Number(document.getElementById('sfAffSetCommPct')?.value || 20),
+      cookie_window_days: Number(document.getElementById('sfAffSetCookieDays')?.value || 30),
+      allow_self_signup: Boolean(document.getElementById('sfAffSetSelfSignup')?.checked),
+      auto_approve: Boolean(document.getElementById('sfAffSetAutoApprove')?.checked),
+      payout_note: (document.getElementById('sfAffSetPayoutNote')?.value || '').trim()
+    };
+    var res = await fetch('/api/store/affiliates/settings', {
+      method: 'PUT', credentials: 'same-origin', headers: hdrs, body: JSON.stringify(payload)
+    });
+    var data = await _dashSafeJson(res, 'Could not save affiliate settings');
+    if (sfAffState.data && data.settings) sfAffState.data.settings = data.settings;
+    _affAlert('Settings saved!', false);
+    await window.loadStoreAffiliates(true, false);
+  } catch (err) {
+    _affAlert(err && err.message ? err.message : 'Could not save affiliate settings.', true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+};
+
 function copyAffiliateLink(refCode) {
-  const handle = (sfState.store?.handle || document.getElementById('sfHandle')?.value || '').trim().replace(/^@/, '');
-  if (!handle) { alert('Save your @handle first.'); return; }
-  const url = `${window.location.origin}/store/@${handle}?ref=${encodeURIComponent(refCode)}`;
-  navigator.clipboard?.writeText(url).then(() => alert(`Affiliate link copied!\n${url}`)).catch(() => prompt('Affiliate link:', url));
+  var handle = ((sfAffState.data && sfAffState.data.store_handle) || (sfState.store && sfState.store.handle) || document.getElementById('sfHandle')?.value || '').trim().replace(/^@/, '');
+  if (!handle) { _affAlert('Save your @handle in Store Builder first.', true); return; }
+  var url = window.location.origin + '/store/@' + encodeURIComponent(handle) + '?ref=' + encodeURIComponent(refCode);
+  _affCopyText(url, 'Affiliate link copied: ' + url);
 }
 
 async function createStorefrontAffiliate() {
-  const msgEl = document.getElementById('sfAffMsg');
-  const btn = document.getElementById('sfAffAddBtn');
+  var msgEl = document.getElementById('sfAffMsg');
+  var btn = document.getElementById('sfAffAddBtn');
   if (msgEl) msgEl.classList.add('hidden');
-  const affiliate_name = (document.getElementById('sfAffName')?.value || '').trim();
-  const affiliate_email = (document.getElementById('sfAffEmail')?.value || '').trim();
-  const ref_code = (document.getElementById('sfAffCode')?.value || '').trim().toUpperCase();
-  const commission_percent = Number(document.getElementById('sfAffPct')?.value || 20);
-  if (!affiliate_name || !ref_code) {
-    if (msgEl) { msgEl.style.color = '#be123c'; msgEl.textContent = 'Enter both Partner Name and Referral Code.'; msgEl.classList.remove('hidden'); }
+  var name = (document.getElementById('sfAffName')?.value || '').trim();
+  var email = (document.getElementById('sfAffEmail')?.value || '').trim();
+  var code = (document.getElementById('sfAffCode')?.value || '').trim().toUpperCase();
+  var commission_percent = Number(document.getElementById('sfAffPct')?.value || 20);
+  var payout_method = (document.getElementById('sfAffPayoutMethod')?.value || '').trim();
+  var payout_details = (document.getElementById('sfAffPayoutDetails')?.value || '').trim();
+  if (!name) {
+    _affAlert('Partner Name is required.', true);
     return;
   }
   if (btn) { btn.disabled = true; btn.textContent = 'Adding...'; }
   try {
-    const res = await fetch('/api/storefront/affiliates', {
-      method: 'POST',
-      credentials: 'include',
-      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email'), affiliate_name, affiliate_email, ref_code, commission_percent })
+    var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+    var uid = await _resolveDashAuthUid();
+    var res = await fetch('/api/store/affiliates/partners', {
+      method: 'POST', credentials: 'same-origin', headers: hdrs,
+      body: JSON.stringify({ user_id: uid, name: name, email: email, code: code, commission_percent: commission_percent, payout_method: payout_method, payout_details: payout_details })
     });
-    await _dashSafeJson(res, 'Could not add affiliate');
+    var data = await _dashSafeJson(res, 'Could not add affiliate partner');
     document.getElementById('sfAffName').value = '';
     document.getElementById('sfAffEmail').value = '';
     document.getElementById('sfAffCode').value = '';
-    if (msgEl) { msgEl.style.color = '#047857'; msgEl.textContent = `✓ Partner ${ref_code} added!`; msgEl.classList.remove('hidden'); }
-    await loadStorefrontAffiliates();
+    document.getElementById('sfAffPayoutDetails').value = '';
+    _affAlert('Partner ' + (data.partner ? data.partner.code : '') + ' added!', false);
+    await window.loadStoreAffiliates(true, false);
   } catch (err) {
-    if (msgEl) { msgEl.style.color = '#be123c'; msgEl.textContent = err.message; msgEl.classList.remove('hidden'); }
+    _affAlert(err && err.message ? err.message : 'Could not add affiliate partner.', true);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '+ Add Affiliate Partner'; }
   }
 }
 
+window.openSfAffEdit = function(partnerId) {
+  var rows = (sfAffState.data && sfAffState.data.partners) || [];
+  var p = rows.find(function(x) { return Number(x.id) === Number(partnerId); });
+  if (!p) return;
+  document.getElementById('sfAffEditId').value = String(p.id);
+  document.getElementById('sfAffEditCodeLabel').textContent = p.code;
+  document.getElementById('sfAffEditName').value = p.name || '';
+  document.getElementById('sfAffEditEmail').value = p.email || '';
+  document.getElementById('sfAffEditPct').value = String(p.commission_percent || 20);
+  document.getElementById('sfAffEditPayoutDetails').value = p.payout_details || '';
+  document.getElementById('sfAffEditBox').classList.remove('hidden');
+};
+
+window.closeSfAffEdit = function() {
+  var box = document.getElementById('sfAffEditBox');
+  if (box) box.classList.add('hidden');
+};
+
+window.saveSfAffEdit = async function(btn) {
+  var pid = document.getElementById('sfAffEditId')?.value;
+  if (!pid) return;
+  var orig = btn ? btn.textContent : 'Save Partner';
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  try {
+    var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+    var uid = await _resolveDashAuthUid();
+    var res = await fetch('/api/store/affiliates/partners/' + encodeURIComponent(pid), {
+      method: 'PATCH', credentials: 'same-origin', headers: hdrs,
+      body: JSON.stringify({
+        user_id: uid,
+        name: (document.getElementById('sfAffEditName')?.value || '').trim(),
+        email: (document.getElementById('sfAffEditEmail')?.value || '').trim(),
+        commission_percent: Number(document.getElementById('sfAffEditPct')?.value || 20),
+        payout_details: (document.getElementById('sfAffEditPayoutDetails')?.value || '').trim()
+      })
+    });
+    await _dashSafeJson(res, 'Could not update partner');
+    window.closeSfAffEdit();
+    _affAlert('Partner updated!', false);
+    await window.loadStoreAffiliates(true, false);
+  } catch (err) {
+    _affAlert(err && err.message ? err.message : 'Could not update partner.', true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+};
+
+window.updateSfAffStatus = async function(partnerId, status, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+    var uid = await _resolveDashAuthUid();
+    var res = await fetch('/api/store/affiliates/partners/' + encodeURIComponent(partnerId), {
+      method: 'PATCH', credentials: 'same-origin', headers: hdrs,
+      body: JSON.stringify({ user_id: uid, status: status })
+    });
+    await _dashSafeJson(res, 'Could not update partner status');
+    _affAlert('Partner status updated to ' + status + '.', false);
+    await window.loadStoreAffiliates(true, false);
+  } catch (err) {
+    _affAlert(err && err.message ? err.message : 'Could not update partner status.', true);
+    if (btn) btn.disabled = false;
+  }
+};
+
 async function markAffiliatePaid(affId, btn) {
   if (btn) { btn.disabled = true; btn.textContent = '...'; }
   try {
-    const res = await fetch(`/api/storefront/affiliates/${encodeURIComponent(affId)}/mark-paid`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') })
+    var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+    var uid = await _resolveDashAuthUid();
+    var res = await fetch('/api/store/affiliates/partners/' + encodeURIComponent(affId) + '/mark-all-paid', {
+      method: 'POST', credentials: 'same-origin', headers: hdrs,
+      body: JSON.stringify({ user_id: uid })
     });
-    await _dashSafeJson(res, 'Could not mark affiliate paid');
-    await loadStorefrontAffiliates();
+    var data = await _dashSafeJson(res, 'Could not settle commissions');
+    _affAlert('Marked ' + Number(data.settled_count || 0) + ' conversion(s) paid!', false);
+    await window.loadStoreAffiliates(true, false);
   } catch (err) {
-    alert(err.message);
-    if (btn) { btn.disabled = false; btn.textContent = 'Mark Paid'; }
+    _affAlert(err && err.message ? err.message : 'Could not mark affiliate paid.', true);
+    if (btn) { btn.disabled = false; btn.textContent = 'Mark All Paid'; }
   }
 }
 
+window.markSfAffConversionPaid = async function(convId, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  try {
+    var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+    var uid = await _resolveDashAuthUid();
+    var res = await fetch('/api/store/affiliates/conversions/' + encodeURIComponent(convId) + '/mark-paid', {
+      method: 'POST', credentials: 'same-origin', headers: hdrs,
+      body: JSON.stringify({ user_id: uid })
+    });
+    await _dashSafeJson(res, 'Could not mark conversion paid');
+    _affAlert('Commission marked as paid!', false);
+    await window.loadStoreAffiliates(true, false);
+  } catch (err) {
+    _affAlert(err && err.message ? err.message : 'Could not mark conversion paid.', true);
+    if (btn) { btn.disabled = false; btn.textContent = 'Mark Paid'; }
+  }
+};
+
+window.voidSfAffConversion = async function(convId, btn) {
+  if (!confirm('Void this affiliate conversion and subtract it from owed commissions?')) return;
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  try {
+    var hdrs = await getAuthHeaders({ 'Content-Type': 'application/json' });
+    var uid = await _resolveDashAuthUid();
+    var res = await fetch('/api/store/affiliates/conversions/' + encodeURIComponent(convId) + '/void', {
+      method: 'POST', credentials: 'same-origin', headers: hdrs,
+      body: JSON.stringify({ user_id: uid })
+    });
+    await _dashSafeJson(res, 'Could not void conversion');
+    _affAlert('Conversion voided.', false);
+    await window.loadStoreAffiliates(true, false);
+  } catch (err) {
+    _affAlert(err && err.message ? err.message : 'Could not void conversion.', true);
+    if (btn) { btn.disabled = false; btn.textContent = 'Void'; }
+  }
+};
+
 async function deleteStorefrontAffiliate(affId) {
   if (!confirm('Remove this affiliate partner?')) return;
-  const uid = currentUserId || localStorage.getItem('user_email') || '';
   try {
-    const res = await fetch(`/api/storefront/affiliates/${encodeURIComponent(affId)}?user_id=${encodeURIComponent(uid)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: _getDashAuthHeaders()
+    var hdrs = await getAuthHeaders();
+    var uid = await _resolveDashAuthUid();
+    var res = await fetch('/api/store/affiliates/partners/' + encodeURIComponent(affId) + '?user_id=' + encodeURIComponent(uid), {
+      method: 'DELETE', credentials: 'same-origin', headers: hdrs
     });
     await _dashSafeJson(res, 'Could not delete affiliate');
-    await loadStorefrontAffiliates();
+    _affAlert('Partner removed.', false);
+    await window.loadStoreAffiliates(true, false);
   } catch (err) {
-    alert(err.message);
+    _affAlert(err && err.message ? err.message : 'Could not delete affiliate.', true);
   }
 }
 
@@ -10956,7 +11483,7 @@ function switchSfView(view) {
   } else if (window._activeSfView === 'account-settings') {
     loadStoreAccountSettings();
   } else if (window._activeSfView === 'affiliates' && (sfState.features || {}).affiliates) {
-    loadStorefrontAffiliates();
+    window.loadStoreAffiliates(false, false);
   }
 }
 
