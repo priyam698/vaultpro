@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import json
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 
 _DB_INIT_LOCK = __import__('threading').Lock()
@@ -95,7 +95,8 @@ def create_store_onboarding_router(deps: Dict[str, Any]) -> APIRouter:
     invalidate_store_cache = deps.get("invalidate_store_cache")
 
     @router.get("/api/store/onboarding")
-    def get_store_onboarding(request: Request, user_id: Optional[str] = None):
+    def get_store_onboarding(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, user_id or "")

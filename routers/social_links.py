@@ -13,7 +13,7 @@ import re
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 # 18 social platforms + Custom Website (19 total)
 SOCIAL_PLATFORMS: List[Dict[str, str]] = [
@@ -289,7 +289,8 @@ def create_social_links_router(deps: Dict[str, Any]) -> APIRouter:
     invalidate_store_cache = deps["invalidate_store_cache"]
 
     @router.get("/api/store/social-links")
-    def get_store_social_links(request: Request, user_id: Optional[str] = None):
+    def get_store_social_links(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         conn = get_db()

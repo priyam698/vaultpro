@@ -14,7 +14,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 # Lightweight per-(IP, offer_id) view debounce so rapid refreshes don't inflate view counts
 _VIEW_LOCK = threading.Lock()
@@ -515,6 +515,28 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
     ident_keys_fn = deps["ident_keys"]
     get_rates_fn = deps.get("get_currency_rates") or (lambda: {"USD": 1.0, "INR": 84.0})
 
+    def _expand_upsell_ident_keys(cur, base_keys: List[str]) -> List[str]:
+        keys = []
+        for k in (base_keys or []):
+            s = str(k or "").strip().lower()
+            if s and s not in keys:
+                keys.append(s)
+        emails = [k for k in keys if "@" in k]
+        if emails:
+            try:
+                cur.execute(
+                    "SELECT user_id, email FROM users WHERE LOWER(COALESCE(email, '')) = ANY(%s)",
+                    (emails,),
+                )
+                for row in (cur.fetchall() or []):
+                    for k in (row.get("user_id"), row.get("email")):
+                        s = str(k or "").strip().lower()
+                        if s and s not in keys:
+                            keys.append(s)
+            except Exception:
+                pass
+        return keys or [""]
+
     def _sanitize_text(val: Any, max_len: int) -> str:
         return str(val or "").replace("\r", " ").strip()[:max_len]
 
@@ -585,7 +607,8 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/upsells")
-    def list_creator_upsells(request: Request, user_id: Optional[str] = None):
+    def list_creator_upsells(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         rates = get_rates_fn()
@@ -593,6 +616,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cur = conn.cursor()
         try:
+            ident_keys = _expand_upsell_ident_keys(cur, ident_keys)
             cur.execute(
                 """
                 SELECT id, filename, product_title, cover_image_url, price_currency,

@@ -545,10 +545,27 @@ body {
       background-color: #f6f7fb !important;
     }
     body.light-theme header {
-      background: rgba(255, 255, 255, 0.88) !important;
-      backdrop-filter: blur(8px) !important;
-      -webkit-backdrop-filter: blur(8px) !important;
+      background: rgba(255, 255, 255, 0.96) !important;
       border-bottom: 1px solid #cbd5e1 !important;
+    }
+    /* Render virtualization & spinner utility for snappy scrolling/typing on 15k-line DOM */
+    #vaultFilesSection:not(.hidden),
+    #transactionsSection:not(.hidden),
+    #storefrontManagerSection [data-sf-view-panel]:not(.hidden),
+    #storefrontManagerSection [data-sf-card]:not(.hidden) {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 600px;
+    }
+    @keyframes zpSpin { to { transform: rotate(360deg); } }
+    .zp-spin {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 9999px;
+      animation: zpSpin 0.65s linear infinite;
+      vertical-align: -2px;
     }
     body.light-theme #themeToggleBtn {
       background: #f1f5f9 !important;
@@ -1191,7 +1208,7 @@ body {
   </div>
 </div>
   <!-- FIXED HEADER NAVBAR -->
-  <header class="day-dark-nav relative z-30 border-b border-white/[0.08] bg-transparent backdrop-blur-md sticky top-0 transition-all duration-300">
+  <header class="day-dark-nav relative z-30 border-b border-white/[0.08] bg-[#0E0B2B]/95 sticky top-0 transition-colors duration-200">
     <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
       <div class="flex items-center gap-3">
         <a href="/" class="flex items-center gap-2.5 group">
@@ -1393,8 +1410,7 @@ body {
           <h2 class="text-lg font-black text-white">Your Encrypted Vault Files</h2>
           <p class="text-xs text-slate-400 mt-0.5">Stored with zero-knowledge encryption across Cloudflare R2 edge nodes.</p>
         </div>
-
-        
+        <button type="button" onclick="window.refreshVaultFiles(this)" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
       </div>
 
       <!-- Client-Side Zero-Knowledge Search Bar -->
@@ -1540,9 +1556,12 @@ body {
                   <h3 class="text-base font-black" style="color: #0f172a;">Sales &amp; Activity</h3>
                   <p class="text-xs" style="color: #475569;">Orders &amp; free lead unlocks across your creator store.</p>
                 </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="window.refreshStorefrontSection(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
                 <div class="inline-flex items-center p-1 rounded-xl text-[11px] font-bold" style="background: #f1f5f9; border: 1px solid #e2e8f0;">
                   <button type="button" id="sfChartBtn7" onclick="renderSfSalesChart(7)" class="px-3 py-1 rounded-lg cursor-pointer transition" style="background: #4f46e5; color: #ffffff;">Last 7 days</button>
                   <button type="button" id="sfChartBtn30" onclick="renderSfSalesChart(30)" class="px-3 py-1 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">Last 30 days</button>
+                </div>
                 </div>
               </div>
               <div id="sfSalesChartWrap" class="w-full h-48 flex items-end justify-between gap-1 pt-4 px-2 rounded-2xl" style="background: #f8fafc; border: 1px solid #e2e8f0;"></div>
@@ -1607,7 +1626,10 @@ body {
                 <h3 class="text-base font-black" style="color: #0f172a;">Customers</h3>
                 <p class="text-xs mt-0.5" style="color: #475569;">Every buyer and $0 lead magnet subscriber captured across your store.</p>
               </div>
-              <input id="sfCustomerSearch" type="text" oninput="renderSfCustomers()" placeholder="Filter by email..." class="rounded-xl px-3.5 py-2 text-xs focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="sfCustomerSearch" type="text" oninput="renderSfCustomers()" placeholder="Filter by email..." class="rounded-xl px-3.5 py-2 text-xs focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                <button type="button" onclick="window.refreshStorefrontSection(this)" class="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+              </div>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left text-xs">
@@ -1633,7 +1655,10 @@ body {
                 <h3 class="text-lg font-black" style="color: #0f172a;">Account Settings</h3>
                 <p class="text-xs mt-0.5" style="color: #475569;">Manage store details, direct payouts, billing, taxes, shipping, checkout rules &amp; developer APIs.</p>
               </div>
-              <span id="sfSetPlanBadge" class="px-3 py-1 rounded-full text-[11px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Plan: Free</span>
+              <div class="flex items-center gap-2">
+                <span id="sfSetPlanBadge" class="px-3 py-1 rounded-full text-[11px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Plan: Free</span>
+                <button type="button" onclick="window.refreshAccountSettings(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+              </div>
             </div>
 
             <!-- 8 Horizontal Scrollable Tabs -->
@@ -2054,7 +2079,7 @@ body {
                 </div>
                 <p class="text-xs mt-0.5" style="color: #475569;">Add 1-click checkout order bumps and post-purchase one-time offers with server-verified pricing.</p>
               </div>
-              <button type="button" onclick="window.loadStoreUpsells()" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+              <button type="button" onclick="window.loadStoreUpsells(true, this)" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
             </div>
 
             <!-- 4 KPI Summary Cards -->
@@ -2182,7 +2207,7 @@ body {
                 </div>
                 <p class="text-xs mt-0.5" style="color: #475569;">Automatically recover unfinished paid checkouts with timed Brevo emails, 1-click resume links, and optional promo incentives.</p>
               </div>
-              <button type="button" onclick="window.loadStoreCartAbandonment()" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+              <button type="button" onclick="window.loadStoreCartAbandonment(true, this)" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
             </div>
 
             <!-- 4 KPI Cards -->
@@ -2348,7 +2373,7 @@ body {
                 </div>
                 <p class="text-xs mt-0.5" style="color: #475569;">Broadcast new digital drops and exclusive coupons to your buyers, $0 lead magnet subscribers, and imported lists.</p>
               </div>
-              <button type="button" onclick="window.loadStoreEmailMarketing()" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
+              <button type="button" onclick="window.loadStoreEmailMarketing(true, this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
             </div>
 
             <div id="sfEmAlert" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>
@@ -2604,7 +2629,7 @@ body {
                 </div>
                 <p class="text-xs mt-0.5" style="color: #475569;">Give friends a discount via <code class="font-mono text-[11px]">?bref=</code> links and automatically reward advocates with single-use coupons, cash payouts, or both.</p>
               </div>
-              <button type="button" onclick="window.loadStoreReferrals(false, true)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
+              <button type="button" onclick="window.loadStoreReferrals(false, true, this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
             </div>
 
             <div id="sfRefAlert" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>
@@ -2825,7 +2850,10 @@ body {
                 <h3 class="text-lg font-black" style="color: #0f172a;">Social Media Handles</h3>
                 <p class="text-xs mt-0.5" style="color: #475569;">Add your @handle or full profile URL on any platform. Only filled links appear as crisp branded icons on your storefront header and product pages.</p>
               </div>
-              <button type="button" id="sfSocSaveBtnTop" onclick="window.saveSfSocialLinks(this)" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Save Social Handles</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="window.loadStoreSocialLinks(true, this)" class="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+                <button type="button" id="sfSocSaveBtnTop" onclick="window.saveSfSocialLinks(this)" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: linear-gradient(180deg, #4f46e5 0%, #3730a3 100%); color: #ffffff;">Save Social Handles</button>
+              </div>
             </div>
 
             <div id="sfSocAlert" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" role="alert"></div>
@@ -2868,11 +2896,14 @@ body {
             <h2 class="text-base sm:text-lg font-black tracking-tight" style="color: #0f172a;">Storefront Analytics</h2>
             <p class="text-xs mt-0.5" style="color: #475569;">Real-time revenue, conversions, top digital products &amp; 100% direct payout rail breakdown.</p>
           </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="window.refreshStorefrontSection(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
           <div class="inline-flex items-center p-1 rounded-xl text-[11px] font-bold" style="background: #f1f5f9; border: 1px solid #e2e8f0;">
             <button type="button" data-sf-an-range="7" onclick="setSfAnalyticsRange('7')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">7D</button>
             <button type="button" data-sf-an-range="30" onclick="setSfAnalyticsRange('30')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: #4f46e5; color: #ffffff;">30D</button>
             <button type="button" data-sf-an-range="90" onclick="setSfAnalyticsRange('90')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">90D</button>
             <button type="button" data-sf-an-range="all" onclick="setSfAnalyticsRange('all')" class="sf-an-range-btn px-3 py-1.5 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">All Time</button>
+          </div>
           </div>
         </div>
 
@@ -3131,7 +3162,10 @@ body {
             <h3 class="text-base font-black text-white">Products Synced From Your Vault</h3>
             <p class="text-xs text-slate-400">Free-tier creators can publish <strong class="text-emerald-300">$0 Free Lead Magnets</strong>. Paid products require Plus/Pro + connected PayPal or Cashfree.</p>
           </div>
-          <span id="sfPayoutHint" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-300">Checking payout...</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="sfPayoutHint" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-300">Checking payout...</span>
+            <button type="button" onclick="window.refreshStorefrontSection(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+          </div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
@@ -3158,7 +3192,10 @@ body {
         <div data-sf-card="discounts" class="hidden obsidian-card rounded-3xl p-6 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-base font-black text-white">Promo Codes</h3>
-            <span id="sfCouponEditingBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-700 border border-indigo-300/70">Editing Mode</span>
+            <div class="flex items-center gap-2">
+              <span id="sfCouponEditingBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-700 border border-indigo-300/70">Editing Mode</span>
+              <button type="button" onclick="window.refreshStorefrontSection(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+            </div>
           </div>
           <div class="grid grid-cols-2 gap-2.5 text-xs">
             <input id="sfCouponCode" type="text" placeholder="CODE (e.g. LAUNCH20)" class="col-span-2 rounded-xl px-3 py-2 bg-[#0a0f1d] border border-white/15 font-mono uppercase text-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed">
@@ -3205,9 +3242,12 @@ body {
               <h3 class="text-base font-black text-white">Sales &amp; Leads Ledger</h3>
               <p class="text-[11px] text-slate-400">Every $0 email lead capture and paid PayPal/Cashfree unlock.</p>
             </div>
-            <button type="button" onclick="exportStoreLedgerCsv()" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-[11px] font-bold transition cursor-pointer">
-              Export CSV
-            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="window.refreshStorefrontSection(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+              <button type="button" onclick="exportStoreLedgerCsv()" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-[11px] font-bold transition cursor-pointer">
+                Export CSV
+              </button>
+            </div>
           </div>
           <div class="overflow-x-auto max-h-80 overflow-y-auto custom-scroll">
             <table class="w-full text-left text-[11px]">
@@ -3248,7 +3288,7 @@ body {
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" id="sfAffCopySignupBtn" onclick="window.copyAffPublicSignupLink(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">Copy Public Signup Link</button>
-              <button type="button" onclick="window.loadStoreAffiliates(true, true)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
+              <button type="button" onclick="window.loadStoreAffiliates(true, true, this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">Refresh</button>
             </div>
           </div>
 
@@ -3529,7 +3569,10 @@ body {
             </h2>
             <p class="text-xs tx-muted mt-0.5">Every purchase receipt, free digital claim, and creator sale — view, print PDF, or resend bills anytime.</p>
           </div>
-          <div id="txToast" class="hidden px-3 py-1.5 rounded-xl text-xs font-bold"></div>
+          <div class="flex items-center gap-2">
+            <div id="txToast" class="hidden px-3 py-1.5 rounded-xl text-xs font-bold"></div>
+            <button type="button" onclick="window.loadTransactionsTab(true, this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer shrink-0" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
+          </div>
         </div>
 
         <!-- Sub-Filter Switcher + Search -->
@@ -4007,7 +4050,108 @@ if (document.readyState === 'loading') {
       return `${sym}${formatted}`;
     }
 
-    async function loadDriveData() {
+    window.showDashboardRefreshToast = function(msg, isErr) {
+      try {
+        var box = document.getElementById('zpGlobalRefreshToast');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'zpGlobalRefreshToast';
+          box.style.cssText = 'position:fixed;top:84px;right:20px;z-index:99999;max-width:340px;padding:10px 14px;border-radius:12px;font-size:12px;font-weight:700;box-shadow:0 12px 28px -8px rgba(15,23,42,0.28);transition:opacity 0.2s ease;';
+          document.body.appendChild(box);
+        }
+        box.textContent = String(msg || '');
+        box.style.background = isErr ? '#fef2f2' : '#ecfdf5';
+        box.style.border = isErr ? '1px solid #fca5a5' : '1px solid #86efac';
+        box.style.color = isErr ? '#991b1b' : '#166534';
+        box.style.opacity = '1';
+        box.style.display = 'block';
+        clearTimeout(window._zpRefreshToastTimer);
+        window._zpRefreshToastTimer = setTimeout(function() {
+          box.style.opacity = '0';
+          setTimeout(function() { box.style.display = 'none'; }, 220);
+        }, isErr ? 4500 : 2000);
+      } catch (_) {}
+    };
+
+    window.runWithRefreshButton = async function(btnEl, asyncFn) {
+      if (btnEl && btnEl.dataset.zpBusy === '1') return;
+      var origHtml = btnEl ? btnEl.innerHTML : '';
+      var origStyleBg = btnEl ? btnEl.style.background : '';
+      var origStyleColor = btnEl ? btnEl.style.color : '';
+      var origStyleBorder = btnEl ? btnEl.style.borderColor : '';
+      if (btnEl) {
+        btnEl.dataset.zpBusy = '1';
+        btnEl.disabled = true;
+        btnEl.style.opacity = '0.78';
+        btnEl.innerHTML = '<span class="zp-spin"></span> <span>Refreshing...</span>';
+      }
+      var succeeded = false;
+      try {
+        var out = await asyncFn();
+        succeeded = true;
+        return out;
+      } catch (err) {
+        var errMsg = (err && err.message) ? err.message : 'Refresh failed. Please try again.';
+        window.showDashboardRefreshToast(errMsg, true);
+        return null;
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.style.opacity = '';
+          delete btnEl.dataset.zpBusy;
+          if (succeeded) {
+            btnEl.innerHTML = '&#10003; Updated';
+            btnEl.style.background = '#dcfce7';
+            btnEl.style.borderColor = '#86efac';
+            btnEl.style.color = '#166534';
+            setTimeout(function() {
+              if (btnEl.dataset.zpBusy !== '1') {
+                btnEl.innerHTML = origHtml || 'Refresh';
+                btnEl.style.background = origStyleBg;
+                btnEl.style.borderColor = origStyleBorder;
+                btnEl.style.color = origStyleColor;
+              }
+            }, 1500);
+          } else {
+            btnEl.innerHTML = origHtml || 'Refresh';
+          }
+        }
+      }
+    };
+
+    window.refreshVaultFiles = function(btn) {
+      try {
+        Object.keys(sessionStorage).forEach(function(k) {
+          if (k && k.indexOf('zephyr_boot_v1:') === 0) sessionStorage.removeItem(k);
+        });
+      } catch (_) {}
+      return window.runWithRefreshButton(btn, function() { return loadDriveData(true); });
+    };
+
+    window.refreshStorefrontSection = function(btn) {
+      try {
+        Object.keys(sessionStorage).forEach(function(k) {
+          if (k && k.indexOf('zephyr_boot_v1:') === 0) sessionStorage.removeItem(k);
+        });
+      } catch (_) {}
+      return window.runWithRefreshButton(btn, async function() {
+        await Promise.all([
+          loadStorefrontManager(true),
+          typeof loadStoreOnboarding === 'function' ? loadStoreOnboarding(true) : Promise.resolve()
+        ]);
+      });
+    };
+
+    window.refreshAccountSettings = function(btn) {
+      return window.runWithRefreshButton(btn, async function() {
+        await loadStoreAccountSettings(true);
+        if (window._activeSfSettingsTab === 'developer' && typeof window.loadSfWebhookDeliveries === 'function') {
+          await window.loadSfWebhookDeliveries(null, true);
+        }
+      });
+    };
+
+    async function loadDriveData(forceRefresh) {
       const tbody = document.getElementById("filesTableBody");
       let uid = currentUserId || localStorage.getItem('user_email') || '';
       if (!uid && typeof _resolveDashAuthUid === 'function') {
@@ -4015,13 +4159,15 @@ if (document.readyState === 'loading') {
       }
       if (!uid) {
         if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-500 font-semibold">Please sign in to view your encrypted Vault files.</td></tr>`;
+        if (forceRefresh) throw new Error('Session not ready. Please sign in and retry.');
         return;
       }
       // Isolated parallel quota & files calls — one failure never breaks the other
       const authHeaders = _getDashAuthHeaders();
+      const bust = forceRefresh ? `&refresh=1&_t=${Date.now()}` : '';
       const [quotaRes, filesRes] = await Promise.allSettled([
-        fetch(`/api/drive/quota?user_id=${encodeURIComponent(uid)}`, { credentials: 'same-origin', headers: authHeaders }).then(r => _dashSafeJson(r, 'Could not load quota')),
-        fetch(`/api/drive/files?user_id=${encodeURIComponent(uid)}`, { credentials: 'same-origin', headers: authHeaders }).then(r => _dashSafeJson(r, 'Could not load files'))
+        fetch(`/api/drive/quota?user_id=${encodeURIComponent(uid)}${bust}`, { credentials: 'same-origin', headers: authHeaders, cache: 'no-store' }).then(r => _dashSafeJson(r, 'Could not load quota')),
+        fetch(`/api/drive/files?user_id=${encodeURIComponent(uid)}${bust}`, { credentials: 'same-origin', headers: authHeaders, cache: 'no-store' }).then(r => _dashSafeJson(r, 'Could not load files'))
       ]);
 
       if (quotaRes.status === 'fulfilled' && quotaRes.value) {
@@ -4069,6 +4215,7 @@ if (document.readyState === 'loading') {
       const errMsg = filesRes.status === 'rejected' ? (filesRes.reason?.message || 'Failed to load files.') : 'Failed to load files.';
       console.warn("Files load error:", errMsg);
       if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-500 font-semibold">${_dashEscapeHtml(errMsg)}</td></tr>`;
+      if (forceRefresh) throw new Error(errMsg);
     }
 
     function renderFiles(files) {
@@ -9061,7 +9208,7 @@ function switchDashboardTab(tab, shouldScroll = false) {
   }
 }
 
-async function loadStorefrontManager() {
+async function loadStorefrontManager(forceRefresh) {
   const authHeaders = await getAuthHeaders();
   const uid = await _resolveDashAuthUid();
   const saveBtn = document.getElementById('sfSaveProfileBtn');
@@ -9074,15 +9221,18 @@ async function loadStorefrontManager() {
     if (saveBtn) saveBtn.disabled = true;
     if (prodTbody) prodTbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-rose-500 font-semibold">Please sign in again to load your storefront.</td></tr>`;
     if (payoutHint) payoutHint.textContent = 'Sign in required';
+    if (forceRefresh) throw new Error('Please sign in again to load your storefront.');
     return;
   }
 
+  const bust = forceRefresh ? `&refresh=1&_t=${Date.now()}` : '';
   // Isolated Storefront Profile load — disables Save on failure so blank fields can NEVER overwrite saved store data
   let profileOk = false;
   try {
-    const profRes = await fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}`, {
+    const profRes = await fetch(`/api/store/profile?user_id=${encodeURIComponent(uid)}${bust}`, {
       credentials: 'same-origin',
-      headers: authHeaders
+      headers: authHeaders,
+      cache: 'no-store'
     });
     const prof = await _dashSafeJson(profRes, 'Could not load storefront settings');
     sfState = { ...prof, ledger: sfState.ledger || [], profileLoaded: true };
@@ -9119,9 +9269,10 @@ async function loadStorefrontManager() {
 
   // Isolated Sales Ledger load — failure never blocks profile/products rendering
   try {
-    const ledRes = await fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}`, {
+    const ledRes = await fetch(`/api/store/ledger?user_id=${encodeURIComponent(uid)}${bust}`, {
       credentials: 'same-origin',
-      headers: authHeaders
+      headers: authHeaders,
+      cache: 'no-store'
     });
     const led = await _dashSafeJson(ledRes, 'Could not load sales ledger');
     sfState.ledger = led.orders || [];
@@ -9135,6 +9286,8 @@ async function loadStorefrontManager() {
 
   if (profileOk) {
     renderStorefrontManager();
+  } else if (forceRefresh) {
+    throw new Error('Could not refresh storefront data.');
   }
 }
 
@@ -9825,21 +9978,39 @@ window.renderSfAffConversions = function() {
   }).join('');
 };
 
-window.loadStoreAffiliates = async function(forceRefresh, showNotice) {
+window.loadStoreAffiliates = async function(forceRefresh, showNotice, btnEl) {
   if (!(sfState.features || {}).affiliates) return;
+  if (forceRefresh) {
+    sfAffState.data = null;
+    sfAffState.lastLoadedAt = 0;
+  }
   if (sfAffState.data && !forceRefresh) {
     _renderSfAffOverview(sfAffState.data);
     if ((Date.now() - Number(sfAffState.lastLoadedAt || 0)) < 20000) return;
   }
-  try {
+  var exec = async function() {
     var hdrs = await getAuthHeaders();
     var uid = await _resolveDashAuthUid();
-    var url = '/api/store/affiliates/overview?user_id=' + encodeURIComponent(uid) + (forceRefresh ? '&refresh=1' : '');
+    if (!uid) throw new Error('Session not ready. Please retry.');
+    var url = '/api/store/affiliates/overview?user_id=' + encodeURIComponent(uid) + (forceRefresh ? ('&refresh=1&_t=' + Date.now()) : '');
     var res = await fetch(url, { credentials: 'same-origin', headers: hdrs, cache: 'no-store' });
     var data = await _dashSafeJson(res, 'Could not load affiliate overview');
     sfAffState.lastLoadedAt = Date.now();
     _renderSfAffOverview(data);
     if (showNotice) _affAlert('Affiliate metrics refreshed.', false);
+  };
+  if (btnEl && typeof window.runWithRefreshButton === 'function') {
+    return window.runWithRefreshButton(btnEl, async function() {
+      try {
+        await exec();
+      } catch (err) {
+        _affAlert(err && err.message ? err.message : 'Could not load affiliate overview.', true);
+        throw err;
+      }
+    });
+  }
+  try {
+    await exec();
   } catch (err) {
     _affAlert(err && err.message ? err.message : 'Could not load affiliate overview.', true);
   }
@@ -11113,15 +11284,22 @@ function showTxToast(msg, isErr = false) {
   setTimeout(() => el.classList.add('hidden'), 3600);
 }
 
-async function loadTransactionsTab() {
-  const uid = currentUserId || localStorage.getItem('user_email') || '';
-  const tbody = document.getElementById('txTableBody');
-  if (!uid || !tbody) return;
-  tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center tx-muted">Loading transactions...</td></tr>`;
-  try {
-    const res = await fetch(`/api/transactions?user_id=${encodeURIComponent(uid)}`, {
+async function loadTransactionsTab(forceRefresh, btnEl) {
+  const exec = async function() {
+    const uid = currentUserId || localStorage.getItem('user_email') || '';
+    const tbody = document.getElementById('txTableBody');
+    if (!uid || !tbody) {
+      if (forceRefresh) throw new Error('Session not ready. Please retry.');
+      return;
+    }
+    if (!forceRefresh) {
+      tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center tx-muted">Loading transactions...</td></tr>`;
+    }
+    const bust = forceRefresh ? `&refresh=1&_t=${Date.now()}` : '';
+    const res = await fetch(`/api/transactions?user_id=${encodeURIComponent(uid)}${bust}`, {
       credentials: 'include',
-      headers: _getDashAuthHeaders()
+      headers: _getDashAuthHeaders(),
+      cache: 'no-store'
     });
     const data = await _dashSafeJson(res, 'Could not load transactions');
     txState.purchases = data.purchases || [];
@@ -11135,10 +11313,26 @@ async function loadTransactionsTab() {
     document.getElementById('txStatEarnings').innerHTML = `₹${rInr} <span class="text-xs font-semibold tx-muted">/ $${rUsd}</span>`;
 
     renderTransactionsTable();
+  };
+  if (btnEl && typeof window.runWithRefreshButton === 'function') {
+    return window.runWithRefreshButton(btnEl, async function() {
+      try {
+        await exec();
+      } catch (err) {
+        const tbody = document.getElementById('txTableBody');
+        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-rose-600 font-semibold">${sfEscape(err.message)}</td></tr>`;
+        throw err;
+      }
+    });
+  }
+  try {
+    await exec();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-rose-600 font-semibold">${sfEscape(err.message)}</td></tr>`;
+    const tbody = document.getElementById('txTableBody');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-rose-600 font-semibold">${sfEscape(err.message)}</td></tr>`;
   }
 }
+window.loadTransactionsTab = loadTransactionsTab;
 
 function setTxFilter(filter) {
   txState.filter = filter;
@@ -11768,14 +11962,16 @@ function hideSfAnTooltip() {
   if (tip) tip.classList.add('hidden');
 }
 
-async function loadStoreOnboarding() {
+async function loadStoreOnboarding(forceRefresh) {
   const authHeaders = await getAuthHeaders();
   const uid = await _resolveDashAuthUid();
   if (!uid) return;
   try {
-    const res = await fetch(`/api/store/onboarding?user_id=${encodeURIComponent(uid)}`, {
+    const bust = forceRefresh ? `&refresh=1&_t=${Date.now()}` : '';
+    const res = await fetch(`/api/store/onboarding?user_id=${encodeURIComponent(uid)}${bust}`, {
       credentials: 'same-origin',
-      headers: authHeaders
+      headers: authHeaders,
+      cache: 'no-store'
     });
     const data = await _dashSafeJson(res, 'Could not load store setup progress');
     window._sfOnboardingState = data;
@@ -12186,14 +12382,19 @@ function _sfSettingsToast(msg, isErr) {
   setTimeout(() => el.classList.add('hidden'), 4500);
 }
 
-async function loadStoreAccountSettings() {
+async function loadStoreAccountSettings(forceRefresh) {
   const authHeaders = await getAuthHeaders();
   const uid = await _resolveDashAuthUid();
-  if (!uid) return;
+  if (!uid) {
+    if (forceRefresh) throw new Error('Session not ready. Please retry.');
+    return;
+  }
   try {
-    const res = await fetch(`/api/store/settings/all?user_id=${encodeURIComponent(uid)}`, {
+    const bust = forceRefresh ? `&refresh=1&_t=${Date.now()}` : '';
+    const res = await fetch(`/api/store/settings/all?user_id=${encodeURIComponent(uid)}${bust}`, {
       credentials: 'same-origin',
-      headers: authHeaders
+      headers: authHeaders,
+      cache: 'no-store'
     });
     const data = await _dashSafeJson(res, 'Could not load account settings');
     window._sfSettingsState = data;
@@ -13059,21 +13260,22 @@ async function rotateSfWebhookSecret() {
     }
   };
 
-  window.loadSfWebhookDeliveries = async function(btn) {
+  window.loadSfWebhookDeliveries = async function(btn, forceRefresh) {
     var tbody = document.getElementById('sfDevDeliveriesBody');
     if (!tbody) return;
-    var orig = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = 'Loading...'; }
-    try {
+    var exec = async function() {
       var authHeaders = await getAuthHeaders();
       var uid = await _resolveDashAuthUid();
-      if (!uid) return;
-      var res = await fetch('/api/store/settings/developer/webhook-deliveries?user_id=' + encodeURIComponent(uid), {
+      if (!uid) throw new Error('Session not ready. Please retry.');
+      var bust = (btn || forceRefresh) ? ('&refresh=1&_t=' + Date.now()) : '';
+      var res = await fetch('/api/store/settings/developer/webhook-deliveries?user_id=' + encodeURIComponent(uid) + bust, {
         credentials: 'same-origin',
-        headers: authHeaders
+        headers: authHeaders,
+        cache: 'no-store'
       });
       if (!res.ok) {
         tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center" style="color: #64748b;">Deliveries unavailable on current plan.</td></tr>';
+        if (btn || forceRefresh) throw new Error('Could not refresh deliveries (HTTP ' + res.status + ').');
         return;
       }
       var data = await res.json();
@@ -13093,10 +13295,14 @@ async function rotateSfWebhookSecret() {
           '<td class="px-3 py-2 font-mono" style="color:#64748b;">' + escHtml(r.created_at) + '</td>' +
           '</tr>';
       }).join('');
+    };
+    if (btn && typeof window.runWithRefreshButton === 'function') {
+      return window.runWithRefreshButton(btn, exec);
+    }
+    try {
+      await exec();
     } catch (_) {
       tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center" style="color: #be123c;">Could not load deliveries right now.</td></tr>';
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = orig || 'Refresh'; }
     }
   };
 
@@ -13126,8 +13332,8 @@ async function rotateSfWebhookSecret() {
   }
   if (typeof loadStoreAccountSettings === 'function') {
     var _origLoadSettings = loadStoreAccountSettings;
-    window.loadStoreAccountSettings = async function() {
-      await _origLoadSettings();
+    window.loadStoreAccountSettings = async function(forceRefresh) {
+      await _origLoadSettings(forceRefresh);
       window.hydrateSfDevPanel();
     };
   }
@@ -13291,14 +13497,17 @@ async function rotateSfWebhookSecret() {
     }).join('');
   }
 
-  window.loadStoreUpsells = async function() {
-    try {
+  window.loadStoreUpsells = async function(forceRefresh, btnEl) {
+    if (forceRefresh) state.offers = [];
+    var exec = async function() {
       var authHeaders = await getAuthHeaders();
       var uid = await _resolveDashAuthUid();
-      if (!uid) return;
-      var res = await fetch('/api/store/upsells?user_id=' + encodeURIComponent(uid), {
+      if (!uid) throw new Error('Session is still loading — please wait a moment and click Refresh.');
+      var url = '/api/store/upsells?user_id=' + encodeURIComponent(uid) + (forceRefresh ? ('&refresh=1&_t=' + Date.now()) : ('&_t=' + Date.now()));
+      var res = await fetch(url, {
         credentials: 'same-origin',
-        headers: authHeaders
+        headers: authHeaders,
+        cache: 'no-store'
       });
       var data = await _dashSafeJson(res, 'Could not load upsells');
       state.offers = Array.isArray(data.offers) ? data.offers : [];
@@ -13307,6 +13516,20 @@ async function rotateSfWebhookSecret() {
       renderKpis(data.summary);
       renderOffers();
       window.updateSfUpsellPreview();
+      if (forceRefresh) showMsg('', false);
+    };
+    if (btnEl && typeof window.runWithRefreshButton === 'function') {
+      return window.runWithRefreshButton(btnEl, async function() {
+        try {
+          await exec();
+        } catch (err) {
+          showMsg(err && err.message ? err.message : 'Could not load upsells.', true);
+          throw err;
+        }
+      });
+    }
+    try {
+      await exec();
     } catch (err) {
       showMsg(err && err.message ? err.message : 'Could not load upsells.', true);
     }
@@ -13435,7 +13658,7 @@ async function rotateSfWebhookSecret() {
     window.switchSfView = function(view) {
       _origSwitchSfView(view);
       if (String(view || '').trim().toLowerCase() === 'upsells') {
-        window.loadStoreUpsells();
+        window.loadStoreUpsells(true);
       }
     };
   }
@@ -13559,14 +13782,17 @@ async function rotateSfWebhookSecret() {
     }
   };
 
-  window.loadStoreCartAbandonment = async function() {
-    try {
+  window.loadStoreCartAbandonment = async function(forceRefresh, btnEl) {
+    if (forceRefresh) state.carts = [];
+    var exec = async function() {
       var authHeaders = await getAuthHeaders();
       var uid = await _resolveDashAuthUid();
-      if (!uid) return;
-      var res = await fetch('/api/store/cart-abandonment?status=' + encodeURIComponent(state.filter) + '&user_id=' + encodeURIComponent(uid), {
+      if (!uid) throw new Error('Session is still loading — please wait a moment and click Refresh.');
+      var bust = forceRefresh ? ('&refresh=1&_t=' + Date.now()) : '';
+      var res = await fetch('/api/store/cart-abandonment?status=' + encodeURIComponent(state.filter) + '&user_id=' + encodeURIComponent(uid) + bust, {
         credentials: 'same-origin',
-        headers: authHeaders
+        headers: authHeaders,
+        cache: 'no-store'
       });
       var data = await _dashSafeJson(res, 'Could not load cart abandonment data');
       state.storeName = data.store_name || 'Your Store';
@@ -13615,6 +13841,15 @@ async function rotateSfWebhookSecret() {
 
       window.updateSfCaPreview();
       renderCarts(state.carts);
+      if (forceRefresh) showMsg('', false);
+    };
+    if (btnEl && typeof window.runWithRefreshButton === 'function') {
+      return window.runWithRefreshButton(btnEl, async function() {
+        try { await exec(); } catch (err) { showMsg(err && err.message ? err.message : 'Could not load cart abandonment.', true); throw err; }
+      });
+    }
+    try {
+      await exec();
     } catch (err) {
       showMsg(err && err.message ? err.message : 'Could not load cart abandonment.', true);
     }
@@ -13898,15 +14133,18 @@ async function rotateSfWebhookSecret() {
     }).join('');
   }
 
-  window.loadStoreEmailMarketing = async function() {
+  window.loadStoreEmailMarketing = async function(forceRefresh, btnEl) {
     showAlert('', false);
-    try {
+    if (forceRefresh) state.campaigns = [];
+    var exec = async function() {
       var authHeaders = await getAuthHeaders();
       var uid = await _resolveDashAuthUid();
-      if (!uid) return;
-      var res = await fetch('/api/store/email-marketing/overview?user_id=' + encodeURIComponent(uid), {
+      if (!uid) throw new Error('Session is still loading — please wait a moment and click Refresh.');
+      var bust = forceRefresh ? ('&refresh=1&_t=' + Date.now()) : '';
+      var res = await fetch('/api/store/email-marketing/overview?user_id=' + encodeURIComponent(uid) + bust, {
         credentials: 'same-origin',
-        headers: authHeaders
+        headers: authHeaders,
+        cache: 'no-store'
       });
       var data = await _dashSafeJson(res, 'Could not load email marketing data');
       state.storeName = data.store_name || 'Your Store';
@@ -13936,6 +14174,14 @@ async function rotateSfWebhookSecret() {
       renderCampaigns();
       window.updateSfEmPreview();
       window.refreshSfEmRecipientCount();
+    };
+    if (btnEl && typeof window.runWithRefreshButton === 'function') {
+      return window.runWithRefreshButton(btnEl, async function() {
+        try { await exec(); } catch (err) { showAlert(err && err.message ? err.message : 'Could not load email marketing.', true); throw err; }
+      });
+    }
+    try {
+      await exec();
     } catch (err) {
       showAlert(err && err.message ? err.message : 'Could not load email marketing.', true);
     }
@@ -14955,7 +15201,14 @@ async function rotateSfWebhookSecret() {
       a.href = u || '#';
       a.classList.toggle('hidden', !u);
     }
-    renderPreview();
+    if (window.requestAnimationFrame) {
+      if (!window._zpSocPrevRaf) {
+        window._zpSocPrevRaf = true;
+        window.requestAnimationFrame(function() { window._zpSocPrevRaf = false; renderPreview(); });
+      }
+    } else {
+      renderPreview();
+    }
   };
 
   window.clearSfSocialInput = function(key) {
@@ -14964,20 +15217,30 @@ async function rotateSfWebhookSecret() {
     window.onSfSocialInput(key, '');
   };
 
-  window.loadStoreSocialLinks = async function() {
+  window.loadStoreSocialLinks = async function(forceRefresh, btnEl) {
     showMsg('', false);
-    try {
+    var exec = async function() {
       var authHeaders = await getAuthHeaders();
       var uid = await _resolveDashAuthUid();
-      if (!uid) return;
-      var res = await fetch('/api/store/social-links?user_id=' + encodeURIComponent(uid), {
+      if (!uid) throw new Error('Session is still loading — please wait a moment and click Refresh.');
+      var bust = forceRefresh ? ('&refresh=1&_t=' + Date.now()) : '';
+      var res = await fetch('/api/store/social-links?user_id=' + encodeURIComponent(uid) + bust, {
         credentials: 'same-origin',
-        headers: authHeaders
+        headers: authHeaders,
+        cache: 'no-store'
       });
       var data = await _dashSafeJson(res, 'Could not load social links');
       state.platforms = Array.isArray(data.platforms) ? data.platforms : [];
       state.links = (data.social_links && typeof data.social_links === 'object') ? Object.assign({}, data.social_links) : {};
       renderGroups();
+    };
+    if (btnEl && typeof window.runWithRefreshButton === 'function') {
+      return window.runWithRefreshButton(btnEl, async function() {
+        try { await exec(); } catch (err) { showMsg(err && err.message ? err.message : 'Could not load social links.', true); throw err; }
+      });
+    }
+    try {
+      await exec();
     } catch (err) {
       showMsg(err && err.message ? err.message : 'Could not load social links.', true);
     }
@@ -15231,18 +15494,24 @@ async function rotateSfWebhookSecret() {
     }).join('');
   }
 
-  window.loadStoreReferrals = async function(preserveAlert, forceHydrate) {
+  window.loadStoreReferrals = async function(preserveAlert, forceHydrate, btnEl) {
     if (!preserveAlert) showAlert('', false);
-    if (forceHydrate) state.formDirty = false;
+    if (forceHydrate) {
+      state.formDirty = false;
+      state.advocates = [];
+      state.conversions = [];
+    }
     var reqId = ++state.loadSeq;
-    try {
+    var exec = async function() {
       var hdrs = await getAuthHeaders();
       var uid = await _resolveDashAuthUid();
       if (!uid) {
-        showAlert('Session is still loading — please wait a moment and click Refresh.', true);
-        return;
+        var msg = 'Session is still loading — please wait a moment and click Refresh.';
+        showAlert(msg, true);
+        throw new Error(msg);
       }
-      var res = await fetch('/api/store/referrals/overview?user_id=' + encodeURIComponent(uid), { credentials: 'same-origin', headers: hdrs, cache: 'no-store' });
+      var bust = (forceHydrate || btnEl) ? ('&refresh=1&_t=' + Date.now()) : '';
+      var res = await fetch('/api/store/referrals/overview?user_id=' + encodeURIComponent(uid) + bust, { credentials: 'same-origin', headers: hdrs, cache: 'no-store' });
       var data = await _dashSafeJson(res, 'Could not load referrals');
       if (reqId !== state.loadSeq) return;
       state.storeHandle = String(data.store_handle || '').trim().replace(/^@+/, '');
@@ -15274,6 +15543,19 @@ async function rotateSfWebhookSecret() {
       }
       window.renderSfRefAdvocates();
       renderLedger();
+    };
+    if (btnEl && typeof window.runWithRefreshButton === 'function') {
+      return window.runWithRefreshButton(btnEl, async function() {
+        try {
+          await exec();
+        } catch (err) {
+          if (reqId === state.loadSeq) showAlert(err && err.message ? err.message : 'Could not load referrals.', true);
+          throw err;
+        }
+      });
+    }
+    try {
+      await exec();
     } catch (err) {
       if (reqId !== state.loadSeq) return;
       showAlert(err && err.message ? err.message : 'Could not load referrals.', true);
@@ -15479,34 +15761,53 @@ async function rotateSfWebhookSecret() {
     }
   });
 
-  // Debounce live table search/filter renderers (140ms)
-  var debTargets = ['renderSfRefAdvocates', 'renderSfCustomers'];
+  // Debounce remaining live table filters and modal hint updaters (150ms)
+  var debTargets = ['renderSfRefAdvocates', 'renderSfCustomers', 'renderSfAffPartners', 'onTxSearchInput', 'updateSpCurrencyHint'];
   debTargets.forEach(function(name) {
     var orig = window[name];
     if (typeof orig === 'function' && !orig.__zpDebWrapped) {
-      var wrapped = window._zpDebounce(orig, 140);
+      var wrapped = window._zpDebounce(orig, 150);
       wrapped.__zpDebWrapped = true;
       window[name] = wrapped;
     }
   });
 
-  // Lightweight per-tab SWR timestamp registry (prevents duplicate rapid background refetches)
+  // Tab switch via requestAnimationFrame (instant DOM switch + deferred chart/render work)
   window._sfTabLastFetch = window._sfTabLastFetch || {};
-  var SF_TAB_TTL_MS = 25000;
   var _prevSw = window.switchSfView;
   if (typeof _prevSw === 'function' && !_prevSw.__zpSwrWrapped) {
     var swWrapped = function(view) {
       var key = String(view || '').trim().toLowerCase();
-      var now = Date.now();
-      var prevTs = Number(window._sfTabLastFetch[key] || 0);
-      window._sfTabLastFetch[key] = now;
-      // Always switch DOM immediately (0ms perceived latency)
+      window._sfTabLastFetch[key] = Date.now();
       _prevSw(view);
-      void prevTs; void SF_TAB_TTL_MS;
+      if (key === 'analytics' && typeof renderSfAnalytics === 'function' && window.requestAnimationFrame) {
+        window.requestAnimationFrame(function() { try { renderSfAnalytics(); } catch (_) {} });
+      }
     };
     swWrapped.__zpSwrWrapped = true;
     window.switchSfView = swWrapped;
   }
+
+  // Lightweight hover/pointerdown prefetch for static routes & live store link (max 1 per URL)
+  var _prefetchedUrls = {};
+  function prefetchUrl(href) {
+    if (!href || _prefetchedUrls[href]) return;
+    _prefetchedUrls[href] = true;
+    try {
+      var l = document.createElement('link');
+      l.rel = 'prefetch';
+      l.href = href;
+      l.as = 'document';
+      document.head.appendChild(l);
+    } catch (_) {}
+  }
+  document.addEventListener('pointerenter', function(ev) {
+    var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/"]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (!href || href === '#' || href.indexOf('/api/') === 0 || href.indexOf('/auth') === 0) return;
+    prefetchUrl(href);
+  }, true);
 })();
 </script>
 

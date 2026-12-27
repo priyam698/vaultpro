@@ -14,7 +14,7 @@ import json
 import secrets
 from typing import Any, Callable, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 
 from routers.upsells import resolve_verified_checkout_bumps, _extract_product_price_tuple, _convert_amount
@@ -251,9 +251,12 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
     @router.get("/api/store/cart-abandonment")
     def get_cart_abandonment_dashboard(
         request: Request,
+        response: Response,
         status: str = Query("all", description="Filter: all|abandoned|reminded|recovered|dismissed"),
         user_id: Optional[str] = None,
+        refresh: int = 0,
     ):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         st_filter = str(status or "all").strip().lower()

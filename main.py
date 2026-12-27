@@ -181,7 +181,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if path.startswith("/static/"):
-            if "v" in request.query_params:
+            if path == "/static/sw.js":
+                response.headers["Cache-Control"] = "no-cache"
+            elif "v" in request.query_params:
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
                 response.headers.setdefault("Cache-Control", "public, max-age=86400")
@@ -5311,7 +5313,10 @@ async def delete_signature_request(doc_id: str):
 # ----------------- Zephyr Drive Storage Engine -----------------
 @app.get("/api/quota")
 @app.get("/api/drive/quota")
-async def get_drive_quota(user_id: str):
+async def get_drive_quota(response: Response, user_id: str, refresh: int = 0):
+    response.headers["Cache-Control"] = "private, no-store"
+    if refresh:
+        invalidate_user_dashboard([user_id])
     def _get_quota_sync(uid: str):
         conn = get_db()
         try:
@@ -5382,7 +5387,10 @@ async def get_drive_quota(user_id: str):
     return await asyncio.to_thread(_get_quota_sync, user_id)
 
 @app.get("/api/drive/files")
-async def get_drive_files(user_id: str):
+async def get_drive_files(response: Response, user_id: str, refresh: int = 0):
+    response.headers["Cache-Control"] = "private, no-store"
+    if refresh and user_id:
+        invalidate_user_dashboard([user_id])
     if not user_id or user_id.strip() == "":
         return []
 
@@ -10709,6 +10717,21 @@ def _resolve_authenticated_store_user(request: Request, explicit_user_id: Option
 
         chosen = target_row or session_user_row
 
+        # Expand sibling user_id aliases sharing the same verified email so multi-UUID accounts see all rows
+        if chosen and chosen.get("email"):
+            try:
+                _ce = str(chosen.get("email") or "").strip().lower()
+                if "@" in _ce:
+                    cursor.execute(
+                        "SELECT user_id, email FROM users WHERE LOWER(COALESCE(email, '')) = %s",
+                        (_ce,),
+                    )
+                    for _sib in (cursor.fetchall() or []):
+                        _add_ident(_sib.get("user_id"))
+                        _add_ident(_sib.get("email"))
+            except Exception:
+                pass
+
         # 4. Auto-provision Free-tier row for brand-new verified Supabase/Google users hitting dashboard first
         if not chosen and sb_user:
             new_uid = sb_user.get("id") or lookup_ident
@@ -11433,10 +11456,13 @@ def _compute_discounted_usd(base_price: float, coupon: Optional[dict]) -> float:
 
 # ----------------- Storefront Manager APIs (Authenticated & Scoped) -----------------
 @app.get("/api/store/profile")
-async def get_store_profile(request: Request, user_id: Optional[str] = None):
+async def get_store_profile(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    response.headers["Cache-Control"] = "private, no-store"
     user_dict = _resolve_authenticated_store_user(request, user_id)
     uid = user_dict["user_id"]
     ident_keys = _user_ident_keys(user_dict, user_id or "")
+    if refresh:
+        invalidate_user_dashboard(ident_keys)
     ent_live = get_user_entitlements_by_id(uid)
     tier = ent_live["tier"]
     payout = _extract_creator_payout_summary(user_dict)
@@ -12201,7 +12227,8 @@ async def delete_store_coupon(coupon_id: int, request: Request, user_id: Optiona
 
 
 @app.get("/api/store/ledger")
-async def get_store_ledger(request: Request, user_id: Optional[str] = None):
+async def get_store_ledger(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    response.headers["Cache-Control"] = "private, no-store"
     user_dict = _resolve_authenticated_store_user(request, user_id)
     ident_keys = _user_ident_keys(user_dict, user_id or "")
 
@@ -14084,7 +14111,8 @@ def _serialize_tx_row(row: dict, role: str) -> dict:
 
 
 @app.get("/api/transactions")
-async def get_user_transactions(request: Request, user_id: Optional[str] = None):
+async def get_user_transactions(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+    response.headers["Cache-Control"] = "private, no-store"
     user_dict = _resolve_authenticated_store_user(request, user_id)
     uid = str(user_dict.get("user_id") or "").strip()
     email = str(user_dict.get("email") or "").strip().lower()

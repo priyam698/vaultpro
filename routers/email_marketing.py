@@ -19,7 +19,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from routers.upsells import _extract_product_price_tuple, _format_money
@@ -621,7 +621,8 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
 
     # ----------------- Creator-Authenticated Endpoints -----------------
     @router.get("/api/store/email-marketing/overview")
-    def email_marketing_overview(request: Request, user_id: Optional[str] = None):
+    def email_marketing_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, user_id or "")
@@ -731,11 +732,14 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
     @router.get("/api/store/email-marketing/subscribers")
     def list_subscribers(
         request: Request,
+        response: Response,
         filter: str = Query("all"),
         q: str = Query(""),
         product_id: str = Query(""),
         user_id: Optional[str] = None,
+        refresh: int = 0,
     ):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         flt = str(filter or "all").strip().lower()

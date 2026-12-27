@@ -936,7 +936,8 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
     # Creator Dashboard Endpoints (Authenticated, Pro-gated, Cached)
     # ------------------------------------------------------------------
     @router.get("/api/store/affiliates/overview")
-    def get_affiliates_overview(request: Request, user_id: Optional[str] = None, refresh: int = 0):
+    def get_affiliates_overview(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         _require_pro(user_dict)
         uid = str(user_dict["user_id"])
@@ -944,7 +945,9 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
         base = _public_base_url(request)
 
         ckey = user_cache_key(uid, "affiliates_overview")
-        if not refresh and ckey:
+        if refresh:
+            _invalidate_aff_cache(ident_keys + [uid])
+        elif ckey:
             cached = dashboard_boot_cache.get(ckey)
             if cached is not None:
                 return cached

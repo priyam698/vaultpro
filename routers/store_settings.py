@@ -9,7 +9,7 @@ import json
 import secrets
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from services.webhook_dispatcher import (
     DEFAULT_WEBHOOK_EVENTS,
@@ -224,7 +224,8 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         return base
 
     @router.get("/api/store/settings/all")
-    def get_all_store_settings(request: Request, user_id: Optional[str] = None):
+    def get_all_store_settings(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         tier, quota_bytes, _ = resolve_tier_fn(user_dict)
@@ -751,7 +752,8 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         }
 
     @router.get("/api/store/settings/developer/webhook-deliveries")
-    def list_developer_webhook_deliveries(request: Request, user_id: Optional[str] = None):
+    def list_developer_webhook_deliveries(request: Request, response: Response, user_id: Optional[str] = None, refresh: int = 0):
+        response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
         require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
         ident_keys = ident_keys_fn(user_dict, user_id or "")
