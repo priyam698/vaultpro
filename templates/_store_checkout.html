@@ -99,20 +99,39 @@
           </div>
         </div>
 
-        <!-- Interactive Map Pinpoint Picker (Google Maps when API key present, Leaflet + OpenStreetMap fallback otherwise) -->
+        <!-- Interactive Map Pinpoint Picker (Zero-cost Leaflet + Photon/Nominatim + Google Maps Link Helper; optional Google Places if API key set) -->
         <div class="space-y-2 pt-1">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <label class="text-[11px] font-bold" style="color: #0f172a;">Pinpoint Exact Delivery Location <span style="color:#be123c;">*</span></label>
-            <button type="button" id="cmUseGpsBtn" onclick="window._cmUseCurrentLocation()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">📍 Use My Location</button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="cmOpenGmapsBtn" onclick="window._cmOpenGoogleMapsSearch()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Open Google Maps ↗</button>
+              <button type="button" id="cmUseGpsBtn" onclick="window._cmUseCurrentLocation()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">📍 Use My Location</button>
+            </div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <input id="cmMapSearchInput" type="text" placeholder="Search area, street, or PIN code..." class="flex-1 rounded-xl px-3 py-1.5 text-[11px] focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;" onkeydown="if(event.key==='Enter'){event.preventDefault();window._cmSearchMapLocation();}">
-            <button type="button" onclick="window._cmSearchMapLocation()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: #4f46e5; color: #ffffff;">Find</button>
+
+          <div class="relative space-y-1">
+            <div class="flex items-center gap-1.5">
+              <input id="cmMapSearchInput" type="text" autocomplete="off" placeholder="Search street, society, landmark, or PIN code..." class="flex-1 rounded-xl px-3 py-1.5 text-[11px] focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;" oninput="window._cmScheduleMapSuggest()" onkeydown="if(event.key==='Enter'){event.preventDefault();window._cmSearchMapLocation();}">
+              <button type="button" onclick="window._cmSearchMapLocation()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: #4f46e5; color: #ffffff;">Find</button>
+            </div>
+            <div id="cmMapSuggestions" class="hidden rounded-xl overflow-hidden shadow-lg text-[11px]" style="background: #ffffff; border: 1px solid #cbd5e1; position: relative; z-index: 30;"></div>
           </div>
+
           <div id="cmDeliveryMap" class="w-full rounded-xl overflow-hidden" style="height: 220px; background: #e2e8f0; border: 1px solid #cbd5e1; position: relative; z-index: 1;"></div>
           <input type="hidden" id="cmDeliveryLat" value="">
           <input type="hidden" id="cmDeliveryLng" value="">
-          <div id="cmMapPinStatus" class="text-[11px] font-medium" style="color: #475569;">Click anywhere on the map, drag the pin, search an address, or click &ldquo;Use My Location&rdquo;.</div>
+
+          <div id="cmMapPinStatus" class="text-[11px] font-medium" style="color: #475569;">Click anywhere on the map, drag the pin, search an address, paste a Google Maps link below, or click &ldquo;Use My Location&rdquo;.</div>
+
+          <!-- Compact Google Maps Link / Coordinates Helper -->
+          <div class="rounded-xl p-2.5 space-y-1.5" style="background: #ffffff; border: 1px solid #e2e8f0;">
+            <div class="text-[10px] font-bold" style="color: #475569;">Narrow street not found? Drop a pin in Google Maps and paste the share link or coordinates:</div>
+            <div class="flex items-center gap-1.5">
+              <input id="cmPasteMapsLink" type="text" placeholder="Paste Google Maps link or 21.1959, 72.8302" class="flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-mono focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;" onkeydown="if(event.key==='Enter'){event.preventDefault();window._cmApplyMapsLink();}">
+              <button type="button" id="cmSetMapsPinBtn" onclick="window._cmApplyMapsLink()" class="px-3 py-1.5 rounded-lg text-[11px] font-bold keep-white cursor-pointer shrink-0" style="background: #059669; color: #ffffff;">Set Pin</button>
+            </div>
+            <div id="cmPasteMapsErr" class="hidden text-[10px] font-bold" style="color: #be123c;"></div>
+          </div>
         </div>
 
         <div>
@@ -1975,7 +1994,7 @@
       const st = document.getElementById('cmMapPinStatus');
       if (st) {
         const gmUrl = `https://www.google.com/maps?q=${la},${ln}`;
-        st.innerHTML = `<span style="color:#047857;font-weight:700;">✓ Pinned:</span> <code style="font-family:monospace;color:#0f172a;">${la}, ${ln}</code>${label ? ' · ' + String(label).replace(/[<>]/g,'') : ''} · <a href="${gmUrl}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;">Open pin in Google Maps</a>`;
+        st.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#dcfce7;border:1px solid #86efac;color:#065f46;font-weight:800;font-size:10.5px;">Pin set ✓</span> <code style="font-family:monospace;color:#0f172a;margin-left:4px;">${la}, ${ln}</code>${label ? ' · ' + String(label).replace(/[<>]/g,'') : ''} · <a href="${gmUrl}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;">Verify pin in Google Maps ↗</a>`;
       }
     }
 
@@ -2200,15 +2219,200 @@
       );
     };
 
-    window._cmSearchMapLocation = async function () {
-      const q = (document.getElementById('cmMapSearchInput')?.value || '').trim();
+    let _suggestTimer = null;
+    function _getAddressContextParts() {
+      const city = (document.getElementById('cmShipCity')?.value || '').trim();
+      const state = (document.getElementById('cmShipState')?.value || '').trim();
+      const postal = (document.getElementById('cmShipPostal')?.value || '').trim();
+      const country = (document.getElementById('cmShipCountry')?.value || '').trim();
+      const street = (document.getElementById('cmShipStreet')?.value || '').trim();
+      return { street, city, state, postal, country };
+    }
+
+    function _buildCombinedMapQuery(rawQ) {
+      const ctx = _getAddressContextParts();
+      const parts = [];
+      if (rawQ) parts.push(rawQ);
+      const lowQ = String(rawQ || '').toLowerCase();
+      [ctx.city, ctx.state, ctx.postal, ctx.country].forEach(p => {
+        if (p && !lowQ.includes(p.toLowerCase())) parts.push(p);
+      });
+      return parts.join(', ').trim();
+    }
+
+    function _fillEmptyAddressFromMeta(meta) {
+      if (!meta) return;
+      const fill = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && !String(el.value || '').trim() && val) el.value = String(val).trim();
+      };
+      fill('cmShipCity', meta.city);
+      fill('cmShipState', meta.state);
+      fill('cmShipPostal', meta.postal);
+      fill('cmShipCountry', meta.country);
+    }
+
+    function _hideSuggestions() {
+      const box = document.getElementById('cmMapSuggestions');
+      if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
+    }
+
+    function _renderSuggestions(items) {
+      const box = document.getElementById('cmMapSuggestions');
+      if (!box) return;
+      if (!Array.isArray(items) || !items.length) { _hideSuggestions(); return; }
+      window._cmLastSuggestions = items.slice(0, 5);
+      box.innerHTML = window._cmLastSuggestions.map((it, idx) => {
+        const safeLbl = String(it.label || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const safeSub = String(it.sublabel || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        return `<button type="button" onclick="window._cmPickSuggestion(${idx})" class="w-full text-left px-3 py-2 cursor-pointer transition hover:bg-indigo-50" style="border-bottom: 1px solid #f1f5f9; color: #0f172a; background: #ffffff;">
+          <div class="font-bold truncate">${safeLbl}</div>
+          ${safeSub ? `<div class="text-[10px] truncate" style="color: #64748b;">${safeSub}</div>` : ''}
+        </button>`;
+      }).join('');
+      box.classList.remove('hidden');
+    }
+
+    window._cmPickSuggestion = async function (idx) {
+      const items = window._cmLastSuggestions || [];
+      const it = items[idx];
+      if (!it) return;
+      _hideSuggestions();
+      await _initMapIfNeeded();
+      const inp = document.getElementById('cmMapSearchInput');
+      if (inp) inp.value = it.label || '';
+      _placeMarker(it.lat, it.lng, true, it.label || '');
+      _fillEmptyAddressFromMeta(it.meta);
+    };
+
+    async function _queryPhoton(q) {
+      const res = await fetch(`https://photon.komoot.io/api/?limit=5&q=${encodeURIComponent(q)}`, {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const feats = Array.isArray(data && data.features) ? data.features : [];
+      return feats.map(f => {
+        const coords = (f && f.geometry && Array.isArray(f.geometry.coordinates)) ? f.geometry.coordinates : null;
+        if (!coords || coords.length < 2) return null;
+        const p = f.properties || {};
+        const title = [p.name, p.street, p.district].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 2).join(', ') || p.city || p.state || q;
+        const sub = [p.city || p.county, p.state, p.postcode, p.country].filter(Boolean).join(', ');
+        return {
+          lat: Number(coords[1]),
+          lng: Number(coords[0]),
+          label: title,
+          sublabel: sub,
+          meta: { city: p.city || p.county || '', state: p.state || '', postal: p.postcode || '', country: p.country || '' },
+        };
+      }).filter(Boolean).slice(0, 5);
+    }
+
+    async function _queryNominatim(q) {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(q)}`, {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) return [];
+      const items = await res.json();
+      if (!Array.isArray(items)) return [];
+      return items.map(it => {
+        const parts = String(it.display_name || '').split(',').map(s => s.trim()).filter(Boolean);
+        const a = it.address || {};
+        return {
+          lat: Number(it.lat),
+          lng: Number(it.lon),
+          label: parts.slice(0, 2).join(', ') || q,
+          sublabel: parts.slice(2, 5).join(', '),
+          meta: {
+            city: a.city || a.town || a.village || a.county || '',
+            state: a.state || '',
+            postal: a.postcode || '',
+            country: a.country || '',
+          },
+        };
+      }).filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lng)).slice(0, 5);
+    }
+
+    async function _geocodeFree(query) {
+      try {
+        const pRes = await _queryPhoton(query);
+        if (pRes.length) return pRes;
+      } catch (_) {}
+      try {
+        const nRes = await _queryNominatim(query);
+        if (nRes.length) return nRes;
+      } catch (_) {}
+      return [];
+    }
+
+    window._cmScheduleMapSuggest = function () {
+      clearTimeout(_suggestTimer);
+      if (_mapMode === 'google' && window.google && window.google.maps && window.google.maps.places) return;
+      const raw = (document.getElementById('cmMapSearchInput')?.value || '').trim();
+      if (raw.length < 3) { _hideSuggestions(); return; }
+      _suggestTimer = setTimeout(async () => {
+        const combined = _buildCombinedMapQuery(raw);
+        const results = await _geocodeFree(combined);
+        _renderSuggestions(results);
+      }, 360);
+    };
+
+    window._cmOpenGoogleMapsSearch = function () {
+      const ctx = _getAddressContextParts();
+      const raw = (document.getElementById('cmMapSearchInput')?.value || '').trim();
+      const qParts = [raw || ctx.street, ctx.city, ctx.state, ctx.postal, ctx.country].filter(Boolean);
+      const url = qParts.length
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(qParts.join(', '))}`
+        : 'https://www.google.com/maps';
+      window.open(url, '_blank', 'noopener,noreferrer');
+    };
+
+    window._cmApplyMapsLink = async function () {
+      const inp = document.getElementById('cmPasteMapsLink');
+      const errEl = document.getElementById('cmPasteMapsErr');
+      const btn = document.getElementById('cmSetMapsPinBtn');
       const st = document.getElementById('cmMapPinStatus');
-      if (!q) return;
-      if (st) st.textContent = `Searching "${q}"...`;
+      const raw = (inp?.value || '').trim();
+      if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+      if (!raw) {
+        if (errEl) { errEl.textContent = 'Please paste a Google Maps share link or coordinates like 21.1959, 72.8302.'; errEl.classList.remove('hidden'); }
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Setting...'; }
+      try {
+        await _initMapIfNeeded();
+        const res = await fetch('/api/utils/resolve-maps-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url_or_coords: raw })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.detail || 'Could not resolve coordinates from that link.');
+        }
+        _hideSuggestions();
+        _placeMarker(data.lat, data.lng, true, 'Google Maps Link');
+        if (st) {
+          st.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      } catch (e) {
+        if (errEl) { errEl.textContent = e.message || 'Invalid link or coordinates.'; errEl.classList.remove('hidden'); }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Set Pin'; }
+      }
+    };
+
+    window._cmSearchMapLocation = async function () {
+      const rawQ = (document.getElementById('cmMapSearchInput')?.value || '').trim();
+      const ctx = _getAddressContextParts();
+      const combinedQ = _buildCombinedMapQuery(rawQ);
+      const st = document.getElementById('cmMapPinStatus');
+      if (!combinedQ) return;
+      if (st) st.textContent = `Searching "${combinedQ}"...`;
       await _initMapIfNeeded();
       if (_mapMode === 'google' && window.google && window.google.maps && window.google.maps.Geocoder) {
         const gc = new window.google.maps.Geocoder();
-        gc.geocode({ address: q }, (results, status) => {
+        gc.geocode({ address: combinedQ }, (results, status) => {
           if (status === 'OK' && results && results[0]) {
             const loc = results[0].geometry.location;
             _placeMarker(loc.lat(), loc.lng(), true, results[0].formatted_address);
@@ -2216,23 +2420,39 @@
               window._cmFillEmptyAddrFromGoogle(results[0].address_components || []);
             }
           } else if (st) {
-            st.innerHTML = '<span style="color:#be123c;font-weight:700;">Address not found.</span> Try a nearby landmark or click the map.';
+            st.innerHTML = '<span style="color:#be123c;font-weight:700;">Address not found.</span> Try a nearby landmark or paste a Google Maps link below.';
           }
         });
         return;
       }
-      try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, {
-          headers: { 'Accept': 'application/json' }
-        });
-        const items = await res.json();
-        if (Array.isArray(items) && items.length) {
-          _placeMarker(items[0].lat, items[0].lon, true, (items[0].display_name || '').split(',').slice(0, 2).join(','));
-        } else if (st) {
-          st.innerHTML = '<span style="color:#be123c;font-weight:700;">Location not found.</span> Try a broader city/area or click on the map.';
+
+      const items = await _geocodeFree(combinedQ);
+      if (items.length) {
+        _renderSuggestions(items);
+        _placeMarker(items[0].lat, items[0].lng, true, items[0].label);
+        _fillEmptyAddressFromMeta(items[0].meta);
+        return;
+      }
+
+      // Automatic fallback: center map on PIN Code / City / State / Country so buyer is never stuck
+      const areaParts = [ctx.postal, ctx.city, ctx.state, ctx.country].filter(Boolean);
+      if (areaParts.length) {
+        const areaRes = await _geocodeFree(areaParts.join(', '));
+        if (areaRes.length) {
+          _hideSuggestions();
+          if (_lMap) _lMap.setView([areaRes[0].lat, areaRes[0].lng], 14);
+          _placeMarker(areaRes[0].lat, areaRes[0].lng, false, areaRes[0].label);
+          if (st) {
+            const gmUrl = `https://www.google.com/maps?q=${Math.round(areaRes[0].lat*1e6)/1e6},${Math.round(areaRes[0].lng*1e6)/1e6}`;
+            st.innerHTML = `<span style="color:#92400e;font-weight:700;">Exact street not indexed&mdash;map centered on your area. Drag the pin onto your building or paste a Google Maps link below.</span> · <a href="${gmUrl}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;">Verify pin in Google Maps ↗</a>`;
+          }
+          return;
         }
-      } catch (_) {
-        if (st) st.innerHTML = '<span style="color:#be123c;font-weight:700;">Search unavailable.</span> Click directly on the map to drop your pin.';
+      }
+
+      _hideSuggestions();
+      if (st) {
+        st.innerHTML = '<span style="color:#be123c;font-weight:700;">Location not found.</span> Click &ldquo;Open Google Maps ↗&rdquo;, copy your pin link, and paste it below.';
       }
     };
 

@@ -10931,6 +10931,157 @@ def _parse_extra_details(raw, max_items: int = 25) -> list:
     return items
 
 
+
+_ALLOWED_GOOGLE_MAPS_HOSTS = frozenset({
+    "maps.app.goo.gl",
+    "goo.gl",
+    "google.com",
+    "www.google.com",
+    "maps.google.com",
+})
+
+
+def _is_allowed_maps_host(hostname: str) -> bool:
+    h = str(hostname or "").strip().lower().rstrip(".")
+    return h in _ALLOWED_GOOGLE_MAPS_HOSTS
+
+
+def _valid_lat_lng(lat_val, lng_val):
+    try:
+        lat = float(lat_val)
+        lng = float(lng_val)
+    except Exception:
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+        return None
+    return (round(lat, 6), round(lng, 6))
+
+
+def _extract_coords_from_maps_text(text: str):
+    raw = str(text or "").strip()
+    if not raw:
+        return None
+    # 1. Raw pasted coordinates e.g. "21.1959, 72.8302" or "21.1959 72.8302"
+    m_raw = re.fullmatch(r"\s*(-?\d{1,3}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*", raw)
+    if m_raw:
+        return _valid_lat_lng(m_raw.group(1), m_raw.group(2))
+
+    # 2. Exact pin protobuf coords !3dLAT!4dLNG (highest precision on Google Maps place URLs)
+    m_bang = re.search(r"!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)", raw)
+    if m_bang:
+        res = _valid_lat_lng(m_bang.group(1), m_bang.group(2))
+        if res:
+            return res
+
+    # 3. Viewport/pin @LAT,LNG
+    m_at = re.search(r"@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)", raw)
+    if m_at:
+        res = _valid_lat_lng(m_at.group(1), m_at.group(2))
+        if res:
+            return res
+
+    # 4. Query parameters q=, query=, ll=, center=, daddr=, destination=
+    try:
+        parsed = urllib.parse.urlparse(raw)
+        qs = urllib.parse.parse_qs(parsed.query)
+        for key in ("q", "query", "ll", "center", "daddr", "destination"):
+            for val in qs.get(key, []):
+                m_q = re.search(r"(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)", str(val))
+                if m_q:
+                    res = _valid_lat_lng(m_q.group(1), m_q.group(2))
+                    if res:
+                        return res
+    except Exception:
+        pass
+
+    return None
+
+
+def _resolve_maps_url_ssrf_safe(raw_url: str, max_hops: int = 5, timeout_s: float = 5.0) -> str:
+    """Follows redirects manually up to max_hops, strictly enforcing Google Maps host allowlist at EVERY hop."""
+    import http.client
+    cur_url = str(raw_url or "").strip()
+    for _ in range(max_hops + 1):
+        parsed = urllib.parse.urlparse(cur_url)
+        scheme = (parsed.scheme or "").lower()
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if scheme not in ("https", "http"):
+            raise HTTPException(status_code=400, detail="Only http/https Google Maps links are allowed.")
+        if not _is_allowed_maps_host(host):
+            raise HTTPException(status_code=400, detail="Only official Google Maps links (maps.app.goo.gl, goo.gl, google.com/maps) are allowed.")
+        # Stop immediately if coordinates are already visible in the URL
+        if _extract_coords_from_maps_text(cur_url):
+            return cur_url
+
+        port = parsed.port or (443 if scheme == "https" else 80)
+        if port not in (80, 443):
+            raise HTTPException(status_code=400, detail="Unsupported port in Maps link.")
+        path = parsed.path or "/"
+        if parsed.query:
+            path = f"{path}?{parsed.query}"
+
+        conn_cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+        conn = conn_cls(host, port=port, timeout=timeout_s)
+        try:
+            conn.request("GET", path, headers={"User-Agent": "Mozilla/5.0 ZephyrMapsResolver/1.0", "Accept": "text/html"})
+            resp = conn.getresponse()
+            loc = resp.getheader("Location")
+            if resp.status in (301, 302, 303, 307, 308) and loc:
+                cur_url = urllib.parse.urljoin(cur_url, loc.strip())
+                continue
+            # Also scan tiny HTML snippet for canonical/meta redirect URLs containing !3d or @lat,lng
+            body_preview = resp.read(65536).decode("utf-8", errors="ignore")
+            m_meta = re.search(r"https://(?:www\.)?google\.com/maps[^\"'\s<>]*", body_preview)
+            if m_meta and _extract_coords_from_maps_text(m_meta.group(0)):
+                return m_meta.group(0)
+            m_bang_b = re.search(r"!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)", body_preview)
+            if m_bang_b:
+                return f"https://www.google.com/maps?q={m_bang_b.group(1)},{m_bang_b.group(2)}"
+            return cur_url
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return cur_url
+
+
+@app.post("/api/utils/resolve-maps-link")
+async def resolve_maps_link(payload: dict):
+    raw = str((payload or {}).get("url_or_coords") or "").strip()
+    if not raw or len(raw) > 2000:
+        raise HTTPException(status_code=400, detail="Please paste a valid Google Maps link or latitude, longitude coordinates.")
+
+    # Fast-path for raw coordinates or direct Google Maps URLs containing coords
+    direct = _extract_coords_from_maps_text(raw)
+    if direct:
+        # If it looks like a URL, still validate allowlisted host against SSRF spoofing
+        if "://" in raw:
+            p = urllib.parse.urlparse(raw)
+            if (p.scheme or "").lower() not in ("http", "https") or not _is_allowed_maps_host(p.hostname or ""):
+                raise HTTPException(status_code=400, detail="Only official Google Maps links or raw coordinates are allowed.")
+        lat, lng = direct
+        return {"ok": True, "lat": lat, "lng": lng, "google_maps_url": f"https://www.google.com/maps?q={lat},{lng}"}
+
+    # Otherwise must be an allowlisted Google Maps link that needs redirect expansion
+    parsed = urllib.parse.urlparse(raw)
+    if (parsed.scheme or "").lower() not in ("http", "https") or not _is_allowed_maps_host(parsed.hostname or ""):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported link. Please paste an official Google Maps link (maps.app.goo.gl, google.com/maps) or raw coordinates like 21.1959, 72.8302.",
+        )
+
+    final_url = await asyncio.to_thread(_resolve_maps_url_ssrf_safe, raw)
+    coords = _extract_coords_from_maps_text(final_url)
+    if not coords:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not extract exact coordinates from that link. Drop a pin in Google Maps, copy the full share link or coordinates, and try again.",
+        )
+    lat, lng = coords
+    return {"ok": True, "lat": lat, "lng": lng, "google_maps_url": f"https://www.google.com/maps?q={lat},{lng}"}
+
+
 def _validate_phone_number(raw_phone: str, required: bool = False) -> str:
     clean = re.sub(r"\s+", " ", str(raw_phone or "").strip())
     if not clean:
