@@ -727,19 +727,90 @@ body {
     }
 
 
-    /* Canonical Plan Badge Styling (Single Source of Truth) */
-    .zp-plan-free { background: rgba(100,116,139,0.18) !important; color: #e2e8f0 !important; border: 1px solid rgba(148,163,184,0.38) !important; }
-    .zp-plan-micro { background: rgba(14,165,233,0.18) !important; color: #7dd3fc !important; border: 1px solid rgba(56,189,248,0.40) !important; }
-    .zp-plan-lite { background: rgba(99,102,241,0.20) !important; color: #c7d2fe !important; border: 1px solid rgba(129,140,248,0.45) !important; }
-    .zp-plan-plus { background: rgba(16,185,129,0.20) !important; color: #6ee7b7 !important; border: 1px solid rgba(52,211,153,0.45) !important; }
-    .zp-plan-pro { background: rgba(245,158,11,0.22) !important; color: #fcd34d !important; border: 1px solid rgba(251,191,36,0.50) !important; }
+    /* Canonical Plan Badge Styling — Explicit Dark Navbar vs Light Card Surfaces (WCAG AA/AAA) */
+    [data-badge-surface="dark"].zp-plan-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1.25;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    [data-badge-surface="dark"].zp-plan-free,
+    header.day-dark-nav .zp-plan-free {
+      background: rgba(255, 255, 255, 0.12) !important;
+      color: #f8fafc !important;
+      border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    }
+    [data-badge-surface="dark"].zp-plan-micro,
+    header.day-dark-nav .zp-plan-micro {
+      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(125, 211, 252, 0.55) !important;
+    }
+    [data-badge-surface="dark"].zp-plan-lite,
+    header.day-dark-nav .zp-plan-lite {
+      background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(165, 180, 252, 0.55) !important;
+    }
+    [data-badge-surface="dark"].zp-plan-plus,
+    header.day-dark-nav .zp-plan-plus {
+      background: linear-gradient(135deg, #0ea5e9 0%, #4f46e5 100%) !important;
+      color: #ffffff !important;
+      border: 1px solid #7dd3fc !important;
+      box-shadow: 0 0 12px rgba(14, 165, 233, 0.28);
+    }
+    [data-badge-surface="dark"].zp-plan-pro,
+    header.day-dark-nav .zp-plan-pro {
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(253, 224, 71, 0.72) !important;
+      box-shadow: 0 0 14px rgba(139, 92, 246, 0.38);
+    }
+    [data-badge-surface="dark"].zp-plan-pro .zp-plan-star { color: #fde047 !important; }
 
-    /* High-contrast light-surface overrides for #tierPill & Account Settings badge */
-    #tierPill.zp-plan-free { background: #f1f5f9 !important; color: #475569 !important; border: 1px solid #cbd5e1 !important; }
-    #tierPill.zp-plan-micro { background: #e0f2fe !important; color: #0369a1 !important; border: 1px solid #7dd3fc !important; }
-    #tierPill.zp-plan-lite { background: #eef2ff !important; color: #3730a3 !important; border: 1px solid #c7d2fe !important; }
-    #tierPill.zp-plan-plus { background: #d1fae5 !important; color: #065f46 !important; border: 1px solid #6ee7b7 !important; }
-    #tierPill.zp-plan-pro { background: #fef3c7 !important; color: #92400e !important; border: 1px solid #f59e0b !important; }
+    /* Light Card Surface Badges (Vault Capacity, Account Settings, etc.) */
+    [data-badge-surface="light"].zp-plan-free,
+    #tierPill.zp-plan-free,
+    #sfSetPlanBadge.zp-plan-free {
+      background: #f1f5f9 !important;
+      color: #334155 !important;
+      border: 1px solid #cbd5e1 !important;
+    }
+    [data-badge-surface="light"].zp-plan-micro,
+    #tierPill.zp-plan-micro,
+    #sfSetPlanBadge.zp-plan-micro {
+      background: #e0f2fe !important;
+      color: #0369a1 !important;
+      border: 1px solid #bae6fd !important;
+    }
+    [data-badge-surface="light"].zp-plan-lite,
+    #tierPill.zp-plan-lite,
+    #sfSetPlanBadge.zp-plan-lite {
+      background: #eef2ff !important;
+      color: #3730a3 !important;
+      border: 1px solid #c7d2fe !important;
+    }
+    [data-badge-surface="light"].zp-plan-plus,
+    #tierPill.zp-plan-plus,
+    #sfSetPlanBadge.zp-plan-plus {
+      background: #e0f2fe !important;
+      color: #0369a1 !important;
+      border: 1px solid #bae6fd !important;
+    }
+    [data-badge-surface="light"].zp-plan-pro,
+    #tierPill.zp-plan-pro,
+    #sfSetPlanBadge.zp-plan-pro {
+      background: #eef2ff !important;
+      color: #4338ca !important;
+      border: 1px solid #c7d2fe !important;
+    }
 
     /* Dedicated Full-Workspace /storefront-manager layout */
     body.sfm-workspace-mode > header.day-dark-nav:not(#sfmHeaderBar) { display: none !important; }
@@ -1272,7 +1343,7 @@ body {
           <img src="/static/icon-192.png" alt="Zephyr" class="w-7 h-7 object-contain shrink-0">
           <span class="font-black text-base tracking-tight keep-white text-white whitespace-nowrap">Storefront Manager</span>
         </a>
-        <span id="sfmTierBadge" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2 py-0.5 rounded shrink-0">{{ _pe.badge_label }}</span>
+        <span id="sfmTierBadge" data-badge-surface="dark" class="zp-plan-pill keep-white {{ _pe.badge_class }} font-mono shrink-0">{% if _pe.tier == 'pro' %}<span class="zp-plan-star">★</span><span>PRO</span>{% else %}{{ _pe.badge_label }}{% endif %}</span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <a id="sfmLiveStoreBtn" href="#" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-bold transition whitespace-nowrap" style="background: rgba(16,185,129,0.18); border: 1px solid rgba(52,211,153,0.45); color: #6ee7b7;">
@@ -1297,7 +1368,7 @@ body {
           <span class="font-black text-2xl tracking-tight">Zephyr</span>
         </a>
         <span class="badge-drive text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Drive</span>
-        <span id="tierBadge" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2 py-0.5 rounded">{{ _pe.badge_label }}</span>
+        <span id="tierBadge" data-badge-surface="dark" class="zp-plan-pill keep-white {{ _pe.badge_class }} font-mono">{% if _pe.tier == 'pro' %}<span class="zp-plan-star">★</span><span>PRO</span>{% else %}{{ _pe.badge_label }}{% endif %}</span>
       </div>
 
     <!-- Header Actions Group -->
@@ -1344,7 +1415,7 @@ body {
         <div>
           <div class="flex items-center justify-between text-xs font-bold">
             <span class="text-slate-400">Vault Capacity</span>
-            <span id="tierPill" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2 py-0.5 rounded">{{ _pe.pill_label }}</span>
+            <span id="tierPill" data-badge-surface="light" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full">{{ _pe.pill_label }}</span>
           </div>
           <div class="mt-2 flex items-baseline justify-between gap-2 flex-wrap">
             <h2 id="quotaDisplay" class="text-2xl font-black font-mono">0.00 GB / 5.00 GB</h2>
@@ -1741,7 +1812,7 @@ body {
                 <p class="text-xs mt-0.5" style="color: #475569;">Manage store details, direct payouts, billing, taxes, shipping, checkout rules &amp; developer APIs.</p>
               </div>
               <div class="flex items-center gap-2">
-                <span id="sfSetPlanBadge" class="px-3 py-1 rounded-full text-[11px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Plan: {{ _pe.display_name }}</span>
+                <span id="sfSetPlanBadge" data-badge-surface="light" class="{{ _pe.badge_class }} px-3 py-1 rounded-full text-[11px] font-mono font-bold">Plan: {{ _pe.display_name }}</span>
                 <button type="button" onclick="window.refreshAccountSettings(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
               </div>
             </div>
@@ -4019,9 +4090,17 @@ if (document.readyState === 'loading') {
       const paintBadge = (id, text) => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.innerText = text;
+        const isDarkSurface = (el.dataset && el.dataset.badgeSurface === 'dark') || id === 'tierBadge' || id === 'sfmTierBadge';
+        if (isDarkSurface && tier === 'pro') {
+          el.innerHTML = '<span class="zp-plan-star">★</span><span>PRO</span>';
+        } else {
+          el.innerText = text;
+        }
         _ZP_PLAN_CLASSES.forEach(c => el.classList.remove(c));
         el.classList.remove('badge-pro');
+        if (isDarkSurface) {
+          el.classList.add('zp-plan-pill', 'keep-white');
+        }
         el.classList.add(badgeCls);
       };
       paintBadge('tierBadge', badgeLabel);
@@ -4031,7 +4110,11 @@ if (document.readyState === 'loading') {
       const cta = document.getElementById('vaultPlanCtaBtn');
       if (cta) cta.textContent = ctaLabel;
       const setB = document.getElementById('sfSetPlanBadge');
-      if (setB) setB.textContent = `Plan: ${dispName}`;
+      if (setB) {
+        setB.textContent = `Plan: ${dispName}`;
+        _ZP_PLAN_CLASSES.forEach(c => setB.classList.remove(c));
+        setB.classList.add(badgeCls);
+      }
       const billP = document.getElementById('sfSetBillingPlan');
       if (billP) billP.textContent = dispName;
 
