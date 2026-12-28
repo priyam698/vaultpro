@@ -34,11 +34,17 @@
       </div>
 
       <!-- Price Summary -->
-      <div id="cmPriceSummaryBox" class="rounded-2xl bg-black/40 border border-white/10 p-3.5 flex items-center justify-between">
-        <span class="text-xs font-semibold text-slate-300">Total</span>
-        <div class="text-right">
-          <div id="cmPriceOriginal" class="hidden text-[11px] font-mono text-slate-500 line-through"></div>
-          <div id="cmPriceFinal" class="text-lg font-black font-mono text-emerald-400">$0.00</div>
+      <div id="cmPriceSummaryBox" class="rounded-2xl bg-black/40 border border-white/10 p-3.5 space-y-1.5">
+        <div id="cmShippingBreakdown" class="hidden text-[11px] font-mono space-y-1 pb-1.5" style="border-bottom: 1px dashed rgba(148,163,184,0.35);">
+          <div class="flex items-center justify-between"><span class="text-slate-400">Subtotal</span><span id="cmSubAmtLabel" class="font-bold text-slate-200"></span></div>
+          <div class="flex items-center justify-between"><span class="text-slate-400">Shipping</span><span id="cmShipAmtLabel" class="font-bold text-emerald-400"></span></div>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-300">Total</span>
+          <div class="text-right">
+            <div id="cmPriceOriginal" class="hidden text-[11px] font-mono text-slate-500 line-through"></div>
+            <div id="cmPriceFinal" class="text-lg font-black font-mono text-emerald-400">$0.00</div>
+          </div>
         </div>
       </div>
 
@@ -93,11 +99,26 @@
               <input id="cmShipPostal" type="text" maxlength="24" placeholder="110001" class="w-full rounded-xl px-3 py-2 text-xs font-mono focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
             </div>
             <div>
-              <label for="cmShipCountry" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Country <span style="color:#be123c;">*</span></label>
-              <input id="cmShipCountry" type="text" maxlength="80" placeholder="India" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+              <label for="cmShipCountry" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Delivery Country <span style="color:#be123c;">*</span></label>
+              <input id="cmShipCountryFilter" type="text" autocomplete="off" oninput="window._cmFilterCountrySelect()" placeholder="Search country..." class="w-full rounded-t-xl px-2.5 py-1 text-[10.5px] focus:outline-none" style="background: #f8fafc; border: 1px solid #cbd5e1; border-bottom: none; color: #0f172a;">
+              <select id="cmShipCountry" onchange="window._cmRefreshShippingQuote()" class="w-full rounded-b-xl px-2.5 py-2 text-xs font-semibold focus:outline-none cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                <option value="">Select country...</option>
+              </select>
             </div>
           </div>
         </div>
+
+        <!-- Optional Local Pickup Toggle (shown only when merchant enables Local Pickup) -->
+        <div id="cmFulfillmentModeWrap" class="hidden rounded-xl p-2 flex items-center gap-2 text-[11px] font-bold" style="background: #ffffff; border: 1px solid #e2e8f0;">
+          <button type="button" id="cmModeShipBtn" onclick="window._cmSetFulfillmentMode('shipping')" class="flex-1 py-1.5 rounded-lg cursor-pointer transition" style="background: #4f46e5; color: #ffffff;">🚚 Ship to Address</button>
+          <button type="button" id="cmModePickupBtn" onclick="window._cmSetFulfillmentMode('local_pickup')" class="flex-1 py-1.5 rounded-lg cursor-pointer transition" style="background: transparent; color: #334155;">🏪 Local Pickup (Free)</button>
+        </div>
+
+        <!-- Domestic Shipping Eligibility Chip -->
+        <div id="cmDomesticShipsBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;"></div>
+
+        <!-- Live Shipping Eligibility & Rate Quote Box -->
+        <div id="cmShippingQuoteBox" class="hidden rounded-xl p-3 text-xs space-y-1"></div>
 
         <!-- Interactive Map Pinpoint Picker (Zero-cost Leaflet + Photon/Nominatim + Google Maps Link Helper; optional Google Places if API key set) -->
         <div class="space-y-2 pt-1">
@@ -345,7 +366,7 @@
   <!-- Server Data -->
   <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
   <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
-  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'delivery_conditions': (store.delivery_conditions if store is defined and store and store.delivery_conditions is defined else ''), 'registered_mobile': (store.registered_mobile if store is defined and store and store.registered_mobile is defined else ''), 'google_maps_api_key': (google_maps_api_key if google_maps_api_key is defined else ''), 'referral_info': referral_info if referral_info is defined else {'enabled': False}, 'affiliate_info': affiliate_info if affiliate_info is defined else {'enabled': False, 'cookie_window_days': 30}} | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'delivery_conditions': (store.delivery_conditions if store is defined and store and store.delivery_conditions is defined else ''), 'registered_mobile': (store.registered_mobile if store is defined and store and store.registered_mobile is defined else ''), 'google_maps_api_key': (google_maps_api_key if google_maps_api_key is defined else ''), 'local_pickup_enabled': (local_pickup_enabled if local_pickup_enabled is defined else False), 'store_country_code': (store.store_country_code if store is defined and store and store.store_country_code is defined else ''), 'store_country_name': (store.store_country_name if store is defined and store and store.store_country_name is defined else ''), 'shipping_allowed_countries': (shipping_allowed_countries if shipping_allowed_countries is defined else []), 'shipping_registry': (shipping_registry if shipping_registry is defined else {'countries': [], 'regions': {}, 'currencies': []}), 'referral_info': referral_info if referral_info is defined else {'enabled': False}, 'affiliate_info': affiliate_info if affiliate_info is defined else {'enabled': False, 'cookie_window_days': 30}} | tojson }}</script>
 
   <script>
     const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
@@ -953,6 +974,9 @@
       }
 
       gwBox.innerHTML = (buyerRegion === 'IN' || !paypalEligible) ? (cashfreeBtn + paypalBtn) : (paypalBtn + cashfreeBtn);
+      if (window._cmLastShipQuote && typeof window._cmReapplyShipQuote === 'function') {
+        window._cmReapplyShipQuote();
+      }
       const activeList = [];
       if (hasCf) activeList.push('Cashfree (INR/UPI)');
       if (hasPp && paypalEligible) activeList.push(`PayPal (${finalPpCurr})`);
@@ -2167,6 +2191,166 @@
     };
     window._cmSyncMerchantSupportPhone();
 
+
+    window._cmFulfillmentMode = 'shipping';
+    window._cmLastShipQuote = null;
+    let _shipQuoteSeq = 0;
+
+    window._cmFilterCountrySelect = function(forceCode) {
+      const sel = document.getElementById('cmShipCountry');
+      const flt = document.getElementById('cmShipCountryFilter');
+      if (!sel) return;
+      const list = (typeof STORE_META !== 'undefined' && STORE_META.shipping_registry && Array.isArray(STORE_META.shipping_registry.countries))
+        ? STORE_META.shipping_registry.countries
+        : [];
+      const cur = forceCode !== undefined ? String(forceCode || '').toUpperCase() : String(sel.value || '').toUpperCase();
+      const q = (flt ? flt.value : '').trim().toLowerCase();
+      const hits = q ? list.filter(c => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)) : list;
+      sel.innerHTML = '<option value="">Select country...</option>' + hits.map(c => `<option value="${c.code}">${c.name}</option>`).join('');
+      if (cur && hits.some(c => c.code === cur)) sel.value = cur;
+      else if (cur && !q) {
+        const orig = list.find(c => c.code === cur);
+        if (orig) {
+          const opt = document.createElement('option');
+          opt.value = orig.code;
+          opt.textContent = orig.name;
+          opt.selected = true;
+          sel.appendChild(opt);
+        }
+      }
+    };
+
+    function _populateCountrySelect() {
+      const sel = document.getElementById('cmShipCountry');
+      if (!sel || sel.options.length > 1) return;
+      const list = (typeof STORE_META !== 'undefined' && STORE_META.shipping_registry && Array.isArray(STORE_META.shipping_registry.countries))
+        ? STORE_META.shipping_registry.countries
+        : [];
+      if (!list.length) return;
+      const defaultCc = (typeof STORE_META !== 'undefined' && STORE_META.store_country_code) ? String(STORE_META.store_country_code).toUpperCase() : '';
+      const buyerInit = (typeof buyerRegion !== 'undefined' && buyerRegion === 'IN') ? 'IN' : defaultCc;
+      window._cmFilterCountrySelect(buyerInit || '');
+    }
+
+    function _applyShippingQuoteUI(quote) {
+      window._cmLastShipQuote = quote;
+      const box = document.getElementById('cmShippingQuoteBox');
+      const brk = document.getElementById('cmShippingBreakdown');
+      const subLbl = document.getElementById('cmSubAmtLabel');
+      const shipLbl = document.getElementById('cmShipAmtLabel');
+      const finalEl = document.getElementById('cmPriceFinal');
+      const gwBtns = document.querySelectorAll('#cmGatewayButtons button');
+      if (!box) return;
+
+      if (!quote || !_activeIsPhysical) {
+        box.classList.add('hidden');
+        if (brk) brk.classList.add('hidden');
+        return;
+      }
+
+      const fmtMoney = (amt, curr) => {
+        const c = String(curr || 'USD').toUpperCase();
+        const n = Number(amt || 0);
+        const syms = (typeof STORE_META !== 'undefined' && STORE_META.shipping_registry && STORE_META.shipping_registry.currency_symbols) || {};
+        if (c === 'INR') return `₹${Math.round(n * 100) / 100} INR`;
+        if (c === 'EUR') return `€${n.toFixed(2)} EUR`;
+        if (c === 'GBP') return `£${n.toFixed(2)} GBP`;
+        if (c === 'USD') return `$${n.toFixed(2)} USD`;
+        return `${syms[c] || (c + ' ')}${n.toFixed(2)} ${c}`;
+      };
+
+      if (quote.eligible) {
+        const isFree = Number(quote.shipping_fee || 0) <= 0;
+        box.style.background = '#ecfdf5';
+        box.style.border = '1px solid #86efac';
+        box.style.color = '#065f46';
+        box.innerHTML = `
+          <div class="flex items-center justify-between gap-2 font-extrabold">
+            <span>✓ Delivery Available · ${String(quote.profile_name || 'Standard').replace(/[<>]/g,'')}</span>
+            <span class="font-mono">${isFree ? 'FREE Shipping' : fmtMoney(quote.shipping_fee, quote.currency)}</span>
+          </div>
+          ${quote.estimated_delivery ? `<div class="text-[11px]" style="color:#047857;">Estimated delivery: ${String(quote.estimated_delivery).replace(/[<>]/g,'')}</div>` : ''}
+          ${quote.customs_note ? `<div class="text-[10.5px]" style="color:#065f46;">Customs note: ${String(quote.customs_note).replace(/[<>]/g,'')}</div>` : ''}
+        `;
+        box.classList.remove('hidden');
+
+        if (brk && subLbl && shipLbl && quote.subtotal !== undefined && quote.grand_total !== undefined) {
+          subLbl.textContent = fmtMoney(quote.subtotal, quote.currency);
+          shipLbl.textContent = isFree ? 'FREE' : fmtMoney(quote.shipping_fee, quote.currency);
+          brk.classList.remove('hidden');
+          if (finalEl) finalEl.textContent = fmtMoney(quote.grand_total, quote.currency);
+        }
+        gwBtns.forEach(b => {
+          if (b.dataset.origDisabled !== 'true') b.disabled = false;
+        });
+      } else {
+        const allowedList = Array.isArray(quote.allowed_countries) ? quote.allowed_countries : [];
+        const cSelNow = document.getElementById('cmShipCountry');
+        const selLabel = (cSelNow && cSelNow.selectedOptions && cSelNow.selectedOptions[0]) ? cSelNow.selectedOptions[0].textContent.trim() : (quote.country_code || 'your country');
+        const homeName = quote.merchant_country_name || (typeof STORE_META !== 'undefined' && STORE_META.store_country_name) || (allowedList.length ? (allowedList[0].name || allowedList[0].code) : '');
+        box.style.background = '#fff1f2';
+        box.style.border = '1.5px solid #fb7185';
+        box.style.color = '#9f1239';
+        box.innerHTML = homeName
+          ? `<div class="font-black">✕ Delivery unavailable in ${String(selLabel).replace(/[<>]/g,'')}.</div>
+             <div class="text-[11px]" style="color:#be123c;">This store ships physical items only within <strong>${String(homeName).replace(/[<>]/g,'')}</strong>.</div>`
+          : `<div class="font-black">✕ Delivery currently unavailable.</div>
+             <div class="text-[11px]" style="color:#be123c;">${String(quote.reason || 'This merchant has not configured their Store Home Country yet.').replace(/[<>]/g,'')}</div>`;
+        box.classList.remove('hidden');
+        if (brk) brk.classList.add('hidden');
+        gwBtns.forEach(b => { b.disabled = true; });
+      }
+    }
+
+    window._cmReapplyShipQuote = function() {
+      if (_activeIsPhysical && window._cmLastShipQuote) _applyShippingQuoteUI(window._cmLastShipQuote);
+    };
+
+    window._cmSetFulfillmentMode = function(mode) {
+      window._cmFulfillmentMode = (mode === 'local_pickup') ? 'local_pickup' : 'shipping';
+      const sb = document.getElementById('cmModeShipBtn');
+      const pb = document.getElementById('cmModePickupBtn');
+      if (sb && pb) {
+        const isLp = window._cmFulfillmentMode === 'local_pickup';
+        sb.style.background = isLp ? 'transparent' : '#4f46e5';
+        sb.style.color = isLp ? '#334155' : '#ffffff';
+        pb.style.background = isLp ? '#4f46e5' : 'transparent';
+        pb.style.color = isLp ? '#ffffff' : '#334155';
+      }
+      window._cmRefreshShippingQuote();
+    };
+
+    window._cmRefreshShippingQuote = async function() {
+      if (!_activeIsPhysical || typeof activeProduct === 'undefined' || !activeProduct) {
+        _applyShippingQuoteUI(null);
+        return;
+      }
+      const countryCode = (document.getElementById('cmShipCountry')?.value || '').trim();
+      const curr = (typeof buyerRegion !== 'undefined' && buyerRegion === 'IN') ? 'INR' : 'USD';
+      const cartItemsPayload = (typeof activeCartItems !== 'undefined' && Array.isArray(activeCartItems) && activeCartItems.length)
+        ? activeCartItems.map(it => ({ product_id: it.id, quantity: it.qty }))
+        : null;
+      const mySeq = ++_shipQuoteSeq;
+      try {
+        const res = await fetch('/api/store/shipping-quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            file_id: activeProduct.id,
+            quantity: (typeof activeQty !== 'undefined' ? activeQty : 1),
+            cart_items: cartItemsPayload,
+            country_code: countryCode,
+            currency: curr,
+            fulfillment_mode: window._cmFulfillmentMode || 'shipping',
+            coupon_code: (typeof appliedCoupon !== 'undefined' && appliedCoupon) ? appliedCoupon.code : '',
+          })
+        });
+        if (mySeq !== _shipQuoteSeq) return;
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) _applyShippingQuoteUI(data);
+      } catch (_) {}
+    };
+
     window._cmSyncPhysicalUI = function (isPhysical) {
       if (typeof window._cmSyncMerchantSupportPhone === 'function') window._cmSyncMerchantSupportPhone();
       _activeIsPhysical = Boolean(isPhysical);
@@ -2182,7 +2366,26 @@
         condTxt.textContent = rawCond;
         condBox.classList.toggle('hidden', !rawCond);
       }
+      _populateCountrySelect();
+      const domBadge = document.getElementById('cmDomesticShipsBadge');
+      if (domBadge) {
+        const homeName = (typeof STORE_META !== 'undefined' && STORE_META.store_country_name) ? String(STORE_META.store_country_name).trim() : '';
+        const ac = (typeof STORE_META !== 'undefined' && Array.isArray(STORE_META.shipping_allowed_countries)) ? STORE_META.shipping_allowed_countries : [];
+        const disp = homeName || (ac.length ? (ac[0].name || ac[0].code) : '');
+        if (disp) {
+          domBadge.textContent = `🚚 Domestic Shipping Only: ${disp}`;
+          domBadge.classList.remove('hidden');
+        } else {
+          domBadge.classList.add('hidden');
+        }
+      }
+      const lpWrap = document.getElementById('cmFulfillmentModeWrap');
+      if (lpWrap) {
+        const lpOn = Boolean(typeof STORE_META !== 'undefined' && STORE_META.local_pickup_enabled);
+        lpWrap.classList.toggle('hidden', !lpOn);
+      }
       _initMapIfNeeded();
+      if (typeof window._cmRefreshShippingQuote === 'function') window._cmRefreshShippingQuote();
     };
 
     window._cmUseCurrentLocation = function () {
@@ -2249,7 +2452,12 @@
       fill('cmShipCity', meta.city);
       fill('cmShipState', meta.state);
       fill('cmShipPostal', meta.postal);
-      fill('cmShipCountry', meta.country);
+      const cSel = document.getElementById('cmShipCountry');
+      if (cSel && !cSel.value && meta.country) {
+        const target = String(meta.country).trim().toLowerCase();
+        const opt = Array.from(cSel.options).find(o => o.textContent.trim().toLowerCase() === target || o.value.toLowerCase() === target);
+        if (opt) { cSel.value = opt.value; if (typeof window._cmRefreshShippingQuote === 'function') window._cmRefreshShippingQuote(); }
+      }
     }
 
     function _hideSuggestions() {
@@ -2471,6 +2679,24 @@
       if (digits.length < 7 || digits.length > 15) {
         return err('Please enter a valid mobile/phone number (7–15 digits) for delivery coordination.', 'cmBuyerPhone');
       }
+      const mode = window._cmFulfillmentMode || 'shipping';
+      const cSel = document.getElementById('cmShipCountry');
+      const countryCode = (cSel?.value || '').trim().toUpperCase();
+      const countryName = (cSel && cSel.selectedOptions && cSel.selectedOptions[0]) ? cSel.selectedOptions[0].textContent.trim() : countryCode;
+      if (mode === 'local_pickup') {
+        const recName = (document.getElementById('cmShipName')?.value || '').trim();
+        if (!recName) return err('Please enter Recipient Full Name for pickup.', 'cmShipName');
+        return {
+          buyer_phone: phone,
+          country_code: countryCode,
+          fulfillment_mode: 'local_pickup',
+          shipping_address: { recipient_name: recName, country_code: countryCode, country: countryName },
+          buyer_delivery_note: (document.getElementById('cmBuyerDeliveryNote')?.value || '').trim(),
+        };
+      }
+      if (window._cmLastShipQuote && window._cmLastShipQuote.eligible === false) {
+        return err(window._cmLastShipQuote.reason || 'This merchant does not deliver to your selected country.', 'cmShipCountry');
+      }
       const ship = {
         recipient_name: (document.getElementById('cmShipName')?.value || '').trim(),
         street: (document.getElementById('cmShipStreet')?.value || '').trim(),
@@ -2478,14 +2704,15 @@
         city: (document.getElementById('cmShipCity')?.value || '').trim(),
         state: (document.getElementById('cmShipState')?.value || '').trim(),
         postal_code: (document.getElementById('cmShipPostal')?.value || '').trim(),
-        country: (document.getElementById('cmShipCountry')?.value || '').trim(),
+        country: countryName,
+        country_code: countryCode,
       };
       if (!ship.recipient_name) return err('Please enter Recipient Full Name for delivery.', 'cmShipName');
       if (!ship.street) return err('Please enter Street / House / Flat No.', 'cmShipStreet');
       if (!ship.city) return err('Please enter City.', 'cmShipCity');
       if (!ship.state) return err('Please enter State / Province.', 'cmShipState');
       if (!ship.postal_code) return err('Please enter Postal / PIN Code.', 'cmShipPostal');
-      if (!ship.country) return err('Please enter Country.', 'cmShipCountry');
+      if (!ship.country_code) return err('Please select a Delivery Country.', 'cmShipCountry');
 
       const latRaw = (document.getElementById('cmDeliveryLat')?.value || '').trim();
       const lngRaw = (document.getElementById('cmDeliveryLng')?.value || '').trim();
@@ -2494,6 +2721,8 @@
       }
       return {
         buyer_phone: phone,
+        country_code: countryCode,
+        fulfillment_mode: 'shipping',
         shipping_address: ship,
         delivery_lat: Number(latRaw),
         delivery_lng: Number(lngRaw),

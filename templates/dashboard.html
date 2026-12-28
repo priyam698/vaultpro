@@ -1853,6 +1853,20 @@ body {
                   <div id="sfSetStoreDomain" class="text-sm font-black font-mono mt-1" style="color: #0f172a;">None linked</div>
                 </div>
               </div>
+              <div class="rounded-2xl p-4 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div>
+                  <label for="sfSetStoreCountryCode" class="block font-bold" style="color: #0f172a;">Store Home Country <span style="color:#be123c;">*</span></label>
+                  <div class="text-[11px] mt-0.5" style="color: #475569;">Required for physical products. Domestic shipping profiles apply strictly to your selected Store Home Country (synced with Store Builder).</div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input id="sfSetStoreCountryFilter" type="text" autocomplete="off" oninput="window._sfFilterHomeCountrySelect('sfSetStoreCountryFilter','sfSetStoreCountryCode')" placeholder="Filter country (e.g. India, US, Germany)..." class="rounded-xl px-3 py-2 text-[11px] focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <select id="sfSetStoreCountryCode" class="rounded-xl px-3 py-2 text-xs font-bold cursor-pointer focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                    <option value="">Select Store Home Country...</option>
+                  </select>
+                  <button type="button" onclick="window.saveStoreHomeCountry('sfSetStoreCountryCode')" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Home Country</button>
+                </div>
+                <div id="sfSetStoreCountryWarn" class="hidden text-[11px] font-semibold" style="color: #92400e;"></div>
+              </div>
             </div>
 
             <!-- Tab 2: Payment Details (Dual-Rail: Cashfree + PayPal ONLY) -->
@@ -1946,6 +1960,22 @@ body {
                 <button type="button" onclick="openPlansModal()" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Upgrade to Plus</button>
               </div>
               <div id="sfSetShippingControls" class="space-y-4">
+                <!-- Prompt shown when merchant has NOT set Store Home Country yet -->
+                <div id="sfShipMissingHomeCountryBanner" class="hidden rounded-2xl p-4 space-y-2.5" style="background: #fffbeb; border: 1.5px solid #f59e0b; color: #78350f;">
+                  <div class="font-black text-xs">⚠️ Set Your Store Home Country First</div>
+                  <p class="text-[11px] leading-snug">Physical shipping is currently Domestic-Only. Pick your Store Home Country once and all your shipping profiles will automatically bind to it.</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input id="sfShipBannerCountryFilter" type="text" autocomplete="off" oninput="window._sfFilterHomeCountrySelect('sfShipBannerCountryFilter','sfShipBannerCountryCode')" placeholder="Search country..." class="rounded-xl px-3 py-2 text-[11px] focus:outline-none" style="background: #ffffff; border: 1px solid #f59e0b; color: #0f172a;">
+                    <select id="sfShipBannerCountryCode" class="rounded-xl px-3 py-2 text-xs font-bold cursor-pointer focus:outline-none" style="background: #ffffff; border: 1px solid #f59e0b; color: #0f172a;">
+                      <option value="">Select Store Home Country...</option>
+                    </select>
+                    <button type="button" onclick="window.saveStoreHomeCountry('sfShipBannerCountryCode')" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Home Country</button>
+                  </div>
+                </div>
+                <div id="sfShipHomeCountryBar" class="hidden rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;">
+                  <span>🏠 <strong>Domestic Delivery Only:</strong> <span id="sfShipHomeCountryLabel">—</span></span>
+                  <button type="button" onclick="switchSfSettingsTab('store')" class="font-bold underline cursor-pointer" style="color: #047857;">Change in Store Settings</button>
+                </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="font-black text-sm" style="color: #0f172a;">Shipping Profiles</div>
                   <button type="button" onclick="openSfShippingModal(null)" class="px-3.5 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">+ Create new profile</button>
@@ -3252,6 +3282,16 @@ body {
           <div>
             <label class="block font-bold text-slate-300 mb-1.5">External Main Store / Website URL</label>
             <input id="sfWebsiteUrl" type="url" placeholder="https://yourstore.com" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          </div>
+          <div class="sm:col-span-2 rounded-2xl p-3.5 space-y-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+            <label for="sfStoreCountryCode" class="block font-bold" style="color: #0f172a;">Store Home Country <span style="color:#be123c;">*</span> <span class="font-normal text-[11px]" style="color: #475569;">(required before creating physical shipping profiles)</span></label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="sfStoreCountryFilter" type="text" autocomplete="off" oninput="window._sfFilterHomeCountrySelect('sfStoreCountryFilter','sfStoreCountryCode')" placeholder="Search country (e.g. India, United States, Russia)..." class="rounded-xl px-3 py-2 text-[11px] focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+              <select id="sfStoreCountryCode" onchange="window._sfOnStoreHomeCountryChanged(this.value)" class="rounded-xl px-3 py-2 text-xs font-bold cursor-pointer focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                <option value="">Select Store Home Country...</option>
+              </select>
+            </div>
+            <p class="text-[11px]" style="color: #475569;">Domestic shipping profiles apply strictly to your selected Store Home Country. Changing it affects which domestic country physical orders require.</p>
           </div>
           <div class="sm:col-span-2 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -9769,6 +9809,9 @@ function renderStorefrontManager() {
     if (delivCondEl) delivCondEl.value = sfState.store.delivery_conditions || '';
     const setDelivCondEl = document.getElementById('sfSetDeliveryConditions');
     if (setDelivCondEl && !setDelivCondEl.matches(':focus')) setDelivCondEl.value = sfState.store.delivery_conditions || '';
+    if (typeof window._sfSyncAllHomeCountryDropdowns === 'function') {
+      window._sfSyncAllHomeCountryDropdowns(sfState.store.store_country_code || '');
+    }
     document.getElementById('sfIsPublished').checked = Boolean(sfState.store.is_published);
 
     const bTypeEl = document.getElementById('sfBannerMediaType');
@@ -10712,6 +10755,7 @@ async function saveStorefrontProfile() {
         bio: document.getElementById('sfBio').value,
         registered_mobile: (document.getElementById('sfRegisteredMobile')?.value || '').trim(),
         delivery_conditions: (document.getElementById('sfDeliveryConditions')?.value || '').trim(),
+        store_country_code: (document.getElementById('sfStoreCountryCode')?.value || '').trim().toUpperCase(),
         is_published: document.getElementById('sfIsPublished').checked
       })
     });
@@ -10721,6 +10765,9 @@ async function saveStorefrontProfile() {
     if (setDelivSync && data.store) setDelivSync.value = data.store.delivery_conditions || '';
     const setMobSync = document.getElementById('sfSetRegisteredMobile');
     if (setMobSync && data.store) setMobSync.value = data.store.registered_mobile || '';
+    if (data.store && typeof window._sfSyncAllHomeCountryDropdowns === 'function') {
+      window._sfSyncAllHomeCountryDropdowns(data.store.store_country_code || '');
+    }
     renderStorefrontManager();
     statusEl.className = 'text-xs font-semibold text-emerald-400';
     statusEl.textContent = '✓ Storefront saved & synced!';
@@ -12889,6 +12936,13 @@ async function loadStoreAccountSettings(forceRefresh) {
     const data = await _dashSafeJson(res, 'Could not load account settings');
     window._sfSettingsState = data;
     window._sfShippingProfiles = data.shipping_profiles || [];
+    if (data.shipping_registry) window._shippingRegistry = data.shipping_registry;
+    window._sfStoreCountryCode = String(data.store_country_code || data.store?.store_country_code || data.settings?.store_country_code || '').trim().toUpperCase();
+    window._sfStoreCountryName = String(data.store_country_name || data.store?.store_country_name || '').trim();
+    window._sfStoreDefaultCurrency = String(data.store_default_currency || data.store?.store_default_currency || 'USD').trim().toUpperCase();
+    if (typeof window._sfSyncAllHomeCountryDropdowns === 'function') {
+      window._sfSyncAllHomeCountryDropdowns(window._sfStoreCountryCode);
+    }
     const s = data.settings || {};
     const f = data.features || {};
 
@@ -13097,43 +13151,317 @@ function addSfCheckoutQuestion() {
   renderSfCheckoutQuestions();
 }
 
-// ----------------- Shipping Profiles Modal & CRUD -----------------
+// ----------------- Shipping Profiles Modal & CRUD (Standardized ISO Zones + Multi-Currency) -----------------
+window._sfSelectedCountryCodes = [];
+window._sfSelectedShipProdIds = [];
+const _SF_CURR_SYM = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
+
+async function _sfEnsureShippingRegistry() {
+  if (window._shippingRegistry && Array.isArray(window._shippingRegistry.countries) && window._shippingRegistry.countries.length) {
+    return window._shippingRegistry;
+  }
+  try {
+    const r = await fetch('/api/utils/shipping-countries');
+    if (r.ok) window._shippingRegistry = await r.json();
+  } catch (_) {}
+  return window._shippingRegistry || { countries: [], regions: {} };
+}
+
+function _sfCountryName(code) {
+  const cc = String(code || '').toUpperCase();
+  const list = (window._shippingRegistry && window._shippingRegistry.countries) || [];
+  const hit = list.find(c => c.code === cc);
+  return hit ? hit.name : cc;
+}
+
+window._sfToggleShipWorldwide = function() {
+  const ww = Boolean(document.getElementById('sfShipWorldwide')?.checked);
+  const wrap = document.getElementById('sfShipCountriesPickerWrap');
+  if (wrap) wrap.classList.toggle('hidden', ww);
+};
+
+window._sfToggleShipProductPicker = function() {
+  const isGen = Boolean(document.getElementById('sfShipIsGeneral')?.checked);
+  const wrap = document.getElementById('sfShipProductsWrap');
+  if (!wrap) return;
+  wrap.classList.toggle('hidden', isGen);
+  if (!isGen) window._sfRenderShipProductsChecklist();
+};
+
+window._sfRenderShipProductsChecklist = function() {
+  const box = document.getElementById('sfShipProductsList');
+  if (!box) return;
+  const allProds = (sfState && Array.isArray(sfState.products)) ? sfState.products : [];
+  const phys = allProds.filter(p => Boolean(p.is_physical));
+  const list = phys.length ? phys : allProds;
+  if (!list.length) {
+    box.innerHTML = `<div class="text-[11px]" style="color: #64748b;">No products in your store yet.</div>`;
+    return;
+  }
+  const hint = !phys.length ? `<div class="text-[10px] mb-1.5" style="color: #92400e;">Tip: Toggle &ldquo;Physical Product&rdquo; on your listings to filter them here.</div>` : '';
+  const selected = new Set((window._sfSelectedShipProdIds || []).map(String));
+  box.innerHTML = hint + list.map(p => `
+    <label class="flex items-center gap-2 text-[11px] cursor-pointer py-0.5" style="color: #0f172a;">
+      <input type="checkbox" class="accent-indigo-600" ${selected.has(String(p.id)) ? 'checked' : ''} onchange="window._sfToggleShipProdId('${sfEscape(p.id)}', this.checked)">
+      <span class="truncate font-semibold">${sfEscape(p.product_title || p.filename)}</span>
+      ${p.is_physical ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold" style="background:#fef3c7;color:#92400e;">Physical</span>` : ''}
+    </label>
+  `).join('');
+};
+
+window._sfToggleShipProdId = function(pid, checked) {
+  const s = new Set((window._sfSelectedShipProdIds || []).map(String));
+  if (checked) s.add(String(pid)); else s.delete(String(pid));
+  window._sfSelectedShipProdIds = Array.from(s);
+};
+
+window._sfRenderCountryChips = function() {
+  const wrap = document.getElementById('sfShipCountryChips');
+  if (!wrap) return;
+  const codes = window._sfSelectedCountryCodes || [];
+  if (!codes.length) {
+    wrap.innerHTML = `<span class="text-[10px]" style="color: #64748b;">No countries selected yet — click a quick-add button or search above.</span>`;
+    return;
+  }
+  wrap.innerHTML = codes.map(cc => `
+    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold" style="background: #e0e7ff; color: #312e81; border: 1px solid #c7d2fe;">
+      <span>${sfEscape(_sfCountryName(cc))} (${sfEscape(cc)})</span>
+      <button type="button" onclick="window._sfRemoveCountry('${sfEscape(cc)}')" class="cursor-pointer font-black" style="color:#4338ca;" aria-label="Remove">×</button>
+    </span>
+  `).join('');
+};
+
+window._sfRemoveCountry = function(cc) {
+  window._sfSelectedCountryCodes = (window._sfSelectedCountryCodes || []).filter(x => x !== cc);
+  window._sfRenderCountryChips();
+};
+
+window._sfQuickAddCountries = function(list) {
+  const wwChk = document.getElementById('sfShipWorldwide');
+  if (wwChk) wwChk.checked = false;
+  window._sfToggleShipWorldwide();
+  const s = new Set(window._sfSelectedCountryCodes || []);
+  (list || []).forEach(c => { if (c) s.add(String(c).toUpperCase()); });
+  window._sfSelectedCountryCodes = Array.from(s);
+  window._sfRenderCountryChips();
+};
+
+window._sfQuickAddRegion = function(regionKey) {
+  const regs = (window._shippingRegistry && window._shippingRegistry.regions) || {};
+  const r = regs[regionKey];
+  if (r && Array.isArray(r.country_codes)) {
+    window._sfQuickAddCountries(r.country_codes);
+  }
+};
+
+window._sfRenderCountryDropdown = function() {
+  const dd = document.getElementById('sfShipCountryDropdown');
+  const inp = document.getElementById('sfShipCountrySearch');
+  if (!dd || !inp) return;
+  const q = (inp.value || '').trim().toLowerCase();
+  const list = (window._shippingRegistry && window._shippingRegistry.countries) || [];
+  const chosen = new Set(window._sfSelectedCountryCodes || []);
+  const hits = list.filter(c => !chosen.has(c.code) && (!q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q))).slice(0, 12);
+  if (!hits.length) {
+    dd.classList.add('hidden');
+    return;
+  }
+  dd.innerHTML = hits.map(c => `
+    <button type="button" onclick="window._sfQuickAddCountries(['${sfEscape(c.code)}']); document.getElementById('sfShipCountrySearch').value=''; document.getElementById('sfShipCountryDropdown').classList.add('hidden');" class="w-full text-left px-3 py-1.5 text-[11px] hover:bg-indigo-50 cursor-pointer flex justify-between" style="border-bottom: 1px solid #f1f5f9; color: #0f172a; background: #ffffff;">
+      <span class="font-semibold">${sfEscape(c.name)}</span>
+      <span class="font-mono text-[10px]" style="color: #64748b;">${sfEscape(c.code)}</span>
+    </button>
+  `).join('');
+  dd.classList.remove('hidden');
+};
+
+window._sfStoreCountryCode = window._sfStoreCountryCode || '';
+window._sfStoreDefaultCurrency = window._sfStoreDefaultCurrency || 'USD';
+
+window._sfCurrSym = function(code) {
+  const c = String(code || 'USD').toUpperCase();
+  const reg = (window._shippingRegistry && window._shippingRegistry.currency_symbols) || {};
+  return reg[c] || _SF_CURR_SYM[c] || (c + ' ');
+};
+
+window._sfFilterHomeCountrySelect = function(filterId, selectId, forceCode) {
+  const sel = document.getElementById(selectId);
+  const flt = document.getElementById(filterId);
+  if (!sel) return;
+  const q = (flt ? flt.value : '').trim().toLowerCase();
+  const cur = forceCode !== undefined ? String(forceCode || '').toUpperCase() : String(sel.value || window._sfStoreCountryCode || '').toUpperCase();
+  const list = (window._shippingRegistry && Array.isArray(window._shippingRegistry.countries) && window._shippingRegistry.countries.length)
+    ? window._shippingRegistry.countries
+    : [];
+  const filtered = q ? list.filter(c => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)) : list;
+  const opts = ['<option value="">Select Store Home Country...</option>'].concat(
+    filtered.map(c => `<option value="${sfEscape(c.code)}">${sfEscape(c.name)} (${sfEscape(c.code)})</option>`)
+  );
+  sel.innerHTML = opts.join('');
+  if (cur && filtered.some(c => c.code === cur)) sel.value = cur;
+  else if (cur && !q) {
+    sel.innerHTML = opts.concat([`<option value="${sfEscape(cur)}" selected>${sfEscape(_sfCountryName(cur))} (${sfEscape(cur)})</option>`]).join('');
+  }
+};
+
+window._sfSyncAllHomeCountryDropdowns = async function(code) {
+  await _sfEnsureShippingRegistry();
+  const cc = String(code || '').trim().toUpperCase();
+  window._sfStoreCountryCode = cc;
+  window._sfStoreCountryName = cc ? _sfCountryName(cc) : '';
+  const hit = ((window._shippingRegistry && window._shippingRegistry.countries) || []).find(c => c.code === cc);
+  window._sfStoreDefaultCurrency = (hit && hit.default_currency) ? String(hit.default_currency).toUpperCase() : (cc === 'IN' ? 'INR' : 'USD');
+
+  window._sfFilterHomeCountrySelect('sfStoreCountryFilter', 'sfStoreCountryCode', cc);
+  window._sfFilterHomeCountrySelect('sfSetStoreCountryFilter', 'sfSetStoreCountryCode', cc);
+  window._sfFilterHomeCountrySelect('sfShipBannerCountryFilter', 'sfShipBannerCountryCode', cc);
+
+  const missingBanner = document.getElementById('sfShipMissingHomeCountryBanner');
+  const homeBar = document.getElementById('sfShipHomeCountryBar');
+  const homeLbl = document.getElementById('sfShipHomeCountryLabel');
+  if (missingBanner) missingBanner.classList.toggle('hidden', Boolean(cc));
+  if (homeBar) homeBar.classList.toggle('hidden', !cc);
+  if (homeLbl) homeLbl.textContent = cc ? `${_sfCountryName(cc)} (${cc})` : '—';
+  const createBtn = document.querySelector('#sfSetShippingControls button[onclick*="openSfShippingModal(null)"]');
+  if (createBtn) {
+    createBtn.title = cc ? `Create domestic profile for ${_sfCountryName(cc)} (${cc})` : 'Set your Store Home Country first';
+  }
+};
+
+window._sfOnStoreHomeCountryChanged = function(newCode) {
+  const prev = String(window._sfStoreCountryCode || '').toUpperCase();
+  const next = String(newCode || '').toUpperCase();
+  if (prev && next && prev !== next && (window._sfShippingProfiles || []).length > 0) {
+    _sfSettingsToast(`Reminder: Save to update your Store Home Country to ${_sfCountryName(next)} (${next}). Domestic shipping profiles apply strictly to your Home Country.`, false);
+  }
+};
+
+window.saveStoreHomeCountry = async function(selectId) {
+  const sel = document.getElementById(selectId);
+  const cc = (sel ? sel.value : '').trim().toUpperCase();
+  if (!cc) {
+    _sfSettingsToast('Please choose a Store Home Country first.', true);
+    return;
+  }
+  const prev = String(window._sfStoreCountryCode || '').toUpperCase();
+  if (prev && prev !== cc && (window._sfShippingProfiles || []).length > 0) {
+    const ok = confirm(`Change Store Home Country from ${_sfCountryName(prev)} (${prev}) to ${_sfCountryName(cc)} (${cc})?\n\nDomestic shipping profiles apply strictly to your selected Store Home Country.`);
+    if (!ok) return;
+  }
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  try {
+    const res = await fetch('/api/store/settings/save', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: uid, store_country_code: cc })
+    });
+    const data = await _dashSafeJson(res, 'Could not save Store Home Country');
+    if (sfState.store) {
+      sfState.store.store_country_code = data.store_country_code || cc;
+      sfState.store.store_country_name = data.store_country_name || _sfCountryName(cc);
+    }
+    await window._sfSyncAllHomeCountryDropdowns(data.store_country_code || cc);
+    renderSfShippingProfiles();
+    _sfSettingsToast(`✓ Store Home Country saved: ${_sfCountryName(cc)} (${cc})`, false);
+  } catch (err) {
+    _sfSettingsToast(err.message || 'Could not save Store Home Country', true);
+  }
+};
+
+window._sfPopulateShipCurrencySelect = function(selectedCurr) {
+  const sel = document.getElementById('sfShipCurrency');
+  if (!sel) return;
+  const base = [
+    { code: 'INR', label: 'INR ₹' },
+    { code: 'USD', label: 'USD $' },
+    { code: 'EUR', label: 'EUR €' },
+    { code: 'GBP', label: 'GBP £' },
+  ];
+  const localCurr = String(window._sfStoreDefaultCurrency || '').toUpperCase();
+  if (localCurr && !base.some(b => b.code === localCurr)) {
+    base.push({ code: localCurr, label: `${localCurr} ${window._sfCurrSym(localCurr).trim()}` });
+  }
+  const selC = String(selectedCurr || localCurr || 'USD').toUpperCase();
+  if (selC && !base.some(b => b.code === selC)) {
+    base.push({ code: selC, label: `${selC} ${window._sfCurrSym(selC).trim()}` });
+  }
+  sel.innerHTML = base.map(b => `<option value="${sfEscape(b.code)}">${sfEscape(b.label)}</option>`).join('');
+  sel.value = selC;
+};
+
 function renderSfShippingProfiles() {
   const wrap = document.getElementById('sfShippingProfilesList');
   if (!wrap) return;
   const rows = window._sfShippingProfiles || [];
+  const homeCc = String(window._sfStoreCountryCode || '').toUpperCase();
   if (!rows.length) {
     wrap.innerHTML = `<div class="rounded-2xl p-4 text-center text-[11px]" style="background: #f8fafc; border: 1px dashed #cbd5e1; color: #64748b;">No shipping profiles yet. Click &ldquo;+ Create new profile&rdquo; to add General or Product-Specific rates.</div>`;
     return;
   }
-  wrap.innerHTML = rows.map(p => `
-    <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
-      <div>
-        <div class="font-bold flex items-center gap-2" style="color: #0f172a;">
+  wrap.innerHTML = rows.map(p => {
+    const curr = String(p.currency || 'USD').toUpperCase();
+    const sym = p.currency_symbol || window._sfCurrSym(curr);
+    const codes = Array.isArray(p.country_codes) ? p.country_codes : [];
+    const needsDomestic = Boolean(p.needs_domestic_country || p.is_worldwide || !codes.length);
+    const mismatchHome = Boolean(!needsDomestic && homeCc && codes[0] !== homeCc);
+    const zoneBadge = needsDomestic
+      ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background: #fef3c7; color: #92400e; border: 1px solid #f59e0b;">⚠ Confirm Store Home Country</span>`
+      : (mismatchHome
+          ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold" style="background: #fef3c7; color: #92400e; border: 1px solid #f59e0b;">⚠ Re-save to bind to ${sfEscape(homeCc)}</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold" style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0;">Domestic: ${sfEscape(_sfCountryName(codes[0]))} (${sfEscape(codes[0])})</span>`);
+    return `
+    <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background: #f8fafc; border: 1px solid ${(needsDomestic || mismatchHome) ? '#f59e0b' : '#e2e8f0'};">
+      <div class="min-w-0">
+        <div class="font-bold flex flex-wrap items-center gap-2" style="color: #0f172a;">
           <span>${sfEscape(p.name)}</span>
           <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold" style="background: ${p.is_general?'#eef2ff':'#f1f5f9'}; color: ${p.is_general?'#4338ca':'#475569'};">${p.is_general?'General':'Product-Specific'}</span>
+          ${zoneBadge}
         </div>
-        <div class="text-[11px] font-mono mt-0.5" style="color: #475569;">Base: $${Number(p.base_rate).toFixed(2)} · +Item: $${Number(p.additional_item_rate).toFixed(2)} · Free over: $${Number(p.free_shipping_threshold).toFixed(2)} · ${sfEscape(p.estimated_delivery)}</div>
+        <div class="text-[11px] font-mono mt-0.5" style="color: #475569;">Base: ${sym}${Number(p.base_rate).toFixed(2)} · +Item: ${sym}${Number(p.additional_item_rate).toFixed(2)} · Free over: ${sym}${Number(p.free_shipping_threshold).toFixed(2)} (${curr}) · ${sfEscape(p.estimated_delivery)}</div>
+        ${p.customs_note ? `<div class="text-[10px] mt-0.5" style="color: #64748b;">Customs: ${sfEscape(p.customs_note)}</div>` : ''}
       </div>
       <div class="flex gap-1.5">
         <button type="button" onclick="openSfShippingModal(${Number(p.id)})" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Edit</button>
         <button type="button" onclick="deleteSfShippingProfile(${Number(p.id)})" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Delete</button>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
 }
 
-function openSfShippingModal(profileId) {
+async function openSfShippingModal(profileId) {
+  await _sfEnsureShippingRegistry();
+  const homeCc = String(window._sfStoreCountryCode || '').toUpperCase();
+  if (!homeCc) {
+    _sfSettingsToast('Please select and save your Store Home Country above first.', true);
+    const b = document.getElementById('sfShipMissingHomeCountryBanner');
+    if (b) { b.classList.remove('hidden'); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    return;
+  }
   const p = profileId ? (window._sfShippingProfiles || []).find(x => Number(x.id) === Number(profileId)) : null;
   document.getElementById('sfShipId').value = p ? String(p.id) : '';
   document.getElementById('sfShipModalTitle').textContent = p ? 'Edit Shipping Profile' : 'Create Shipping Profile';
   document.getElementById('sfShipName').value = p ? p.name : '';
   document.getElementById('sfShipIsGeneral').checked = p ? Boolean(p.is_general) : true;
-  document.getElementById('sfShipCountries').value = p ? (p.countries || []).join(', ') : 'Worldwide';
+  window._sfSelectedShipProdIds = p && Array.isArray(p.product_ids) ? p.product_ids.map(String) : [];
+  const badge = document.getElementById('sfShipLockedCountryBadge');
+  if (badge) badge.textContent = `Domestic Delivery Only: ${_sfCountryName(homeCc)} (${homeCc})`;
+  window._sfPopulateShipCurrencySelect(p ? String(p.currency || window._sfStoreDefaultCurrency || 'USD').toUpperCase() : (window._sfStoreDefaultCurrency || 'USD'));
   document.getElementById('sfShipBaseRate').value = p ? String(p.base_rate) : '0';
   document.getElementById('sfShipAddRate').value = p ? String(p.additional_item_rate) : '0';
   document.getElementById('sfShipFreeThresh').value = p ? String(p.free_shipping_threshold) : '0';
   document.getElementById('sfShipEst').value = p ? p.estimated_delivery : '5-7 business days';
+  document.getElementById('sfShipCustomsNote').value = p ? (p.customs_note || '') : '';
+  const errEl = document.getElementById('sfShipModalErr');
+  if (errEl) {
+    if (p && (p.needs_domestic_country || p.is_worldwide)) {
+      errEl.textContent = `Legacy "Worldwide" profile — click Save Profile to bind it to ${_sfCountryName(homeCc)} (${homeCc}).`;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.classList.add('hidden');
+    }
+  }
+  window._sfToggleShipProductPicker();
   const m = document.getElementById('sfShippingModal');
   if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
 }
@@ -13145,11 +13473,26 @@ function closeSfShippingModal() {
 
 async function saveSfShippingProfile() {
   const id = document.getElementById('sfShipId').value;
+  const errEl = document.getElementById('sfShipModalErr');
+  if (errEl) errEl.classList.add('hidden');
+  const homeCc = String(window._sfStoreCountryCode || '').toUpperCase();
+  if (!homeCc) {
+    if (errEl) {
+      errEl.textContent = 'Please set your Store Home Country first before saving a shipping profile.';
+      errEl.classList.remove('hidden');
+    }
+    return;
+  }
   const payload = {
     user_id: currentUserId || localStorage.getItem('user_email'),
     name: document.getElementById('sfShipName').value.trim(),
     is_general: document.getElementById('sfShipIsGeneral').checked,
-    countries: document.getElementById('sfShipCountries').value.split(',').map(s => s.trim()).filter(Boolean),
+    is_worldwide: false,
+    country_code: homeCc,
+    country_codes: [homeCc],
+    currency: document.getElementById('sfShipCurrency').value || window._sfStoreDefaultCurrency || 'USD',
+    customs_note: document.getElementById('sfShipCustomsNote').value.trim(),
+    product_ids: document.getElementById('sfShipIsGeneral').checked ? [] : (window._sfSelectedShipProdIds || []),
     base_rate: Number(document.getElementById('sfShipBaseRate').value || 0),
     additional_item_rate: Number(document.getElementById('sfShipAddRate').value || 0),
     free_shipping_threshold: Number(document.getElementById('sfShipFreeThresh').value || 0),
@@ -13167,7 +13510,12 @@ async function saveSfShippingProfile() {
     await loadStoreAccountSettings();
     _sfSettingsToast('✓ Shipping profile saved!', false);
   } catch (err) {
-    alert(err.message || 'Could not save shipping profile');
+    if (errEl) {
+      errEl.textContent = err.message || 'Could not save shipping profile';
+      errEl.classList.remove('hidden');
+    } else {
+      alert(err.message || 'Could not save shipping profile');
+    }
   }
 }
 
@@ -13336,24 +13684,75 @@ async function rotateSfWebhookSecret() {
   </div>
 </div>
 
-<!-- Shipping Profile Create/Edit Modal -->
+<!-- Shipping Profile Create/Edit Modal (Standardized ISO Zones + Multi-Currency + Product-Specific) -->
 <div id="sfShippingModal" class="hidden fixed inset-0 z-[70] items-center justify-center p-4" style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px);">
-  <div class="w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+  <div class="w-full max-w-xl rounded-3xl p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
     <div class="flex items-center justify-between pb-2" style="border-bottom: 1px solid #e2e8f0;">
       <h3 id="sfShipModalTitle" class="text-base font-black" style="color: #0f172a;">Create Shipping Profile</h3>
       <button type="button" onclick="closeSfShippingModal()" class="w-8 h-8 rounded-full font-bold cursor-pointer flex items-center justify-center" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">✕</button>
     </div>
     <input id="sfShipId" type="hidden" value="">
-    <div class="space-y-3 text-xs">
-      <div><label class="block font-bold mb-1" style="color: #334155;">Profile Name</label><input id="sfShipName" type="text" placeholder="e.g. General Standard Shipping" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
-      <label class="flex items-center gap-2 cursor-pointer" style="color: #0f172a;"><input id="sfShipIsGeneral" type="checkbox" class="accent-indigo-600"><span class="font-semibold">General store-wide rate</span></label>
-      <div><label class="block font-bold mb-1" style="color: #334155;">Countries (comma-separated)</label><input id="sfShipCountries" type="text" placeholder="India, US, UK, Worldwide" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
-      <div class="grid grid-cols-3 gap-2">
-        <div><label class="block font-bold mb-1" style="color: #334155;">Base Rate</label><input id="sfShipBaseRate" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
-        <div><label class="block font-bold mb-1" style="color: #334155;">+ Per Item</label><input id="sfShipAddRate" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
-        <div><label class="block font-bold mb-1" style="color: #334155;">Free Over</label><input id="sfShipFreeThresh" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+    <div class="space-y-3.5 text-xs">
+      <div>
+        <label for="sfShipName" class="block font-bold mb-1" style="color: #334155;">Profile Name</label>
+        <input id="sfShipName" type="text" placeholder="e.g. India Standard Shipping" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
       </div>
-      <div><label class="block font-bold mb-1" style="color: #334155;">Estimated Delivery</label><input id="sfShipEst" type="text" value="5-7 business days" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;"></div>
+
+      <label class="flex items-center gap-2 cursor-pointer" style="color: #0f172a;">
+        <input id="sfShipIsGeneral" type="checkbox" onchange="window._sfToggleShipProductPicker()" class="accent-indigo-600 w-4 h-4">
+        <span class="font-semibold">General store-wide rate</span>
+      </label>
+
+      <!-- Physical Product Checklist (shown when General store-wide rate is unchecked) -->
+      <div id="sfShipProductsWrap" class="hidden rounded-2xl p-3 space-y-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+        <div class="font-bold text-[11px]" style="color: #0f172a;">Assign to Specific Physical Products</div>
+        <div id="sfShipProductsList" class="space-y-1.5 max-h-36 overflow-y-auto"></div>
+      </div>
+
+      <!-- Read-Only Domestic Binding to Merchant's Store Home Country -->
+      <div class="rounded-2xl p-3.5 space-y-2" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black" style="background: #ffffff; border: 1px solid #6ee7b7; color: #065f46;">
+          <span>🏠</span><span id="sfShipLockedCountryBadge">Domestic Delivery Only</span>
+        </div>
+        <p class="text-[11px] leading-snug" style="color: #065f46;">Physical deliveries are limited to your Store Home Country for now. International shipping will be added in a future release.</p>
+      </div>
+
+      <!-- Currency + Rates -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div>
+          <label for="sfShipCurrency" class="block font-bold mb-1" style="color: #334155;">Currency</label>
+          <select id="sfShipCurrency" class="w-full rounded-xl px-2 py-2 font-bold text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+            <option value="INR" selected>INR ₹</option>
+            <option value="USD">USD $</option>
+            <option value="EUR">EUR €</option>
+            <option value="GBP">GBP £</option>
+          </select>
+        </div>
+        <div>
+          <label for="sfShipBaseRate" class="block font-bold mb-1" style="color: #334155;">Base Rate</label>
+          <input id="sfShipBaseRate" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+        </div>
+        <div>
+          <label for="sfShipAddRate" class="block font-bold mb-1" style="color: #334155;">+ Per Item</label>
+          <input id="sfShipAddRate" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+        </div>
+        <div>
+          <label for="sfShipFreeThresh" class="block font-bold mb-1" style="color: #334155;">Free Over</label>
+          <input id="sfShipFreeThresh" type="number" step="0.01" min="0" value="0" class="w-full rounded-xl px-2.5 py-2 font-mono" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+        </div>
+      </div>
+
+      <div>
+        <label for="sfShipEst" class="block font-bold mb-1" style="color: #334155;">Estimated Delivery</label>
+        <input id="sfShipEst" type="text" value="5-7 business days" class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+      </div>
+
+      <div>
+        <label for="sfShipCustomsNote" class="block font-bold mb-1" style="color: #334155;">Customs / Import Duties Note <span class="font-normal opacity-75">(optional)</span></label>
+        <input id="sfShipCustomsNote" type="text" maxlength="500" placeholder="e.g. Buyer is responsible for any import/customs duties." class="w-full rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+      </div>
+
+      <div id="sfShipModalErr" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;"></div>
     </div>
     <div class="flex justify-end gap-2 pt-2" style="border-top: 1px solid #e2e8f0;">
       <button type="button" onclick="closeSfShippingModal()" class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;">Cancel</button>

@@ -11,6 +11,16 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
+from services.shipping_zones import (
+    COUNTRY_NAME_BY_CODE,
+    get_country_default_currency,
+    get_country_name,
+    get_shipping_registry_payload,
+    normalize_country_codes,
+    normalize_profile_record,
+    normalize_shipping_currency,
+    resolve_country_code,
+)
 from services.webhook_dispatcher import (
     DEFAULT_WEBHOOK_EVENTS,
     deliver_webhook_sync,
@@ -88,6 +98,12 @@ def init_store_settings_db(get_db_fn) -> None:
             "ALTER TABLE store_account_settings ADD COLUMN IF NOT EXISTS api_key_hash TEXT;",
             "ALTER TABLE store_account_settings ADD COLUMN IF NOT EXISTS api_key_prefix VARCHAR(24);",
             "ALTER TABLE store_account_settings ADD COLUMN IF NOT EXISTS webhook_secret TEXT;",
+            "ALTER TABLE store_account_settings ADD COLUMN IF NOT EXISTS store_country_code VARCHAR(8);",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_country_code VARCHAR(8);",
+            "ALTER TABLE store_shipping_profiles ADD COLUMN IF NOT EXISTS is_worldwide BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE store_shipping_profiles ADD COLUMN IF NOT EXISTS country_codes_json TEXT DEFAULT '[]';",
+            "ALTER TABLE store_shipping_profiles ADD COLUMN IF NOT EXISTS currency VARCHAR(10) DEFAULT 'USD';",
+            "ALTER TABLE store_shipping_profiles ADD COLUMN IF NOT EXISTS customs_note TEXT DEFAULT '';",
         ]
         for stmt in stmts:
             try:
@@ -183,18 +199,7 @@ def _serialize_settings_row(row: Optional[dict]) -> dict:
 
 
 def _serialize_shipping_profile(row: dict) -> dict:
-    return {
-        "id": row["id"],
-        "name": str(row.get("name") or ""),
-        "is_general": bool(row.get("is_general", False)),
-        "countries": [str(c).strip() for c in _parse_json_list(row.get("countries_json")) if str(c).strip()],
-        "base_rate": round(float(row.get("base_rate") or 0.0), 2),
-        "additional_item_rate": round(float(row.get("additional_item_rate") or 0.0), 2),
-        "free_shipping_threshold": round(float(row.get("free_shipping_threshold") or 0.0), 2),
-        "estimated_delivery": str(row.get("estimated_delivery") or "5-7 business days"),
-        "product_ids": [str(p).strip() for p in _parse_json_list(row.get("product_ids_json")) if str(p).strip()],
-        "created_at": str(row.get("created_at") or "")[:19],
-    }
+    return normalize_profile_record(dict(row))
 
 
 def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
@@ -222,6 +227,29 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             "developer_api": is_pro,
         })
         return base
+
+    def _resolve_merchant_home_country(cursor, ident_keys: List[str]) -> str:
+        cs_cc = ""
+        try:
+            cursor.execute(
+                "SELECT store_country_code FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                (ident_keys,),
+            )
+            r = cursor.fetchone()
+            cs_cc = resolve_country_code((r or {}).get("store_country_code"))
+        except Exception:
+            cs_cc = ""
+        if cs_cc:
+            return cs_cc
+        try:
+            cursor.execute(
+                "SELECT store_country_code FROM store_account_settings WHERE LOWER(user_id) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                (ident_keys,),
+            )
+            r2 = cursor.fetchone()
+            return resolve_country_code((r2 or {}).get("store_country_code"))
+        except Exception:
+            return ""
 
     @router.get("/api/store/settings/all")
     def get_all_store_settings(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
@@ -258,12 +286,22 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             profiles = cursor.fetchall() or []
 
             cursor.execute(
-                "SELECT handle, display_name, headline, bio, custom_domain, is_published, registered_mobile, delivery_conditions FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                "SELECT handle, display_name, headline, bio, custom_domain, is_published, registered_mobile, delivery_conditions, store_country_code FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
                 (ident_keys,),
             )
             store_row = cursor.fetchone()
         finally:
             conn.close()
+
+        settings_dict = dict(settings_row) if settings_row else {}
+        store_dict = dict(store_row) if store_row else None
+        home_cc = resolve_country_code((store_dict or {}).get("store_country_code")) or resolve_country_code(settings_dict.get("store_country_code"))
+        home_name = get_country_name(home_cc) if home_cc else ""
+        home_curr = get_country_default_currency(home_cc) if home_cc else "USD"
+        if store_dict is not None:
+            store_dict["store_country_code"] = home_cc
+            store_dict["store_country_name"] = home_name
+            store_dict["store_default_currency"] = home_curr
 
         auth_flags = dict(_settings_flags(user_dict))
         if ent_live and isinstance(ent_live.get("features"), dict):
@@ -276,6 +314,10 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                 "post_checkout_redirect": bool(lf.get("post_checkout_redirect", False)),
                 "developer_api": bool(lf.get("developer_api", False)),
             })
+        serialized_settings = _serialize_settings_row(settings_dict if settings_dict else None)
+        serialized_settings["store_country_code"] = home_cc
+        serialized_settings["store_country_name"] = home_name
+        serialized_settings["store_default_currency"] = home_curr
         return {
             "tier": clean_tier,
             "plan_name": plan_label,
@@ -285,9 +327,13 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             "plan": ent_live,
             "entitlements": ent_live,
             "payout": payout,
-            "store": dict(store_row) if store_row else None,
-            "settings": _serialize_settings_row(dict(settings_row) if settings_row else None),
+            "store_country_code": home_cc,
+            "store_country_name": home_name,
+            "store_default_currency": home_curr,
+            "store": store_dict,
+            "settings": serialized_settings,
             "shipping_profiles": [_serialize_shipping_profile(dict(p)) for p in profiles],
+            "shipping_registry": get_shipping_registry_payload(),
         }
 
     @router.post("/api/store/settings/save")
@@ -332,6 +378,17 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         delivery_conditions_val = str(payload.get("delivery_conditions") or "").strip()[:4000] if has_delivery_conditions else None
         has_registered_mobile = "registered_mobile" in payload
         registered_mobile_val = str(payload.get("registered_mobile") or "").strip()[:40] if has_registered_mobile else None
+        has_store_country = "store_country_code" in payload
+        store_country_val = None
+        if has_store_country:
+            raw_scc = str(payload.get("store_country_code") or "").strip()
+            if raw_scc:
+                resolved_scc = resolve_country_code(raw_scc)
+                if not resolved_scc:
+                    raise HTTPException(status_code=400, detail="Please select a valid ISO-2 Store Home Country.")
+                store_country_val = resolved_scc
+            else:
+                store_country_val = ""
         if not is_plus and "local_pickup_enabled" in payload and local_pickup_enabled:
             require_tier_fn(user_dict, "plus", "Shipping & Local Pickup")
 
@@ -385,9 +442,9 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                     notify_on_sale, notify_low_inventory, low_inventory_threshold,
                     weight_unit, post_checkout_redirect_url, custom_receipt_message,
                     checkout_questions_json, two_factor_enabled, buyer_portal_login_mode,
-                    updated_at
+                    store_country_code, updated_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                 ON CONFLICT (user_id) DO UPDATE SET
                     tax_enabled = EXCLUDED.tax_enabled,
                     tax_region = EXCLUDED.tax_region,
@@ -408,6 +465,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                     checkout_questions_json = EXCLUDED.checkout_questions_json,
                     two_factor_enabled = EXCLUDED.two_factor_enabled,
                     buyer_portal_login_mode = EXCLUDED.buyer_portal_login_mode,
+                    store_country_code = CASE WHEN %s THEN EXCLUDED.store_country_code ELSE store_account_settings.store_country_code END,
                     updated_at = CURRENT_TIMESTAMP
                 RETURNING *
                 """,
@@ -419,11 +477,13 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                     notify_on_sale, notify_low_inventory, low_inventory_threshold,
                     weight_unit, post_checkout_redirect_url, custom_receipt_message,
                     json.dumps(checkout_questions), two_factor_enabled, buyer_portal_login_mode,
+                    (store_country_val or None) if has_store_country else cur.get("store_country_code"),
+                    has_store_country,
                 ),
             )
             saved = dict(cursor.fetchone())
             saved_store_handle = None
-            if has_delivery_conditions or has_registered_mobile:
+            if has_delivery_conditions or has_registered_mobile or has_store_country:
                 cursor.execute(
                     "SELECT handle FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
                     (ident_keys,),
@@ -439,6 +499,9 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                     if has_registered_mobile:
                         sets.append("registered_mobile = %s")
                         vals.append(registered_mobile_val)
+                    if has_store_country:
+                        sets.append("store_country_code = %s")
+                        vals.append(store_country_val or None)
                     sets.append("updated_at = CURRENT_TIMESTAMP")
                     vals.append(ident_keys)
                     cursor.execute(
@@ -461,11 +524,15 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             except Exception:
                 pass
 
+        eff_cc = resolve_country_code(store_country_val if has_store_country else saved.get("store_country_code"))
         return {
             "success": True,
             "settings": _serialize_settings_row(saved),
             "delivery_conditions": delivery_conditions_val if has_delivery_conditions else None,
             "registered_mobile": registered_mobile_val if has_registered_mobile else None,
+            "store_country_code": eff_cc if has_store_country else None,
+            "store_country_name": get_country_name(eff_cc) if (has_store_country and eff_cc) else "",
+            "store_default_currency": get_country_default_currency(eff_cc) if eff_cc else "USD",
         }
 
     # ----------------- Shipping Profiles CRUD (Plus+) -----------------
@@ -476,6 +543,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         conn = get_db()
         cursor = conn.cursor()
         try:
+            home_cc = _resolve_merchant_home_country(cursor, ident_keys)
             cursor.execute(
                 "SELECT * FROM store_shipping_profiles WHERE LOWER(user_id) = ANY(%s) ORDER BY is_general DESC, created_at ASC",
                 (ident_keys,),
@@ -483,14 +551,32 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             rows = cursor.fetchall() or []
         finally:
             conn.close()
-        return {"shipping_profiles": [_serialize_shipping_profile(dict(r)) for r in rows]}
+        return {
+            "store_country_code": home_cc,
+            "store_country_name": get_country_name(home_cc) if home_cc else "",
+            "store_default_currency": get_country_default_currency(home_cc) if home_cc else "USD",
+            "shipping_profiles": [_serialize_shipping_profile(dict(r)) for r in rows],
+            "shipping_registry": get_shipping_registry_payload(),
+        }
 
-    def _validate_shipping_payload(payload: dict) -> tuple:
+    def _validate_shipping_payload(payload: dict, merchant_home_cc: str) -> tuple:
         name = str(payload.get("name") or "").strip()[:120]
         if not name:
             raise HTTPException(status_code=400, detail="Shipping profile name is required.")
         is_general = bool(payload.get("is_general", False))
-        countries = [str(c).strip()[:60] for c in _parse_json_list(payload.get("countries")) if str(c).strip()][:100]
+        # Strict global domestic-only binding: ALWAYS bind to merchant's Store Home Country!
+        store_cc = resolve_country_code(merchant_home_cc)
+        if not store_cc:
+            raise HTTPException(
+                status_code=400,
+                detail="Please set your Store Home Country first before creating or editing shipping profiles.",
+            )
+        is_worldwide = False
+        country_codes = [store_cc]
+        countries_display = [COUNTRY_NAME_BY_CODE.get(store_cc, store_cc)]
+        default_curr = get_country_default_currency(store_cc)
+        currency = normalize_shipping_currency(payload.get("currency") or default_curr, fallback=default_curr)
+        customs_note = str(payload.get("customs_note") or "").strip()[:500]
         product_ids = [str(p).strip()[:80] for p in _parse_json_list(payload.get("product_ids")) if str(p).strip()][:200]
         try:
             base_rate = round(max(0.0, float(payload.get("base_rate") or 0.0)), 2)
@@ -499,32 +585,38 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         except Exception:
             raise HTTPException(status_code=400, detail="Shipping rates must be valid numbers.")
         est = str(payload.get("estimated_delivery") or "5-7 business days").strip()[:80]
-        return name, is_general, countries, base_rate, add_rate, free_thresh, est, product_ids
+        return name, is_general, is_worldwide, country_codes, countries_display, currency, customs_note, base_rate, add_rate, free_thresh, est, product_ids
 
     @router.post("/api/store/settings/shipping-profiles")
     def create_shipping_profile(request: Request, payload: dict):
         user_dict = resolve_user(request, payload.get("user_id"))
         require_tier_fn(user_dict, "plus", "Shipping Profiles")
         uid = str(user_dict["user_id"])
-        name, is_general, countries, base_rate, add_rate, free_thresh, est, product_ids = _validate_shipping_payload(payload)
+        ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
 
         conn = get_db()
         cursor = conn.cursor()
         try:
+            home_cc = _resolve_merchant_home_country(cursor, ident_keys)
+            name, is_general, is_worldwide, country_codes, countries_display, currency, customs_note, base_rate, add_rate, free_thresh, est, product_ids = _validate_shipping_payload(payload, home_cc)
             cursor.execute(
                 """
                 INSERT INTO store_shipping_profiles (
-                    user_id, name, is_general, countries_json,
+                    user_id, name, is_general, is_worldwide, country_codes_json, countries_json,
+                    currency, customs_note,
                     base_rate, additional_item_rate, free_shipping_threshold,
                     estimated_delivery, product_ids_json
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING *
                 """,
-                (uid, name, is_general, json.dumps(countries), base_rate, add_rate, free_thresh, est, json.dumps(product_ids)),
+                (uid, name, is_general, is_worldwide, json.dumps(country_codes), json.dumps(countries_display), currency, customs_note, base_rate, add_rate, free_thresh, est, json.dumps(product_ids)),
             )
             saved = dict(cursor.fetchone())
             conn.commit()
+        except HTTPException:
+            conn.rollback()
+            raise
         except Exception as e:
             conn.rollback()
             raise HTTPException(status_code=500, detail=f"Could not create shipping profile: {str(e)}")
@@ -537,17 +629,22 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         user_dict = resolve_user(request, payload.get("user_id"))
         require_tier_fn(user_dict, "plus", "Shipping Profiles")
         ident_keys = ident_keys_fn(user_dict, str(payload.get("user_id") or ""))
-        name, is_general, countries, base_rate, add_rate, free_thresh, est, product_ids = _validate_shipping_payload(payload)
 
         conn = get_db()
         cursor = conn.cursor()
         try:
+            home_cc = _resolve_merchant_home_country(cursor, ident_keys)
+            name, is_general, is_worldwide, country_codes, countries_display, currency, customs_note, base_rate, add_rate, free_thresh, est, product_ids = _validate_shipping_payload(payload, home_cc)
             cursor.execute(
                 """
                 UPDATE store_shipping_profiles
                 SET name = %s,
                     is_general = %s,
+                    is_worldwide = %s,
+                    country_codes_json = %s,
                     countries_json = %s,
+                    currency = %s,
+                    customs_note = %s,
                     base_rate = %s,
                     additional_item_rate = %s,
                     free_shipping_threshold = %s,
@@ -556,7 +653,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                 WHERE id = %s AND LOWER(user_id) = ANY(%s)
                 RETURNING *
                 """,
-                (name, is_general, json.dumps(countries), base_rate, add_rate, free_thresh, est, json.dumps(product_ids), profile_id, ident_keys),
+                (name, is_general, is_worldwide, json.dumps(country_codes), json.dumps(countries_display), currency, customs_note, base_rate, add_rate, free_thresh, est, json.dumps(product_ids), profile_id, ident_keys),
             )
             row = cursor.fetchone()
             if not row:

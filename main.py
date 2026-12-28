@@ -10300,6 +10300,7 @@ def _init_storefront_db():
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS tiktok_pixel_id VARCHAR(64);",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS registered_mobile TEXT;",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS delivery_conditions TEXT;",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_country_code VARCHAR(8);",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_creator_stores_custom_domain ON creator_stores (LOWER(custom_domain)) WHERE custom_domain IS NOT NULL AND custom_domain <> '';",
             # Feature: Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro)
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS max_downloads_per_buyer INT DEFAULT 0;",
@@ -10324,6 +10325,10 @@ def _init_storefront_db():
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS buyer_delivery_note TEXT;",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_conditions_snapshot TEXT;",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS physical_emails_sent BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS shipping_fee NUMERIC(12, 2) DEFAULT 0.00;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS shipping_profile_name TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_country_code VARCHAR(8);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS fulfillment_mode VARCHAR(24) DEFAULT 'shipping';",
             # Feature: Creator Affiliate & Referral Tracking (Pro)
             """
             CREATE TABLE IF NOT EXISTS storefront_affiliates (
@@ -11287,6 +11292,201 @@ async def resolve_maps_link(payload: dict):
     return {"ok": True, "lat": lat, "lng": lng, "google_maps_url": f"https://www.google.com/maps?q={lat},{lng}"}
 
 
+
+def _load_merchant_store_country_code(cursor, ident_keys: list) -> str:
+    try:
+        cursor.execute(
+            "SELECT store_country_code FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+            (ident_keys,),
+        )
+        r = cursor.fetchone()
+        cc = resolve_country_code((r or {}).get("store_country_code"))
+        if cc:
+            return cc
+    except Exception:
+        pass
+    try:
+        cursor.execute(
+            "SELECT store_country_code FROM store_account_settings WHERE LOWER(user_id) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+            (ident_keys,),
+        )
+        r2 = cursor.fetchone()
+        return resolve_country_code((r2 or {}).get("store_country_code"))
+    except Exception:
+        return ""
+
+
+def resolve_physical_shipping_quote(
+    merchant_id: Any,
+    product_id: Any,
+    country_code: Any,
+    quantity: int,
+    item_subtotal: float,
+    checkout_currency: str,
+    *,
+    fulfillment_mode: str = "shipping",
+    product_ids: Optional[List[str]] = None,
+    rates_override: Optional[dict] = None,
+) -> dict:
+    """
+    Single Source of Truth backend shipping eligibility & fee resolver.
+    Enforces true global domestic-only gate (buyer_country_code == merchant.store_country_code).
+    Queries creator_stores.store_country_code, store_shipping_profiles, and
+    store_account_settings.local_pickup_enabled for merchant_id.
+    """
+    rates = rates_override if rates_override else get_currency_rates_per_usd()
+    pids = [str(p).strip() for p in (product_ids or [product_id]) if str(p).strip()]
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        ident_keys = _resolve_user_ident_keys(cursor, str(merchant_id or ""))
+        if not ident_keys:
+            ident_keys = [str(merchant_id or "").strip().lower()]
+        store_cc = _load_merchant_store_country_code(cursor, ident_keys)
+        cursor.execute(
+            "SELECT * FROM store_shipping_profiles WHERE LOWER(user_id) = ANY(%s) ORDER BY is_general DESC, created_at ASC",
+            (ident_keys,),
+        )
+        profiles = [dict(r) for r in (cursor.fetchall() or [])]
+        local_pickup_enabled = False
+        try:
+            cursor.execute(
+                "SELECT COALESCE(local_pickup_enabled, FALSE) AS lp FROM store_account_settings WHERE LOWER(user_id) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                (ident_keys,),
+            )
+            lp_row = cursor.fetchone()
+            local_pickup_enabled = bool((lp_row or {}).get("lp", False))
+        except Exception:
+            local_pickup_enabled = False
+    finally:
+        conn.close()
+
+    return compute_shipping_quote(
+        raw_profiles=profiles,
+        product_ids=pids,
+        country_code=country_code,
+        quantity=quantity,
+        item_subtotal=item_subtotal,
+        checkout_currency=checkout_currency,
+        rates_per_usd=rates,
+        local_pickup_enabled=local_pickup_enabled,
+        fulfillment_mode=fulfillment_mode,
+        merchant_country_code=store_cc,
+    )
+
+
+def _load_merchant_domestic_countries(cursor, ident_keys: list) -> list:
+    try:
+        cc = _load_merchant_store_country_code(cursor, ident_keys)
+        if cc:
+            return [{"code": cc, "name": get_country_name(cc)}]
+        return []
+    except Exception:
+        return []
+
+
+def _load_merchant_local_pickup_flag(cursor, ident_keys: list) -> bool:
+    try:
+        cursor.execute(
+            "SELECT COALESCE(local_pickup_enabled, FALSE) AS lp FROM store_account_settings WHERE LOWER(user_id) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+            (ident_keys,),
+        )
+        row = cursor.fetchone()
+        return bool((row or {}).get("lp", False))
+    except Exception:
+        return False
+
+
+@app.get("/api/utils/shipping-countries")
+async def get_shipping_countries_registry(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return get_shipping_registry_payload()
+
+
+@app.post("/api/store/shipping-quote")
+async def preview_store_shipping_quote(payload: dict):
+    items_req = _normalize_cart_items_payload(payload)
+    all_pids = [pid for pid, _ in items_req]
+    qty_map = {pid: qty for pid, qty in items_req}
+    country_code = str(payload.get("country_code") or payload.get("country") or "").strip()
+    from services.shipping_zones import normalize_shipping_currency
+    checkout_currency = normalize_shipping_currency(payload.get("currency") or "USD")
+    fulfillment_mode = str(payload.get("fulfillment_mode") or "shipping").strip().lower()
+    raw_coupon = str(payload.get("coupon_code") or payload.get("promo_code") or "").strip().upper()
+
+    rates = await asyncio.to_thread(get_currency_rates_per_usd)
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, user_id, filename, product_title, price_usd, price_currency, base_price,
+                   is_free_lead_magnet, COALESCE(is_physical, FALSE) AS is_physical
+            FROM drive_files
+            WHERE id::text = ANY(%s) AND COALESCE(is_listed, FALSE) = TRUE
+            """,
+            (all_pids,),
+        )
+        rows = [dict(r) for r in (cursor.fetchall() or [])]
+        if not rows:
+            raise HTTPException(status_code=404, detail="Product not found.")
+        ordered_rows = [r for pid in all_pids for r in rows if str(r["id"]) == pid]
+        if not ordered_rows:
+            raise HTTPException(status_code=404, detail="Product not found.")
+        has_physical = any(bool(r.get("is_physical", False)) for r in ordered_rows)
+        if not has_physical:
+            return {
+                "eligible": True,
+                "is_physical": False,
+                "bypassed": True,
+                "shipping_fee": 0.0,
+                "currency": checkout_currency,
+                "free_shipping_applied": False,
+                "profile_name": "",
+                "estimated_delivery": "Instant digital delivery",
+                "customs_note": "",
+            }
+        disc_map = {}
+        if raw_coupon:
+            for r in ordered_rows:
+                try:
+                    c_hit = validate_promo_for_file(cursor, r["user_id"], raw_coupon, str(r["id"]))
+                    disc_map[str(r["id"])] = float(c_hit["discount_percent"])
+                except HTTPException:
+                    pass
+        merchant_id = str(ordered_rows[0]["user_id"])
+    finally:
+        conn.close()
+
+    pricing = _compute_verified_cart_pricing(ordered_rows, qty_map, rates, disc_map, [])
+    if checkout_currency == "INR":
+        subtotal = pricing["items_final_inr"]
+    elif checkout_currency == "USD":
+        subtotal = pricing["items_final_usd"]
+    else:
+        subtotal = _convert_between_currencies(pricing["items_final_usd"], "USD", checkout_currency, rates)
+
+    phys_pids = [str(r["id"]) for r in ordered_rows if bool(r.get("is_physical", False))]
+    phys_qty = sum(int(qty_map.get(pid, 1)) for pid in phys_pids)
+    quote = await asyncio.to_thread(
+        lambda: resolve_physical_shipping_quote(
+            merchant_id=merchant_id,
+            product_id=phys_pids[0],
+            country_code=country_code,
+            quantity=phys_qty,
+            item_subtotal=subtotal,
+            checkout_currency=checkout_currency,
+            fulfillment_mode=fulfillment_mode,
+            product_ids=phys_pids,
+            rates_override=rates,
+        )
+    )
+    quote["subtotal"] = round(float(subtotal), 2)
+    if quote.get("eligible"):
+        quote["grand_total"] = round(float(subtotal) + float(quote.get("shipping_fee") or 0.0), 2)
+    return quote
+
+
 def _validate_phone_number(raw_phone: str, required: bool = False) -> str:
     clean = re.sub(r"\s+", " ", str(raw_phone or "").strip())
     if not clean:
@@ -11330,6 +11530,10 @@ def _validate_physical_delivery_payload(payload: dict) -> dict:
             status_code=400,
             detail=f"Complete delivery address required for physical products. Missing: {', '.join(missing)}.",
         )
+    country_cc = resolve_country_code(raw_addr.get("country_code") or payload.get("country_code") or country)
+    if not country_cc:
+        raise HTTPException(status_code=400, detail="Please select a valid Delivery Country from the dropdown.")
+    country = COUNTRY_NAME_BY_CODE.get(country_cc, country)
 
     raw_lat = payload.get("delivery_lat")
     raw_lng = payload.get("delivery_lng")
@@ -11358,9 +11562,11 @@ def _validate_physical_delivery_payload(payload: dict) -> dict:
         "state": state,
         "postal_code": postal_code,
         "country": country,
+        "country_code": country_cc,
     }
     return {
         "buyer_phone": buyer_phone,
+        "country_code": country_cc,
         "shipping_address": addr_obj,
         "shipping_address_json": json.dumps(addr_obj),
         "delivery_lat": lat,
@@ -11533,6 +11739,14 @@ def _build_physical_order_email_html(order: dict, recipient_role: str) -> str:
               </tr>
               {buyer_contact_block}
               <tr>
+                <td style="padding:6px 0;color:#64748B;font-size:12px;">Shipping Zone</td>
+                <td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;">{_esc_html(order.get("shipping_profile_name") or ("Local Pickup" if str(order.get("fulfillment_mode") or "") == "local_pickup" else "Standard"))}{f" ({_esc_html(order.get('delivery_country_code'))})" if order.get("delivery_country_code") else ""}</td>
+              </tr>
+              <tr>
+                <td style="padding:6px 0;color:#64748B;font-size:12px;">Shipping Fee</td>
+                <td style="padding:6px 0;color:#047857;font-size:12px;font-weight:800;text-align:right;font-family:monospace;">{_esc_html("FREE" if float(order.get("shipping_fee") or 0) <= 0 else _format_money_label(float(order.get("shipping_fee") or 0), curr))}</td>
+              </tr>
+              <tr>
                 <td style="padding:10px 0 4px;border-top:1px solid #E2E8F0;color:#0F172A;font-size:13px;font-weight:900;">Total Paid</td>
                 <td style="padding:10px 0 4px;border-top:1px solid #E2E8F0;color:#4F46E5;font-size:16px;font-weight:900;text-align:right;font-family:monospace;">{total_label}</td>
               </tr>
@@ -11584,7 +11798,8 @@ def _send_physical_order_emails_sync(tx_ref: str) -> bool:
             RETURNING id, tx_ref, creator_user_id, seller_id, seller_email, store_handle, store_name,
                       file_id, item_title, buyer_email, amount, currency, quantity,
                       buyer_phone, shipping_address_json, delivery_lat, delivery_lng,
-                      google_maps_url, buyer_delivery_note, delivery_conditions_snapshot
+                      google_maps_url, buyer_delivery_note, delivery_conditions_snapshot,
+                      COALESCE(shipping_fee, 0) AS shipping_fee, shipping_profile_name, delivery_country_code, fulfillment_mode
             """,
             (clean_tx,),
         )
@@ -12439,6 +12654,9 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
             "tiktok_pixel_id": store.get("tiktok_pixel_id") or "",
             "registered_mobile": store.get("registered_mobile") or "",
             "delivery_conditions": store.get("delivery_conditions") or "",
+            "store_country_code": resolve_country_code(store.get("store_country_code")) or "",
+            "store_country_name": get_country_name(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "",
+            "store_default_currency": get_country_default_currency(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "USD",
             "updated_at": str(store.get("updated_at") or "")[:19],
         }
 
@@ -12537,6 +12755,17 @@ async def save_store_profile(request: Request, payload: dict):
     registered_mobile = _validate_phone_number(payload.get("registered_mobile") or "", required=False) if has_reg_mobile else None
     has_deliv_cond = "delivery_conditions" in payload
     delivery_conditions = str(payload.get("delivery_conditions") or "").strip()[:4000] if has_deliv_cond else None
+    has_store_country = "store_country_code" in payload
+    store_country_code_val = None
+    if has_store_country:
+        _raw_scc = str(payload.get("store_country_code") or "").strip()
+        if _raw_scc:
+            _resolved_scc = resolve_country_code(_raw_scc)
+            if not _resolved_scc:
+                raise HTTPException(status_code=400, detail="Please select a valid ISO-2 Store Home Country.")
+            store_country_code_val = _resolved_scc
+        else:
+            store_country_code_val = None
 
     banner_media_type = str(payload.get("banner_media_type") or "image").strip().lower()
     if banner_media_type not in ("image", "video"):
@@ -12588,9 +12817,9 @@ async def save_store_profile(request: Request, payload: dict):
             INSERT INTO creator_stores (
                 user_id, handle, display_name, headline, bio,
                 banner_url, banner_media_type, banner_video_url, banner_video_key,
-                external_website_url, is_published, registered_mobile, delivery_conditions, updated_at
+                external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code, updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
             ON CONFLICT (user_id) DO UPDATE SET
                 handle = EXCLUDED.handle,
                 display_name = EXCLUDED.display_name,
@@ -12604,10 +12833,25 @@ async def save_store_profile(request: Request, payload: dict):
                 is_published = EXCLUDED.is_published,
                 registered_mobile = CASE WHEN %s THEN EXCLUDED.registered_mobile ELSE creator_stores.registered_mobile END,
                 delivery_conditions = CASE WHEN %s THEN EXCLUDED.delivery_conditions ELSE creator_stores.delivery_conditions END,
+                store_country_code = CASE WHEN %s THEN EXCLUDED.store_country_code ELSE creator_stores.store_country_code END,
                 updated_at = CURRENT_TIMESTAMP
-            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id, registered_mobile, delivery_conditions
-        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None, external_website_url, is_published, registered_mobile, delivery_conditions, has_reg_mobile, has_deliv_cond))
+            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id, registered_mobile, delivery_conditions, store_country_code
+        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None, external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code_val, has_reg_mobile, has_deliv_cond, has_store_country))
         saved = cursor.fetchone()
+        if has_store_country:
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO store_account_settings (user_id, store_country_code, updated_at)
+                    VALUES (%s, %s, CURRENT_TIMESTAMP)
+                    ON CONFLICT (user_id) DO UPDATE SET
+                        store_country_code = EXCLUDED.store_country_code,
+                        updated_at = CURRENT_TIMESTAMP
+                    """,
+                    (uid, store_country_code_val),
+                )
+            except Exception as _sync_cc_err:
+                print(f"[STORE COUNTRY SYNC NOTICE]: {_sync_cc_err}", flush=True)
         conn.commit()
     except HTTPException:
         conn.rollback()
@@ -12640,6 +12884,9 @@ async def save_store_profile(request: Request, payload: dict):
             "tiktok_pixel_id": saved.get("tiktok_pixel_id") or "",
             "registered_mobile": saved.get("registered_mobile") or "",
             "delivery_conditions": saved.get("delivery_conditions") or "",
+            "store_country_code": resolve_country_code(saved.get("store_country_code")) or "",
+            "store_country_name": get_country_name(saved.get("store_country_code")) if resolve_country_code(saved.get("store_country_code")) else "",
+            "store_default_currency": get_country_default_currency(saved.get("store_country_code")) if resolve_country_code(saved.get("store_country_code")) else "USD",
         },
         "store_url": f"{base_url}/store/@{saved['handle']}",
     }
@@ -13579,11 +13826,13 @@ async def public_creator_storefront(request: Request, handle: str):
             return (
                 get_public_referral_widget_info(_cur, ident_k, uid_s),
                 get_public_affiliate_footer_info(_cur, ident_k, uid_s),
+                _load_merchant_local_pickup_flag(_cur, ident_k),
+                _load_merchant_domestic_countries(_cur, ident_k),
             )
         finally:
             _c.close()
 
-    _sf_ref_info, _sf_aff_info = await asyncio.to_thread(_load_ref_info_sync, _user_ident_keys(dict(store)), str(store["user_id"]))
+    _sf_ref_info, _sf_aff_info, _sf_local_pickup, _sf_allowed_countries = await asyncio.to_thread(_load_ref_info_sync, _user_ident_keys(dict(store)), str(store["user_id"]))
 
     return render_template("storefront.html", request, {
         "not_found": False,
@@ -13600,8 +13849,13 @@ async def public_creator_storefront(request: Request, handle: str):
             "external_website_url": store.get("external_website_url") or "",
             "delivery_conditions": store.get("delivery_conditions") or "",
             "registered_mobile": store.get("registered_mobile") or "",
+            "store_country_code": (_sf_allowed_countries[0]["code"] if _sf_allowed_countries else resolve_country_code(store.get("store_country_code"))),
+            "store_country_name": (_sf_allowed_countries[0]["name"] if _sf_allowed_countries else (get_country_name(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "")),
         },
         "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
+        "local_pickup_enabled": bool(_sf_local_pickup),
+        "shipping_allowed_countries": _sf_allowed_countries,
+        "shipping_registry": get_shipping_registry_payload(),
         "pixels": {
             "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
             "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
@@ -13838,8 +14092,13 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                 "external_website_url": store.get("external_website_url") or "",
                 "delivery_conditions": store.get("delivery_conditions") or "",
                 "registered_mobile": store.get("registered_mobile") or "",
+                "store_country_code": _load_merchant_store_country_code(cursor, ident_keys),
+                "store_country_name": get_country_name(_load_merchant_store_country_code(cursor, ident_keys)) if _load_merchant_store_country_code(cursor, ident_keys) else "",
             },
             "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
+            "local_pickup_enabled": _load_merchant_local_pickup_flag(cursor, ident_keys),
+            "shipping_allowed_countries": _load_merchant_domestic_countries(cursor, ident_keys),
+            "shipping_registry": get_shipping_registry_payload(),
             "pixels": {
                 "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
                 "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
@@ -14575,10 +14834,26 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
         conn.close()
 
     has_physical_item = any(bool(r.get("is_physical", False)) for r in ordered_rows)
+    fulfillment_mode = str(payload.get("fulfillment_mode") or "shipping").strip().lower()
+    if fulfillment_mode not in ("shipping", "local_pickup"):
+        fulfillment_mode = "shipping"
     physical_delivery = None
     delivery_conditions_snap = None
     if has_physical_item:
-        physical_delivery = _validate_physical_delivery_payload(payload)
+        if fulfillment_mode == "local_pickup":
+            buyer_phone_lp = _validate_phone_number(payload.get("buyer_phone") or "", required=True)
+            rec_name_lp = str((payload.get("shipping_address") or {}).get("recipient_name") or payload.get("recipient_name") or buyer_email.split("@")[0]).strip()[:120]
+            physical_delivery = {
+                "buyer_phone": buyer_phone_lp,
+                "country_code": resolve_country_code(payload.get("country_code") or (payload.get("shipping_address") or {}).get("country_code") or ""),
+                "shipping_address_json": json.dumps({"recipient_name": rec_name_lp, "street": "Local Pickup"}),
+                "delivery_lat": None,
+                "delivery_lng": None,
+                "google_maps_url": None,
+                "buyer_delivery_note": str(payload.get("buyer_delivery_note") or "").strip()[:1000],
+            }
+        else:
+            physical_delivery = _validate_physical_delivery_payload(payload)
         delivery_conditions_snap = str(row_dict.get("store_delivery_conditions") or "").strip()[:4000] or None
 
     pricing = _compute_verified_cart_pricing(ordered_rows, qty_map, rates, disc_map, verified_bumps)
@@ -14639,15 +14914,17 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
 
     shared_curr = pricing["shared_currency"]
     # Zero-drift settlement: exact INR on Cashfree, exact native PayPal currency on PayPal when uniform
+    shipping_fee_val = 0.0
+    shipping_profile_name_val = None
+    delivery_country_code_val = physical_delivery.get("country_code") if physical_delivery else None
     if active_gateway == "cashfree":
         if shared_curr == "INR":
             base_charge = round(pricing["shared_native_final"], 2)
         else:
             base_charge = round(pricing["items_final_inr"], 2)
+        item_sub_for_ship = base_charge
         charge_amount = round(max(1.0, base_charge + bump_total_inr), 2)
         charge_currency = "INR"
-        if charge_amount < 1.0:
-            raise HTTPException(status_code=400, detail="Minimum Cashfree charge is ₹1.00 INR.")
     else:
         all_bump_match_native = verified_bumps and all(
             str(b.get("currency") or "").upper() == shared_curr for b in verified_bumps
@@ -14656,12 +14933,45 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             charge_currency = shared_curr
             base_charge = _round_currency_amount(pricing["shared_native_final"], shared_curr)
             bump_in_charge = sum(float(b["offer_price"]) for b in verified_bumps)
+            item_sub_for_ship = base_charge
             charge_amount = _round_currency_amount(base_charge + bump_in_charge, charge_currency)
-            paypal_usd_amount = _convert_between_currencies(charge_amount, charge_currency, "USD", rates)
         else:
             charge_currency = "USD"
+            item_sub_for_ship = round(pricing["items_final_usd"], 2)
             charge_amount = round(pricing["items_final_usd"] + bump_total_usd, 2)
-            paypal_usd_amount = charge_amount
+
+    # STRICT SERVER-SIDE SHIPPING ELIGIBILITY & FEE ENFORCEMENT (PHYSICAL ITEMS ONLY)
+    if has_physical_item:
+        phys_pids_chk = [str(r["id"]) for r in ordered_rows if bool(r.get("is_physical", False))]
+        phys_qty_chk = sum(int(qty_map.get(pid, 1)) for pid in phys_pids_chk)
+        ship_quote = await asyncio.to_thread(
+            lambda: resolve_physical_shipping_quote(
+                merchant_id=row_dict["user_id"],
+                product_id=phys_pids_chk[0],
+                country_code=delivery_country_code_val or "",
+                quantity=phys_qty_chk,
+                item_subtotal=item_sub_for_ship,
+                checkout_currency=charge_currency,
+                fulfillment_mode=fulfillment_mode,
+                product_ids=phys_pids_chk,
+                rates_override=rates,
+            )
+        )
+        if not ship_quote.get("eligible"):
+            raise HTTPException(
+                status_code=400,
+                detail=str(ship_quote.get("reason") or "This merchant does not deliver to the selected country."),
+            )
+        shipping_fee_val = round(max(0.0, float(ship_quote.get("shipping_fee") or 0.0)), 2)
+        shipping_profile_name_val = str(ship_quote.get("profile_name") or "").strip()[:120] or None
+        delivery_country_code_val = str(ship_quote.get("country_code") or delivery_country_code_val or "").strip()[:8] or None
+        charge_amount = _round_currency_amount(charge_amount + shipping_fee_val, charge_currency)
+
+    if active_gateway == "cashfree":
+        if charge_amount < 1.0:
+            raise HTTPException(status_code=400, detail="Minimum Cashfree charge is ₹1.00 INR.")
+    else:
+        paypal_usd_amount = charge_amount if charge_currency == "USD" else _convert_between_currencies(charge_amount, charge_currency, "USD", rates)
         if paypal_usd_amount < 1.00:
             raise HTTPException(
                 status_code=400,
@@ -14717,9 +15027,10 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
                 ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id, recovery_token,
                 quantity, cart_items_json,
                 buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct,
-                is_physical, buyer_phone, shipping_address_json, delivery_lat, delivery_lng, google_maps_url, buyer_delivery_note, delivery_conditions_snapshot, physical_emails_sent
+                is_physical, buyer_phone, shipping_address_json, delivery_lat, delivery_lng, google_maps_url, buyer_delivery_note, delivery_conditions_snapshot, physical_emails_sent,
+                shipping_fee, shipping_profile_name, delivery_country_code, fulfillment_mode
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, %s, %s, %s, %s)
             ON CONFLICT (tx_ref) DO NOTHING
         """, (
             row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
@@ -14735,7 +15046,11 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             physical_delivery["delivery_lng"] if physical_delivery else None,
             physical_delivery["google_maps_url"] if physical_delivery else None,
             physical_delivery["buyer_delivery_note"] if physical_delivery else None,
-            delivery_conditions_snap
+            delivery_conditions_snap,
+            round(float(shipping_fee_val), 2),
+            shipping_profile_name_val,
+            delivery_country_code_val,
+            fulfillment_mode if has_physical_item else "digital"
         ))
         conn.commit()
     except Exception:
@@ -16322,6 +16637,16 @@ async def save_storefront_domain_and_pixels(request: Request, payload: dict):
 # MODULAR CREATOR STORE SUITE ROUTERS (SPRINT 1: ONBOARDING & ACCOUNT SETTINGS)
 # ==============================================================================
 from routers.store_onboarding import init_store_onboarding_db, create_store_onboarding_router
+from services.shipping_zones import (
+    COUNTRY_NAME_BY_CODE,
+    ISO_COUNTRIES,
+    REGION_PRESETS,
+    compute_shipping_quote,
+    get_country_default_currency,
+    get_country_name,
+    get_shipping_registry_payload,
+    resolve_country_code,
+)
 from routers.store_settings import init_store_settings_db, create_store_settings_router
 from routers.public_api import create_public_api_router
 from routers.upsells import (
