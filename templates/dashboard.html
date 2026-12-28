@@ -726,6 +726,21 @@ body {
       transform: scale(1.01);
     }
 
+
+    /* Canonical Plan Badge Styling (Single Source of Truth) */
+    .zp-plan-free { background: rgba(100,116,139,0.18) !important; color: #e2e8f0 !important; border: 1px solid rgba(148,163,184,0.38) !important; }
+    .zp-plan-micro { background: rgba(14,165,233,0.18) !important; color: #7dd3fc !important; border: 1px solid rgba(56,189,248,0.40) !important; }
+    .zp-plan-lite { background: rgba(99,102,241,0.20) !important; color: #c7d2fe !important; border: 1px solid rgba(129,140,248,0.45) !important; }
+    .zp-plan-plus { background: rgba(16,185,129,0.20) !important; color: #6ee7b7 !important; border: 1px solid rgba(52,211,153,0.45) !important; }
+    .zp-plan-pro { background: rgba(245,158,11,0.22) !important; color: #fcd34d !important; border: 1px solid rgba(251,191,36,0.50) !important; }
+
+    /* High-contrast light-surface overrides for #tierPill & Account Settings badge */
+    #tierPill.zp-plan-free { background: #f1f5f9 !important; color: #475569 !important; border: 1px solid #cbd5e1 !important; }
+    #tierPill.zp-plan-micro { background: #e0f2fe !important; color: #0369a1 !important; border: 1px solid #7dd3fc !important; }
+    #tierPill.zp-plan-lite { background: #eef2ff !important; color: #3730a3 !important; border: 1px solid #c7d2fe !important; }
+    #tierPill.zp-plan-plus { background: #d1fae5 !important; color: #065f46 !important; border: 1px solid #6ee7b7 !important; }
+    #tierPill.zp-plan-pro { background: #fef3c7 !important; color: #92400e !important; border: 1px solid #f59e0b !important; }
+
     /* Dedicated Full-Workspace /storefront-manager layout */
     body.sfm-workspace-mode > header.day-dark-nav:not(#sfmHeaderBar) { display: none !important; }
     body.sfm-workspace-mode #sfmHeaderBar { display: block !important; }
@@ -750,7 +765,8 @@ body {
   </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme{% if workspace_mode == 'storefront_manager' %} sfm-workspace-mode{% endif %}">
-  <script>window.__WORKSPACE_MODE__ = "{{ workspace_mode or 'vault' }}";</script>
+  {% set _pe = plan_entitlements if plan_entitlements is defined and plan_entitlements else {'tier': 'free', 'display_name': 'FREE', 'pill_label': 'FREE Plan', 'badge_label': 'FREE', 'badge_icon': '', 'logo_glyph': 'Z', 'badge_class': 'zp-plan-free', 'cta_label': 'Upgrade Plan', 'effective_gb': 5, 'quota_bytes': 5368709120, 'is_paid_plan': False, 'features': {}, 'limits': {}} %}
+  <script>window.__WORKSPACE_MODE__ = "{{ workspace_mode or 'vault' }}"; window.__INITIAL_PLAN_ENTITLEMENTS__ = {{ _pe | tojson }};</script>
   {% include '_aurora_bg.html' %}
 
   <div class="site-mountain-backdrop"></div>
@@ -1256,7 +1272,7 @@ body {
           <img src="/static/icon-192.png" alt="Zephyr" class="w-7 h-7 object-contain shrink-0">
           <span class="font-black text-base tracking-tight keep-white text-white whitespace-nowrap">Storefront Manager</span>
         </a>
-        <span id="sfmTierBadge" class="badge-pro text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">...</span>
+        <span id="sfmTierBadge" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2 py-0.5 rounded shrink-0">{{ _pe.badge_label }}</span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <a id="sfmLiveStoreBtn" href="#" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-bold transition whitespace-nowrap" style="background: rgba(16,185,129,0.18); border: 1px solid rgba(52,211,153,0.45); color: #6ee7b7;">
@@ -1281,7 +1297,7 @@ body {
           <span class="font-black text-2xl tracking-tight">Zephyr</span>
         </a>
         <span class="badge-drive text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Drive</span>
-        <span id="tierBadge" class="badge-pro text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">...</span>
+        <span id="tierBadge" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2 py-0.5 rounded">{{ _pe.badge_label }}</span>
       </div>
 
     <!-- Header Actions Group -->
@@ -1328,7 +1344,7 @@ body {
         <div>
           <div class="flex items-center justify-between text-xs font-bold">
             <span class="text-slate-400">Vault Capacity</span>
-            <span id="tierPill" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Checking...</span>
+            <span id="tierPill" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2 py-0.5 rounded">{{ _pe.pill_label }}</span>
           </div>
           <div class="mt-2 flex items-baseline justify-between gap-2 flex-wrap">
             <h2 id="quotaDisplay" class="text-2xl font-black font-mono">0.00 GB / 5.00 GB</h2>
@@ -1341,7 +1357,7 @@ body {
 
         <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs">
           <span class="text-slate-400 font-medium">Expand vault capacity</span>
-          <button onclick="openPlansModal()" class="keep-white px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-bold text-xs shadow-md transition cursor-pointer">Upgrade Plan</button>
+          <button id="vaultPlanCtaBtn" onclick="openPlansModal()" class="keep-white px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-bold text-xs shadow-md transition cursor-pointer">{{ _pe.cta_label }}</button>
         </div>
       </div>
 
@@ -1725,7 +1741,7 @@ body {
                 <p class="text-xs mt-0.5" style="color: #475569;">Manage store details, direct payouts, billing, taxes, shipping, checkout rules &amp; developer APIs.</p>
               </div>
               <div class="flex items-center gap-2">
-                <span id="sfSetPlanBadge" class="px-3 py-1 rounded-full text-[11px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Plan: Free</span>
+                <span id="sfSetPlanBadge" class="px-3 py-1 rounded-full text-[11px] font-mono font-bold" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;">Plan: {{ _pe.display_name }}</span>
                 <button type="button" onclick="window.refreshAccountSettings(this)" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">Refresh</button>
               </div>
             </div>
@@ -3974,15 +3990,58 @@ if (document.readyState === 'loading') {
       }
       return 'free';
     }
-    function _syncDashboardTierBadges(resolvedTier) {
-      const tier = _normalizeDashTier(resolvedTier);
+    const ZEPHYR_PLAN_META_CLIENT = {
+      free: { tier: 'free', display_name: 'FREE', pill_label: 'FREE Plan', badge_label: 'FREE', badge_class: 'zp-plan-free', cta_label: 'Upgrade Plan' },
+      micro: { tier: 'micro', display_name: 'MICRO', pill_label: 'MICRO Plan', badge_label: 'MICRO', badge_class: 'zp-plan-micro', cta_label: 'Upgrade Plan' },
+      lite: { tier: 'lite', display_name: 'LITE', pill_label: 'LITE Plan', badge_label: 'LITE', badge_class: 'zp-plan-lite', cta_label: 'Upgrade Plan' },
+      plus: { tier: 'plus', display_name: 'PLUS', pill_label: 'PLUS Plan', badge_label: '⚡ PLUS', badge_class: 'zp-plan-plus', cta_label: 'Upgrade Plan' },
+      pro: { tier: 'pro', display_name: 'PRO', pill_label: 'PRO Plan', badge_label: '★ PRO', badge_class: 'zp-plan-pro', cta_label: 'Manage Plan' },
+    };
+    const _ZP_PLAN_CLASSES = ['zp-plan-free', 'zp-plan-micro', 'zp-plan-lite', 'zp-plan-plus', 'zp-plan-pro'];
+
+    window.applyPlanEntitlementsUI = function(rawInput) {
+      if (!rawInput) return;
+      const ent = (rawInput && rawInput.plan && rawInput.plan.tier)
+        ? rawInput.plan
+        : ((rawInput && rawInput.entitlements && rawInput.entitlements.tier) ? rawInput.entitlements : rawInput);
+      const rawTier = typeof ent === 'string' ? ent : (ent.tier || 'free');
+      const tier = _normalizeDashTier(rawTier);
+      const meta = ZEPHYR_PLAN_META_CLIENT[tier] || ZEPHYR_PLAN_META_CLIENT.free;
+      const badgeLabel = (ent && typeof ent === 'object' && ent.badge_label) ? ent.badge_label : meta.badge_label;
+      const pillLabel = (ent && typeof ent === 'object' && ent.pill_label) ? ent.pill_label : meta.pill_label;
+      const dispName = (ent && typeof ent === 'object' && ent.display_name) ? ent.display_name : meta.display_name;
+      const badgeCls = (ent && typeof ent === 'object' && ent.badge_class) ? ent.badge_class : meta.badge_class;
+      const ctaLabel = (ent && typeof ent === 'object' && ent.cta_label) ? ent.cta_label : meta.cta_label;
+
       currentAccountUserTier = tier;
-      const tb = document.getElementById("tierBadge");
-      if (tb) tb.innerText = `★ ${tier.toUpperCase()}`;
-      const tp = document.getElementById("tierPill");
-      if (tp) tp.innerText = `${tier.toUpperCase()} Plan`;
-      const sfmTb = document.getElementById("sfmTierBadge");
-      if (sfmTb) sfmTb.innerText = `★ ${tier.toUpperCase()}`;
+      window.currentPlanEntitlements = Object.assign({}, meta, (typeof ent === 'object' && ent) ? ent : {}, { tier });
+
+      const paintBadge = (id, text) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerText = text;
+        _ZP_PLAN_CLASSES.forEach(c => el.classList.remove(c));
+        el.classList.remove('badge-pro');
+        el.classList.add(badgeCls);
+      };
+      paintBadge('tierBadge', badgeLabel);
+      paintBadge('sfmTierBadge', badgeLabel);
+      paintBadge('tierPill', pillLabel);
+
+      const cta = document.getElementById('vaultPlanCtaBtn');
+      if (cta) cta.textContent = ctaLabel;
+      const setB = document.getElementById('sfSetPlanBadge');
+      if (setB) setB.textContent = `Plan: ${dispName}`;
+      const billP = document.getElementById('sfSetBillingPlan');
+      if (billP) billP.textContent = dispName;
+
+      if (ent && typeof ent === 'object' && ent.features && typeof applyPlanFeatureLocks === 'function') {
+        applyPlanFeatureLocks(ent.features, ent.limits, tier);
+      }
+    };
+
+    function _syncDashboardTierBadges(resolvedTier) {
+      window.applyPlanEntitlementsUI(resolvedTier);
     }
 
     const SF_NAV_FEATURE_MAP = {
@@ -4344,9 +4403,10 @@ if (document.readyState === 'loading') {
         window._latestEffectiveGb = Math.min(3000, Math.max(5, serverEffGb));
         window.currentUsedBytes = Number(data.used_bytes || 0);
 
-        _syncDashboardTierBadges(apiTier);
-        if (typeof applyPlanFeatureLocks === 'function' && data.features) {
-          applyPlanFeatureLocks(data.features, data.limits, apiTier);
+        if (typeof window.applyPlanEntitlementsUI === 'function') {
+          window.applyPlanEntitlementsUI(data.plan || data.entitlements || data);
+        } else {
+          _syncDashboardTierBadges(apiTier);
         }
 
         if (typeof updateDashboardVaultDisplay === 'function') {
@@ -7675,8 +7735,11 @@ async function saveBrandingPreferences() {
           currentAccountQuotaBytes = serverQuotaBytes > 0 ? serverQuotaBytes : (serverEffGb * 1024**3);
           window._latestEffectiveGb = Math.min(3000, Math.max(5, serverEffGb));
           window.currentUsedBytes = Number(data.used_bytes || 0);
-          if (typeof _syncDashboardTierBadges === "function") _syncDashboardTierBadges(apiTier);
-          if (typeof applyPlanFeatureLocks === "function" && data.features) applyPlanFeatureLocks(data.features, data.limits, apiTier);
+          if (typeof window.applyPlanEntitlementsUI === "function") {
+            window.applyPlanEntitlementsUI(boot.plan || boot.entitlements || data.plan || data);
+          } else if (typeof _syncDashboardTierBadges === "function") {
+            _syncDashboardTierBadges(apiTier);
+          }
           if (typeof updateDashboardVaultDisplay === "function") updateDashboardVaultDisplay(window._latestEffectiveGb);
         }
         if (Array.isArray(boot.files)) {
@@ -7730,6 +7793,7 @@ async function saveBrandingPreferences() {
       loadDriveData();
       return null;
     };
+    if (window.__INITIAL_PLAN_ENTITLEMENTS__ && typeof window.applyPlanEntitlementsUI === 'function') { window.applyPlanEntitlementsUI(window.__INITIAL_PLAN_ENTITLEMENTS__); }
     window._zephyrBootPromise = window.loadDashboardBoot(false);
     // Legacy fallback entitlement sync skipped when consolidated boot succeeded
     if (false) fetch(`/api/user-subscriptions?user_id=${encodeURIComponent(currentUserId || localStorage.getItem('user_email') || '')}`)
@@ -12753,7 +12817,9 @@ async function loadStoreAccountSettings(forceRefresh) {
     if (pBadge) pBadge.textContent = `Plan: ${cleanTierName}`;
     const bPlan = document.getElementById('sfSetBillingPlan');
     if (bPlan) bPlan.textContent = cleanTierName;
-    if (data.tier && typeof _syncDashboardTierBadges === 'function') {
+    if (typeof window.applyPlanEntitlementsUI === 'function') {
+      window.applyPlanEntitlementsUI(data.plan || data.entitlements || data.tier);
+    } else if (data.tier && typeof _syncDashboardTierBadges === 'function') {
       _syncDashboardTierBadges(data.tier);
     }
 

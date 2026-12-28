@@ -229,6 +229,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         user_dict = resolve_user(request, user_id)
         ident_keys = ident_keys_fn(user_dict, user_id or "")
         tier, quota_bytes, _ = resolve_tier_fn(user_dict)
+        ent_live = None
         if "get_user_entitlements" in deps:
             try:
                 ent_live = deps["get_user_entitlements"](str(user_dict.get("user_id") or ""))
@@ -236,9 +237,9 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                     tier = ent_live["tier"]
                     quota_bytes = ent_live.get("quota_bytes", quota_bytes)
             except Exception:
-                pass
+                ent_live = None
         clean_tier = str(tier or "free").strip().lower()
-        plan_label = clean_tier.upper()
+        plan_label = str((ent_live or {}).get("display_name") or clean_tier.upper())
         payout = payout_summary_fn(user_dict)
 
         conn = get_db()
@@ -264,12 +265,25 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         finally:
             conn.close()
 
+        auth_flags = dict(_settings_flags(user_dict))
+        if ent_live and isinstance(ent_live.get("features"), dict):
+            lf = ent_live["features"]
+            auth_flags.update({
+                "taxes": bool(lf.get("taxes", False)),
+                "shipping_profiles": bool(lf.get("shipping_profiles", False)),
+                "pdf_stamping": bool(lf.get("pdf_stamping", False)),
+                "custom_checkout_questions": bool(lf.get("custom_checkout_questions", False)),
+                "post_checkout_redirect": bool(lf.get("post_checkout_redirect", False)),
+                "developer_api": bool(lf.get("developer_api", False)),
+            })
         return {
             "tier": clean_tier,
             "plan_name": plan_label,
             "quota_bytes": int(quota_bytes or 0),
             "email": str(user_dict.get("email") or ""),
-            "features": _settings_flags(user_dict),
+            "features": auth_flags,
+            "plan": ent_live,
+            "entitlements": ent_live,
             "payout": payout,
             "store": dict(store_row) if store_row else None,
             "settings": _serialize_settings_row(dict(settings_row) if settings_row else None),

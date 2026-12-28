@@ -705,13 +705,13 @@ def resolve_user_tier(user_dict: dict):
         # Active paid subscription: allow full purchased/stacked vault capacity
         if current_tier in PLAN_CONFIG and current_tier != "free":
             resolved = current_tier
-        elif price >= 7.0:
+        elif price >= 4.9 or (current_quota and float(current_quota) >= 200 * (1024**3)):
             resolved = "pro"
-        elif price >= 4.5:
+        elif price >= 2.9 or (current_quota and float(current_quota) >= 80 * (1024**3)):
             resolved = "plus"
-        elif price >= 2.5:
+        elif price >= 2.0 or (current_quota and float(current_quota) >= 30 * (1024**3)):
             resolved = "lite"
-        elif price >= 1.8:
+        elif price >= 1.0 or (current_quota and float(current_quota) >= 15 * (1024**3)):
             resolved = "micro"
         else:
             resolved = current_tier if current_tier in PLAN_CONFIG else "micro"
@@ -962,6 +962,106 @@ def get_required_tier_for_limit(limit_key: str, needed_value: float) -> str:
     return "pro"
 
 
+
+# Canonical Plan Registry (Single Source of Truth for UI Badges, Labels, Icons & Features)
+PLAN_CATALOG: Dict[str, dict] = {
+    "free": {
+        "tier": "free",
+        "display_name": "FREE",
+        "pill_label": "FREE Plan",
+        "badge_label": "FREE",
+        "badge_icon": "",
+        "logo_glyph": "Z",
+        "badge_class": "zp-plan-free",
+        "cta_label": "Upgrade Plan",
+        "storage_limit_gb": 5,
+        "is_paid_plan": False,
+    },
+    "micro": {
+        "tier": "micro",
+        "display_name": "MICRO",
+        "pill_label": "MICRO Plan",
+        "badge_label": "MICRO",
+        "badge_icon": "🔹",
+        "logo_glyph": "🔹",
+        "badge_class": "zp-plan-micro",
+        "cta_label": "Upgrade Plan",
+        "storage_limit_gb": 15,
+        "is_paid_plan": False,
+    },
+    "lite": {
+        "tier": "lite",
+        "display_name": "LITE",
+        "pill_label": "LITE Plan",
+        "badge_label": "LITE",
+        "badge_icon": "✨",
+        "logo_glyph": "✨",
+        "badge_class": "zp-plan-lite",
+        "cta_label": "Upgrade Plan",
+        "storage_limit_gb": 30,
+        "is_paid_plan": False,
+    },
+    "plus": {
+        "tier": "plus",
+        "display_name": "PLUS",
+        "pill_label": "PLUS Plan",
+        "badge_label": "⚡ PLUS",
+        "badge_icon": "⚡",
+        "logo_glyph": "⚡",
+        "badge_class": "zp-plan-plus",
+        "cta_label": "Upgrade Plan",
+        "storage_limit_gb": 80,
+        "is_paid_plan": True,
+    },
+    "pro": {
+        "tier": "pro",
+        "display_name": "PRO",
+        "pill_label": "PRO Plan",
+        "badge_label": "★ PRO",
+        "badge_icon": "★",
+        "logo_glyph": "★",
+        "badge_class": "zp-plan-pro",
+        "cta_label": "Manage Plan",
+        "storage_limit_gb": 200,
+        "is_paid_plan": True,
+    },
+}
+
+
+def serialize_entitlements_payload(ent: dict) -> dict:
+    """Returns canonical normalized plan + entitlements object shared across SSR and every API response."""
+    raw_t = str((ent or {}).get("tier") or "free").strip().lower()
+    canon_key = _TIER_MATRIX_ALIAS.get(raw_t, "free")
+    meta = PLAN_CATALOG[canon_key]
+    eff_gb = int((ent or {}).get("effective_gb") or meta["storage_limit_gb"])
+    quota_bytes = int((ent or {}).get("quota_bytes") or (eff_gb * (1024 ** 3)))
+    raw_feats = dict((ent or {}).get("features") or TIER_ENTITLEMENTS[canon_key]["features"])
+    # Include paid_products alias alongside paid_storefront without removing any existing key
+    if "paid_products" not in raw_feats:
+        raw_feats["paid_products"] = bool(raw_feats.get("paid_storefront", False))
+    limits = dict((ent or {}).get("limits") or TIER_ENTITLEMENTS[canon_key]["limits"])
+    limits["storage_gb"] = eff_gb
+    limits["storage_bytes"] = quota_bytes
+    return {
+        "tier": meta["tier"],
+        "display_name": meta["display_name"],
+        "pill_label": meta["pill_label"],
+        "badge_label": meta["badge_label"],
+        "badge_icon": meta["badge_icon"],
+        "logo_glyph": meta["logo_glyph"],
+        "badge_class": meta["badge_class"],
+        "cta_label": meta["cta_label"],
+        "storage_limit_gb": eff_gb,
+        "effective_gb": eff_gb,
+        "quota_bytes": quota_bytes,
+        "active_subs_gb": int((ent or {}).get("active_subs_gb") or 0),
+        "plan_price": float((ent or {}).get("plan_price") or 0.0),
+        "is_paid_plan": bool(meta["is_paid_plan"]),
+        "features": raw_feats,
+        "limits": limits,
+    }
+
+
 def _attach_entitlement_matrix(base: dict) -> dict:
     raw_t = str(base.get("tier") or "free").strip().lower()
     matrix_key = _TIER_MATRIX_ALIAS.get(raw_t, "free")
@@ -970,8 +1070,23 @@ def _attach_entitlement_matrix(base: dict) -> dict:
     limits = dict(tpl["limits"])
     limits["storage_gb"] = eff_gb
     limits["storage_bytes"] = eff_gb * (1024 ** 3)
+    feats = dict(tpl["features"])
+    feats.setdefault("paid_products", bool(feats.get("paid_storefront", False)))
+    meta = PLAN_CATALOG[matrix_key]
     out = dict(base)
-    out["features"] = dict(tpl["features"])
+    out["tier"] = matrix_key
+    out["display_name"] = meta["display_name"]
+    out["pill_label"] = meta["pill_label"]
+    out["badge_label"] = meta["badge_label"]
+    out["badge_icon"] = meta["badge_icon"]
+    out["logo_glyph"] = meta["logo_glyph"]
+    out["badge_class"] = meta["badge_class"]
+    out["cta_label"] = meta["cta_label"]
+    out["storage_limit_gb"] = eff_gb
+    out["effective_gb"] = eff_gb
+    out["quota_bytes"] = eff_gb * (1024 ** 3)
+    out["is_paid_plan"] = bool(meta["is_paid_plan"])
+    out["features"] = feats
     out["limits"] = limits
     return out
 
@@ -1071,17 +1186,20 @@ def compute_user_entitlements(user_row: Optional[dict], sub_rows: Optional[List[
     })
 
 
-def get_user_entitlements_by_id(user_ident: Any) -> dict:
-    """Fetches fresh entitlements (tier, quota, features, limits) straight from users + user_subscriptions."""
+def resolve_user_plan_entitlements(user_ident: Any, *, sync_user_record: bool = False) -> dict:
+    """
+    Authoritative Single Source of Truth for ANY user's active plan, storage quota,
+    badge/logo metadata, and feature permissions.
+    Never allows a stale users.tier='free' to override active non-expired user_subscriptions.
+    """
     if isinstance(user_ident, dict):
-        # Allow passing a pre-loaded entitlements dict directly
-        if "features" in user_ident and "limits" in user_ident and "tier" in user_ident:
-            return user_ident
+        if "features" in user_ident and "limits" in user_ident and "badge_label" in user_ident and "tier" in user_ident:
+            return serialize_entitlements_payload(user_ident)
         uid_str = str(user_ident.get("user_id") or user_ident.get("email") or "").strip()
     else:
         uid_str = str(user_ident or "").strip()
     if not uid_str:
-        return compute_user_entitlements(None, [])
+        return serialize_entitlements_payload(compute_user_entitlements(None, []))
 
     conn = get_db()
     try:
@@ -1093,16 +1211,87 @@ def get_user_entitlements_by_id(user_ident: Any) -> dict:
         )
         u_row = cursor.fetchone()
         if not u_row:
-            return compute_user_entitlements(None, [])
-        ident_keys = _resolve_user_ident_keys(cursor, str(u_row.get("user_id") or uid_str))
+            return serialize_entitlements_payload(compute_user_entitlements(None, []))
+        u_dict = dict(u_row)
+        ident_keys = _resolve_user_ident_keys(cursor, str(u_dict.get("user_id") or uid_str))
         cursor.execute(
             "SELECT tier, quota_bytes, price, subscription_end_at FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
             (ident_keys,),
         )
-        sub_rows = cursor.fetchall() or []
-        return compute_user_entitlements(dict(u_row), sub_rows)
+        sub_rows = [dict(r) for r in (cursor.fetchall() or [])]
+        ent = serialize_entitlements_payload(compute_user_entitlements(u_dict, sub_rows))
+
+        # Keep users row synced when an active paid subscription is detected (prevents split-brain)
+        if sync_user_record:
+            active_ends = [s.get("subscription_end_at") for s in sub_rows if is_sub_active(s.get("subscription_end_at"))]
+            max_end = None
+            if active_ends:
+                try:
+                    max_end = max(active_ends, key=lambda d: d.astimezone(timezone.utc).replace(tzinfo=None) if getattr(d, "tzinfo", None) else d)
+                except Exception:
+                    max_end = active_ends[0]
+            stale_tier = str(u_dict.get("tier") or "free").strip().lower() != ent["tier"]
+            stale_quota = int(u_dict.get("storage_quota_bytes") or 0) != int(ent["quota_bytes"])
+            stale_end = (max_end is not None) and (not is_sub_active(u_dict.get("subscription_end_at")))
+            if stale_tier or stale_quota or stale_end:
+                try:
+                    if max_end is not None:
+                        cursor.execute(
+                            "UPDATE users SET tier = %s, storage_quota_bytes = %s, subscription_end_at = %s, grace_period_end_at = NULL WHERE user_id::text = %s::text",
+                            (ent["tier"], ent["quota_bytes"], max_end, str(u_dict.get("user_id") or uid_str)),
+                        )
+                    else:
+                        cursor.execute(
+                            "UPDATE users SET tier = %s, storage_quota_bytes = %s, grace_period_end_at = NULL WHERE user_id::text = %s::text",
+                            (ent["tier"], ent["quota_bytes"], str(u_dict.get("user_id") or uid_str)),
+                        )
+                    conn.commit()
+                except Exception as sync_err:
+                    conn.rollback()
+                    print(f"[PLAN SYNC NOTICE]: {sync_err}", flush=True)
+        return ent
     finally:
         conn.close()
+
+
+def get_user_entitlements_by_id(user_ident: Any) -> dict:
+    """Backward-compatible alias delegating to the single canonical resolve_user_plan_entitlements helper."""
+    return resolve_user_plan_entitlements(user_ident, sync_user_record=False)
+
+
+def _resolve_page_request_entitlements(request: Request, fallback_email: str = "") -> dict:
+    """Best-effort SSR entitlement resolver for HTML page renders (never crashes on anon/DB outage)."""
+    ident = str(fallback_email or "").strip()
+    if not ident:
+        for ck in ("user_email", "email", "zephyr_email", "auth_email"):
+            v = str(request.cookies.get(ck) or "").strip()
+            if v:
+                ident = v
+                break
+    if not ident:
+        tok = (
+            str(request.cookies.get("sb-access-token") or "").strip()
+            or str(request.cookies.get("access_token") or "").strip()
+            or str(request.cookies.get("zephyr_token") or "").strip()
+            or str(request.cookies.get("sb_access_token") or "").strip()
+        )
+        if not tok:
+            auth_h = str(request.headers.get("authorization") or "").strip()
+            if auth_h.lower().startswith("bearer "):
+                tok = auth_h[7:].strip()
+        if tok:
+            try:
+                _u = _resolve_authenticated_store_user(request, None)
+                ident = str(_u.get("user_id") or _u.get("email") or "").strip()
+            except Exception:
+                ident = ""
+    if not ident:
+        return serialize_entitlements_payload(compute_user_entitlements(None, []))
+    try:
+        return resolve_user_plan_entitlements(ident, sync_user_record=True)
+    except Exception as err:
+        print(f"[SSR PLAN ENTITLEMENT NOTICE]: {err}", flush=True)
+        return serialize_entitlements_payload(compute_user_entitlements(None, []))
 
 
 def require_feature(user_ident: Any, feature_key: str, feature_label: Optional[str] = None) -> dict:
@@ -1866,14 +2055,16 @@ def get_user_subscriptions(user_id: str):
             "subscription_end_at": str(end_dt)[:19] if end_dt else "Active"
         })
 
-    ent = compute_user_entitlements(dict(user), subs)
+    plan_obj = serialize_entitlements_payload(compute_user_entitlements(dict(user), subs))
     return {
         "subscriptions": formatted,
-        "effective_gb": ent["effective_gb"],
-        "quota_bytes": ent["quota_bytes"],
-        "tier": ent["tier"],
-        "features": ent["features"],
-        "limits": ent["limits"],
+        "effective_gb": plan_obj["effective_gb"],
+        "quota_bytes": plan_obj["quota_bytes"],
+        "tier": plan_obj["tier"],
+        "features": plan_obj["features"],
+        "limits": plan_obj["limits"],
+        "plan": plan_obj,
+        "entitlements": plan_obj,
     }
 
 @app.post("/api/user-subscriptions/toggle-auto-renew")
@@ -2652,11 +2843,14 @@ async def dashboard_page(request: Request):
     if not user_email and hasattr(request, "session"):
         user_email = request.session.get("user_email", "")
 
+    plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, user_email)
     return render_template("dashboard.html", request, {
         "supabase_url": SUPABASE_URL, 
         "supabase_anon": SUPABASE_ANON_KEY,
         "user_email": user_email,
-        "workspace_mode": "vault"
+        "workspace_mode": "vault",
+        "plan_entitlements": plan_ent,
+        "plan": plan_ent,
     })
 
 @app.get("/storefront-manager", response_class=HTMLResponse)
@@ -2683,11 +2877,14 @@ async def storefront_manager_page(request: Request):
     if not user_email and not auth_header.lower().startswith("bearer ") and not has_token_cookie:
         return RedirectResponse(url="/auth?next=/storefront-manager", status_code=302)
 
+    plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, user_email)
     return render_template("dashboard.html", request, {
         "supabase_url": SUPABASE_URL,
         "supabase_anon": SUPABASE_ANON_KEY,
         "user_email": user_email,
-        "workspace_mode": "storefront_manager"
+        "workspace_mode": "storefront_manager",
+        "plan_entitlements": plan_ent,
+        "plan": plan_ent,
     })
 
 @app.get("/auth", response_class=HTMLResponse)
@@ -2714,7 +2911,8 @@ async def pricing_page(request: Request):
 
 @app.get("/branding", response_class=HTMLResponse)
 async def branding_page(request: Request):
-    return render_template("branding.html", request)
+    plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, "")
+    return render_template("branding.html", request, {"plan_entitlements": plan_ent, "plan": plan_ent})
 
 @app.get("/changelog", response_class=HTMLResponse)
 async def changelog_page(request: Request):
@@ -5422,14 +5620,17 @@ async def get_drive_quota(response: Response, user_id: str, refresh: Optional[st
                 except Exception as ex:
                     print(f"[QUOTA SYNC ERROR]: {ex}", flush=True)
 
+            plan_obj = serialize_entitlements_payload(ent)
             return {
                 "tier": resolved_tier,
-                "effective_gb": ent["effective_gb"],
+                "effective_gb": plan_obj["effective_gb"],
                 "used_bytes": user.get("storage_used_bytes", 0) or 0,
                 "quota_bytes": resolved_quota,
                 "plan_price": plan_price,
-                "features": ent["features"],
-                "limits": ent["limits"],
+                "features": plan_obj["features"],
+                "limits": plan_obj["limits"],
+                "plan": plan_obj,
+                "entitlements": plan_obj,
                 "subscription_end_at": str(user.get("subscription_end_at"))[:19] if user.get("subscription_end_at") else None,
                 "grace_period_end_at": str(user.get("grace_period_end_at"))[:19] if user.get("grace_period_end_at") else None
             }
@@ -7513,8 +7714,9 @@ def get_seller_active_payout_rails(user_row: dict) -> dict:
     }
 
 
-def _build_payout_rails_public_payload(user_dict: dict) -> dict:
-    is_paid = _is_user_on_paid_plan(user_dict)
+def _build_payout_rails_public_payload(user_dict: dict, ent: Optional[dict] = None) -> dict:
+    plan_obj = serialize_entitlements_payload(ent) if ent is not None else serialize_entitlements_payload(resolve_user_plan_entitlements(user_dict, sync_user_record=False))
+    is_paid = bool(plan_obj["is_paid_plan"]) or _is_user_on_paid_plan(user_dict)
     r = get_seller_active_payout_rails(user_dict)
     any_active = bool(r["cashfree_active"] or r["paypal_active"])
     if r["supports_inr"] and r["supports_usd"]:
@@ -7530,6 +7732,9 @@ def _build_payout_rails_public_payload(user_dict: dict) -> dict:
         "connected": any_active,
         "payouts_enabled": any_active,
         "is_paid_plan": is_paid,
+        "tier": plan_obj["tier"],
+        "plan": plan_obj,
+        "entitlements": plan_obj,
         "method": r["primary_method"],
         "label": r["primary_label"],
         "labels": r["labels"],
@@ -12237,12 +12442,15 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
             "updated_at": str(store.get("updated_at") or "")[:19],
         }
 
+    plan_obj = serialize_entitlements_payload(ent_live)
     return {
         "user_id": uid,
-        "tier": ent_live["tier"],
-        "is_pro_whitelabel": ent_live["features"].get("white_label", False),
-        "features": ent_live["features"],
-        "limits": ent_live["limits"],
+        "tier": plan_obj["tier"],
+        "plan": plan_obj,
+        "entitlements": plan_obj,
+        "is_pro_whitelabel": plan_obj["features"].get("white_label", False),
+        "features": plan_obj["features"],
+        "limits": plan_obj["limits"],
         "branding": {
             "brand_title": user_dict.get("brand_title") or "",
             "brand_logo_url": user_dict.get("brand_logo_url") or "",
@@ -16379,15 +16587,30 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
             )
             file_rows = [dict(r) for r in (cursor.fetchall() or [])]
 
-        ent = compute_user_entitlements(user_dict, subs)
+        ent = serialize_entitlements_payload(compute_user_entitlements(user_dict, subs))
         resolved_tier = ent["tier"]
         resolved_quota = ent["quota_bytes"]
-        if (user_dict.get("tier") or "free").lower() != resolved_tier or int(user_dict.get("storage_quota_bytes") or 0) != resolved_quota:
+        _active_ends = [s.get("subscription_end_at") for s in subs if is_sub_active(s.get("subscription_end_at"))]
+        _max_end = None
+        if _active_ends:
             try:
-                cursor.execute(
-                    "UPDATE users SET tier = %s, storage_quota_bytes = %s, grace_period_end_at = NULL WHERE user_id::text = %s::text",
-                    (resolved_tier, resolved_quota, str(user_dict.get("user_id") or clean_uid)),
-                )
+                _max_end = max(_active_ends, key=lambda d: d.astimezone(timezone.utc).replace(tzinfo=None) if getattr(d, "tzinfo", None) else d)
+            except Exception:
+                _max_end = _active_ends[0]
+        _stale_end = (_max_end is not None) and (not is_sub_active(user_dict.get("subscription_end_at")))
+        if (user_dict.get("tier") or "free").lower() != resolved_tier or int(user_dict.get("storage_quota_bytes") or 0) != resolved_quota or _stale_end:
+            try:
+                if _max_end is not None:
+                    cursor.execute(
+                        "UPDATE users SET tier = %s, storage_quota_bytes = %s, subscription_end_at = %s, grace_period_end_at = NULL WHERE user_id::text = %s::text",
+                        (resolved_tier, resolved_quota, _max_end, str(user_dict.get("user_id") or clean_uid)),
+                    )
+                    user_dict["subscription_end_at"] = _max_end
+                else:
+                    cursor.execute(
+                        "UPDATE users SET tier = %s, storage_quota_bytes = %s, grace_period_end_at = NULL WHERE user_id::text = %s::text",
+                        (resolved_tier, resolved_quota, str(user_dict.get("user_id") or clean_uid)),
+                    )
                 conn.commit()
                 user_dict["tier"] = resolved_tier
                 user_dict["storage_quota_bytes"] = resolved_quota
@@ -16463,22 +16686,28 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
     else:
         alert_obj = {"type": "NORMAL", "message": None}
 
+    plan_obj = serialize_entitlements_payload(ent)
     payload = {
+        "tier": plan_obj["tier"],
+        "plan": plan_obj,
+        "entitlements": plan_obj,
         "quota": {
-            "tier": ent["tier"], "effective_gb": ent["effective_gb"],
+            "tier": plan_obj["tier"], "effective_gb": plan_obj["effective_gb"],
             "used_bytes": int(user_dict.get("storage_used_bytes") or total_used_bytes or 0),
-            "quota_bytes": ent["quota_bytes"], "plan_price": ent["plan_price"],
-            "features": ent["features"], "limits": ent["limits"],
+            "quota_bytes": plan_obj["quota_bytes"], "plan_price": plan_obj["plan_price"],
+            "features": plan_obj["features"], "limits": plan_obj["limits"],
+            "plan": plan_obj, "entitlements": plan_obj,
             "subscription_end_at": str(user_dict.get("subscription_end_at"))[:19] if user_dict.get("subscription_end_at") else None,
             "grace_period_end_at": str(user_dict.get("grace_period_end_at"))[:19] if user_dict.get("grace_period_end_at") else None,
         },
         "files": files_out,
         "storage_alert": alert_obj,
-        "status": _build_payout_rails_public_payload(user_dict),
+        "status": _build_payout_rails_public_payload(user_dict, plan_obj),
         "user_subscriptions": {
-            "subscriptions": formatted_subs, "effective_gb": ent["effective_gb"],
-            "quota_bytes": ent["quota_bytes"], "tier": ent["tier"],
-            "features": ent["features"], "limits": ent["limits"],
+            "subscriptions": formatted_subs, "effective_gb": plan_obj["effective_gb"],
+            "quota_bytes": plan_obj["quota_bytes"], "tier": plan_obj["tier"],
+            "features": plan_obj["features"], "limits": plan_obj["limits"],
+            "plan": plan_obj, "entitlements": plan_obj,
         },
     }
 
@@ -16504,6 +16733,34 @@ def get_dashboard_boot(request: Request, response: Response, user_id: Optional[s
     response.headers["X-Process-Time-Ms"] = f"{total_ms:.2f}"
     response.headers["Cache-Control"] = "private, no-store"
     return payload
+
+
+@app.get("/api/me/entitlements")
+def get_my_entitlements(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
+    response.headers["Cache-Control"] = "private, no-store"
+    ident = str(user_id or "").strip()
+    if not ident:
+        try:
+            u = _resolve_authenticated_store_user(request, None)
+            ident = str(u.get("user_id") or u.get("email") or "").strip()
+        except Exception:
+            ident = ""
+    if not ident:
+        for ck in ("user_email", "email", "zephyr_email", "auth_email"):
+            v = str(request.cookies.get(ck) or "").strip()
+            if v:
+                ident = v
+                break
+    if _is_refresh_flag(refresh) and ident:
+        invalidate_user_dashboard([ident])
+    ent = resolve_user_plan_entitlements(ident, sync_user_record=True) if ident else serialize_entitlements_payload(compute_user_entitlements(None, []))
+    return {
+        "ok": True,
+        "tier": ent["tier"],
+        "plan": ent,
+        "entitlements": ent,
+    }
+
 
 @app.get("/store-setup", response_class=HTMLResponse)
 async def store_setup_redirect():
