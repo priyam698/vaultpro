@@ -695,6 +695,9 @@
           <a href="/store/@{{ store.handle }}/product/{{ p.id }}" class="block p-5 space-y-2 cursor-pointer group">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="inline-block text-[10px] font-mono uppercase tracking-wider text-indigo-300 font-bold">{{ p.category }}</span>
+              {% if p.is_physical %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide" style="background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;">📦 Physical</span>
+              {% endif %}
               {% if p.platform_tags or p.version_label %}
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: rgba(99,102,241,0.12); color: #4338CA; border: 1px solid rgba(99,102,241,0.24);">
                 {{ p.platform_tags }}{% if p.platform_tags and p.version_label %} · {% endif %}{{ p.version_label }}
@@ -706,7 +709,7 @@
               <p class="text-xs text-slate-400 leading-relaxed line-clamp-3">{{ p.description }}</p>
             {% endif %}
             <div class="sf-digital-meta pt-1 flex items-center justify-between gap-2 text-[10px] font-semibold">
-              <span>⚡ Instant Digital Access</span>
+              <span>{% if p.is_physical %}🚚 Physical Shipping Delivery{% else %}⚡ Instant Digital Access{% endif %}</span>
               <span class="font-bold text-indigo-600 group-hover:underline">View Details &rarr;</span>
             </div>
           </a>

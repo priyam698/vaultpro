@@ -48,6 +48,83 @@
         <p class="text-[10px] text-slate-400">Instant access here + download link emailed for safekeeping.</p>
       </div>
 
+
+      <!-- Physical Product Delivery Section (shown ONLY when purchasing a physical product) -->
+      <div id="cmPhysicalDeliveryWrap" class="hidden rounded-2xl p-4 space-y-3" style="background: #f8fafc; border: 1.5px solid #c7d2fe; color: #0f172a;">
+        <div class="flex items-center justify-between gap-2 pb-2" style="border-bottom: 1px solid #e2e8f0;">
+          <div class="text-xs font-black flex items-center gap-1.5" style="color: #0f172a;">
+            <span>📦</span><span>Physical Delivery Details Required</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase" style="background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;">Shipping</span>
+        </div>
+
+        <div class="space-y-1">
+          <label for="cmBuyerPhone" class="block text-[11px] font-bold" style="color: #334155;">Buyer Phone / Mobile Number <span style="color:#be123c;">*</span></label>
+          <input id="cmBuyerPhone" type="tel" maxlength="32" placeholder="+91 98765 43210" class="w-full rounded-xl px-3 py-2 text-xs font-medium focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+        </div>
+
+        <div class="grid grid-cols-1 gap-2">
+          <div>
+            <label for="cmShipName" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Recipient Full Name <span style="color:#be123c;">*</span></label>
+            <input id="cmShipName" type="text" maxlength="120" placeholder="Full name for delivery" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          </div>
+          <div>
+            <label for="cmShipStreet" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Street / House / Flat No. <span style="color:#be123c;">*</span></label>
+            <input id="cmShipStreet" type="text" maxlength="220" placeholder="Flat 4B, Sunrise Apartments, MG Road" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          </div>
+          <div>
+            <label for="cmShipLandmark" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Area / Landmark <span class="font-normal opacity-75">(optional)</span></label>
+            <input id="cmShipLandmark" type="text" maxlength="180" placeholder="Near Central Metro Station" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="cmShipCity" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">City <span style="color:#be123c;">*</span></label>
+              <input id="cmShipCity" type="text" maxlength="100" placeholder="City" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+            <div>
+              <label for="cmShipState" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">State / Province <span style="color:#be123c;">*</span></label>
+              <input id="cmShipState" type="text" maxlength="100" placeholder="State" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="cmShipPostal" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Postal / PIN Code <span style="color:#be123c;">*</span></label>
+              <input id="cmShipPostal" type="text" maxlength="24" placeholder="110001" class="w-full rounded-xl px-3 py-2 text-xs font-mono focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+            <div>
+              <label for="cmShipCountry" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Country <span style="color:#be123c;">*</span></label>
+              <input id="cmShipCountry" type="text" maxlength="80" placeholder="India" class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Map Pinpoint Picker (Google Maps when API key present, Leaflet + OpenStreetMap fallback otherwise) -->
+        <div class="space-y-2 pt-1">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <label class="text-[11px] font-bold" style="color: #0f172a;">Pinpoint Exact Delivery Location <span style="color:#be123c;">*</span></label>
+            <button type="button" id="cmUseGpsBtn" onclick="window._cmUseCurrentLocation()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">📍 Use My Location</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="cmMapSearchInput" type="text" placeholder="Search area, street, or PIN code..." class="flex-1 rounded-xl px-3 py-1.5 text-[11px] focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;" onkeydown="if(event.key==='Enter'){event.preventDefault();window._cmSearchMapLocation();}">
+            <button type="button" onclick="window._cmSearchMapLocation()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: #4f46e5; color: #ffffff;">Find</button>
+          </div>
+          <div id="cmDeliveryMap" class="w-full rounded-xl overflow-hidden" style="height: 220px; background: #e2e8f0; border: 1px solid #cbd5e1; position: relative; z-index: 1;"></div>
+          <input type="hidden" id="cmDeliveryLat" value="">
+          <input type="hidden" id="cmDeliveryLng" value="">
+          <div id="cmMapPinStatus" class="text-[11px] font-medium" style="color: #475569;">Click anywhere on the map, drag the pin, search an address, or click &ldquo;Use My Location&rdquo;.</div>
+        </div>
+
+        <div>
+          <label for="cmBuyerDeliveryNote" class="block text-[11px] font-bold mb-0.5" style="color: #334155;">Delivery Note <span class="font-normal opacity-75">(optional)</span></label>
+          <textarea id="cmBuyerDeliveryNote" rows="2" maxlength="1000" placeholder="Gate code, call before delivery, preferred time slot..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none resize-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+        </div>
+
+        <div id="cmMerchantConditionsBox" class="hidden rounded-xl p-3 space-y-1" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider" style="color: #3730a3;">Merchant Delivery Conditions &amp; Guidelines</div>
+          <div id="cmMerchantConditionsText" class="text-[11px] whitespace-pre-line leading-relaxed" style="color: #1e1b4b;"></div>
+        </div>
+      </div>
+
       <!-- Promo Code Input (Paid Products) -->
       <div id="cmCouponWrap" class="space-y-1.5 hidden">
         <label for="cmCouponInput" class="block text-xs font-bold text-slate-200">Promo Code (optional)</label>
@@ -238,7 +315,7 @@
   <!-- Server Data -->
   <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
   <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
-  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'referral_info': referral_info if referral_info is defined else {'enabled': False}, 'affiliate_info': affiliate_info if affiliate_info is defined else {'enabled': False, 'cookie_window_days': 30}} | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'delivery_conditions': (store.delivery_conditions if store is defined and store and store.delivery_conditions is defined else ''), 'google_maps_api_key': (google_maps_api_key if google_maps_api_key is defined else ''), 'referral_info': referral_info if referral_info is defined else {'enabled': False}, 'affiliate_info': affiliate_info if affiliate_info is defined else {'enabled': False, 'cookie_window_days': 30}} | tojson }}</script>
 
   <script>
     const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
@@ -382,6 +459,8 @@
       if (couponIn) couponIn.value = '';
       const couponStat = document.getElementById('cmCouponStatus');
       if (couponStat) { couponStat.classList.add('hidden'); couponStat.textContent = ''; }
+      const physWrap = document.getElementById('cmPhysicalDeliveryWrap');
+      if (physWrap) physWrap.classList.add('hidden');
       const couponWrap = document.getElementById('cmCouponWrap');
       if (couponWrap) couponWrap.classList.add('hidden');
       const freeAct = document.getElementById('cmFreeActions');
@@ -624,6 +703,8 @@
       if (csb) csb.classList.add('hidden');
       const bumpsBox = document.getElementById('cmBumpsContainer');
       if (bumpsBox) { bumpsBox.classList.add('hidden'); bumpsBox.innerHTML = ''; }
+      const physWrap = document.getElementById('cmPhysicalDeliveryWrap');
+      if (physWrap) physWrap.classList.add('hidden');
       const couponWrap = document.getElementById('cmCouponWrap');
       if (couponWrap) couponWrap.classList.add('hidden');
       const freeAct = document.getElementById('cmFreeActions');
@@ -668,8 +749,12 @@
       const qtyValEl = document.getElementById('cmQtyValue');
       const cartBoxEl = document.getElementById('cmCartSummaryBox');
       const isMultiMode = Array.isArray(activeCartItems) && activeCartItems.length > 0;
+      const isPhysicalOrder = !activeUpsellOffer && (isMultiMode
+        ? activeCartItems.some(it => Boolean(it.prod && it.prod.is_physical))
+        : Boolean(activeProduct && activeProduct.is_physical));
       if (qtyRowEl) qtyRowEl.classList.toggle('hidden', isMultiMode || Boolean(activeUpsellOffer));
       if (qtyValEl) qtyValEl.textContent = String(activeQty);
+      if (typeof window._cmSyncPhysicalUI === 'function') window._cmSyncPhysicalUI(isPhysicalOrder);
 
       let itemsUsd = 0;
       let itemsInr = 0;
@@ -931,6 +1016,8 @@
         showCmError('Please enter a valid email address to unlock your free download.');
         return;
       }
+      const physPayload = (typeof window._cmCollectPhysicalPayload === 'function') ? window._cmCollectPhysicalPayload() : null;
+      if (physPayload === false) return;
       const btn = document.getElementById('cmFreeUnlockBtn');
       btn.disabled = true;
       btn.textContent = 'Unlocking...';
@@ -938,14 +1025,14 @@
         const data = await _sfSafeFetchJson('/api/store/free-unlock', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: JSON.stringify(Object.assign({
             file_id: activeProduct.id,
             quantity: activeQty,
             cart_items: (Array.isArray(activeCartItems) && activeCartItems.length) ? activeCartItems.map(it => ({ product_id: it.id, quantity: it.qty })) : null,
             buyer_email: email,
             coupon_code: appliedCoupon ? appliedCoupon.code : '',
             recovery_token: activeRecoveryToken || ''
-          })
+          }, physPayload || {}))
         });
         hidePreCheckoutControlsOnUnlock();
         const purchasedIdsCsv = (Array.isArray(activeCartItems) && activeCartItems.length)
@@ -1031,12 +1118,14 @@
         showCmError('Please enter a valid email address for receipt and download delivery.');
         return;
       }
+      const physPayload = (typeof window._cmCollectPhysicalPayload === 'function') ? window._cmCollectPhysicalPayload() : null;
+      if (physPayload === false) return;
       captureAbandonedCartSilent();
       try {
         const data = await _sfSafeFetchJson('/api/store/checkout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: JSON.stringify(Object.assign({
             file_id: activeProduct.id,
             quantity: activeQty,
             cart_items: (Array.isArray(activeCartItems) && activeCartItems.length) ? activeCartItems.map(it => ({ product_id: it.id, quantity: it.qty })) : null,
@@ -1049,7 +1138,7 @@
             bump_offer_ids: activeUpsellOffer ? [] : Array.from(selectedBumpOfferIds),
             upsell_offer_id: activeUpsellOffer ? Number(activeUpsellOffer.id) : null,
             recovery_token: activeRecoveryToken || ''
-          })
+          }, physPayload || {}))
         });
 
         if (data.download_url) {
@@ -1655,8 +1744,9 @@
       activeProduct = items[0].prod;
       activeQty = items[0].qty;
       document.getElementById('cmCategory').textContent = `CART CHECKOUT · ${items.length} PRODUCTS`;
-      document.getElementById('cmTitle').textContent = `${items.length} Digital Products`;
-      document.getElementById('cmMeta').textContent = `${items.reduce((s, x) => s + x.qty, 0)} total item(s) • Instant delivery`;
+      const cartHasPhys = items.some(x => Boolean(x.prod && x.prod.is_physical));
+      document.getElementById('cmTitle').textContent = cartHasPhys ? `${items.length} Products (Includes Physical Delivery)` : `${items.length} Digital Products`;
+      document.getElementById('cmMeta').textContent = `${items.reduce((s, x) => s + x.qty, 0)} total item(s) • ${cartHasPhys ? 'Shipping details required' : 'Instant delivery'}`;
       const descEl = document.getElementById('cmDesc');
       if (descEl) descEl.classList.add('hidden');
       updateModalPricingAndButtons();
@@ -1851,4 +1941,251 @@
     window.addEventListener('DOMContentLoaded', () => {
       captureAndTrackBref();
     });
+  </script>
+
+  <script>
+  (function () {
+    let _mapMode = null;
+    let _gMap = null;
+    let _gMarker = null;
+    let _lMap = null;
+    let _lMarker = null;
+    let _mapInitStarted = false;
+    let _activeIsPhysical = false;
+
+    function _setPinCoords(lat, lng, label) {
+      const la = Math.round(Number(lat) * 1e6) / 1e6;
+      const ln = Math.round(Number(lng) * 1e6) / 1e6;
+      if (!Number.isFinite(la) || !Number.isFinite(ln)) return;
+      const latEl = document.getElementById('cmDeliveryLat');
+      const lngEl = document.getElementById('cmDeliveryLng');
+      if (latEl) latEl.value = String(la);
+      if (lngEl) lngEl.value = String(ln);
+      const st = document.getElementById('cmMapPinStatus');
+      if (st) {
+        const gmUrl = `https://www.google.com/maps?q=${la},${ln}`;
+        st.innerHTML = `<span style="color:#047857;font-weight:700;">✓ Pinned:</span> <code style="font-family:monospace;color:#0f172a;">${la}, ${ln}</code>${label ? ' · ' + String(label).replace(/[<>]/g,'') : ''} · <a href="${gmUrl}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;">Open in Google Maps</a>`;
+      }
+    }
+
+    function _placeMarker(lat, lng, pan, label) {
+      _setPinCoords(lat, lng, label);
+      if (_mapMode === 'google' && _gMap && window.google && window.google.maps) {
+        const pos = { lat: Number(lat), lng: Number(lng) };
+        if (!_gMarker) {
+          _gMarker = new window.google.maps.Marker({ position: pos, map: _gMap, draggable: true });
+          _gMarker.addListener('dragend', () => {
+            const p = _gMarker.getPosition();
+            if (p) _setPinCoords(p.lat(), p.lng());
+          });
+        } else {
+          _gMarker.setPosition(pos);
+        }
+        if (pan) { _gMap.setCenter(pos); _gMap.setZoom(Math.max(_gMap.getZoom() || 14, 15)); }
+      } else if (_mapMode === 'leaflet' && _lMap && window.L) {
+        const ll = [Number(lat), Number(lng)];
+        if (!_lMarker) {
+          _lMarker = window.L.marker(ll, { draggable: true }).addTo(_lMap);
+          _lMarker.on('dragend', () => {
+            const p = _lMarker.getLatLng();
+            if (p) _setPinCoords(p.lat, p.lng);
+          });
+        } else {
+          _lMarker.setLatLng(ll);
+        }
+        if (pan) _lMap.setView(ll, Math.max(_lMap.getZoom() || 14, 15));
+      }
+    }
+
+    function _loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const ex = document.querySelector(`script[data-zephyr-map="${src}"]`);
+        if (ex) { ex.addEventListener('load', resolve); resolve(); return; }
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.dataset.zephyrMap = src;
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+
+    function _loadCss(href) {
+      if (document.querySelector(`link[href="${href}"]`)) return;
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      document.head.appendChild(l);
+    }
+
+    async function _initMapIfNeeded() {
+      const container = document.getElementById('cmDeliveryMap');
+      if (!container) return;
+      if (_mapInitStarted) {
+        setTimeout(() => {
+          if (_lMap) _lMap.invalidateSize();
+          if (_gMap && window.google && window.google.maps) window.google.maps.event.trigger(_gMap, 'resize');
+        }, 180);
+        return;
+      }
+      _mapInitStarted = true;
+      const defaultCenter = [20.5937, 78.9629];
+      const gKey = (typeof STORE_META !== 'undefined' && STORE_META.google_maps_api_key) ? String(STORE_META.google_maps_api_key).trim() : '';
+
+      if (gKey) {
+        try {
+          if (!(window.google && window.google.maps)) {
+            await _loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(gKey)}`);
+          }
+          _mapMode = 'google';
+          _gMap = new window.google.maps.Map(container, {
+            center: { lat: defaultCenter[0], lng: defaultCenter[1] },
+            zoom: 5,
+            streetViewControl: false,
+            mapTypeControl: false,
+          });
+          _gMap.addListener('click', (e) => {
+            if (e && e.latLng) _placeMarker(e.latLng.lat(), e.latLng.lng(), false);
+          });
+          return;
+        } catch (_) {}
+      }
+
+      try {
+        _loadCss('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
+        if (!window.L) {
+          await _loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js');
+        }
+        _mapMode = 'leaflet';
+        _lMap = window.L.map(container).setView(defaultCenter, 5);
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(_lMap);
+        _lMap.on('click', (e) => {
+          if (e && e.latlng) _placeMarker(e.latlng.lat, e.latlng.lng, false);
+        });
+        setTimeout(() => { if (_lMap) _lMap.invalidateSize(); }, 200);
+      } catch (err) {
+        const st = document.getElementById('cmMapPinStatus');
+        if (st) st.textContent = 'Interactive map could not load. Please use "Use My Location" or retry.';
+        _mapInitStarted = false;
+      }
+    }
+
+    window._cmSyncPhysicalUI = function (isPhysical) {
+      _activeIsPhysical = Boolean(isPhysical);
+      const wrap = document.getElementById('cmPhysicalDeliveryWrap');
+      if (!wrap) return;
+      wrap.classList.toggle('hidden', !_activeIsPhysical);
+      if (!_activeIsPhysical) return;
+
+      const condBox = document.getElementById('cmMerchantConditionsBox');
+      const condTxt = document.getElementById('cmMerchantConditionsText');
+      const rawCond = (typeof STORE_META !== 'undefined' && STORE_META.delivery_conditions) ? String(STORE_META.delivery_conditions).trim() : '';
+      if (condBox && condTxt) {
+        condTxt.textContent = rawCond;
+        condBox.classList.toggle('hidden', !rawCond);
+      }
+      _initMapIfNeeded();
+    };
+
+    window._cmUseCurrentLocation = function () {
+      const st = document.getElementById('cmMapPinStatus');
+      if (!navigator.geolocation) {
+        if (st) st.innerHTML = '<span style="color:#be123c;font-weight:700;">Geolocation is not supported by your browser.</span>';
+        return;
+      }
+      if (st) st.textContent = 'Detecting current GPS location...';
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          await _initMapIfNeeded();
+          _placeMarker(pos.coords.latitude, pos.coords.longitude, true, 'GPS');
+        },
+        () => {
+          if (st) st.innerHTML = '<span style="color:#be123c;font-weight:700;">Location permission denied.</span> Search your address or click on the map to drop the pin.';
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    };
+
+    window._cmSearchMapLocation = async function () {
+      const q = (document.getElementById('cmMapSearchInput')?.value || '').trim();
+      const st = document.getElementById('cmMapPinStatus');
+      if (!q) return;
+      if (st) st.textContent = `Searching "${q}"...`;
+      await _initMapIfNeeded();
+      if (_mapMode === 'google' && window.google && window.google.maps && window.google.maps.Geocoder) {
+        const gc = new window.google.maps.Geocoder();
+        gc.geocode({ address: q }, (results, status) => {
+          if (status === 'OK' && results && results[0]) {
+            const loc = results[0].geometry.location;
+            _placeMarker(loc.lat(), loc.lng(), true, results[0].formatted_address);
+          } else if (st) {
+            st.innerHTML = '<span style="color:#be123c;font-weight:700;">Address not found.</span> Try a nearby landmark or click the map.';
+          }
+        });
+        return;
+      }
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, {
+          headers: { 'Accept': 'application/json' }
+        });
+        const items = await res.json();
+        if (Array.isArray(items) && items.length) {
+          _placeMarker(items[0].lat, items[0].lon, true, (items[0].display_name || '').split(',').slice(0, 2).join(','));
+        } else if (st) {
+          st.innerHTML = '<span style="color:#be123c;font-weight:700;">Location not found.</span> Try a broader city/area or click on the map.';
+        }
+      } catch (_) {
+        if (st) st.innerHTML = '<span style="color:#be123c;font-weight:700;">Search unavailable.</span> Click directly on the map to drop your pin.';
+      }
+    };
+
+    window._cmCollectPhysicalPayload = function () {
+      if (!_activeIsPhysical) return null;
+      const err = (msg, focusId) => {
+        if (typeof showCmError === 'function') showCmError(msg);
+        if (focusId) {
+          const el = document.getElementById(focusId);
+          if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus?.(); }
+        }
+        return false;
+      };
+      const phone = (document.getElementById('cmBuyerPhone')?.value || '').trim();
+      const digits = phone.replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) {
+        return err('Please enter a valid mobile/phone number (7–15 digits) for delivery coordination.', 'cmBuyerPhone');
+      }
+      const ship = {
+        recipient_name: (document.getElementById('cmShipName')?.value || '').trim(),
+        street: (document.getElementById('cmShipStreet')?.value || '').trim(),
+        landmark: (document.getElementById('cmShipLandmark')?.value || '').trim(),
+        city: (document.getElementById('cmShipCity')?.value || '').trim(),
+        state: (document.getElementById('cmShipState')?.value || '').trim(),
+        postal_code: (document.getElementById('cmShipPostal')?.value || '').trim(),
+        country: (document.getElementById('cmShipCountry')?.value || '').trim(),
+      };
+      if (!ship.recipient_name) return err('Please enter Recipient Full Name for delivery.', 'cmShipName');
+      if (!ship.street) return err('Please enter Street / House / Flat No.', 'cmShipStreet');
+      if (!ship.city) return err('Please enter City.', 'cmShipCity');
+      if (!ship.state) return err('Please enter State / Province.', 'cmShipState');
+      if (!ship.postal_code) return err('Please enter Postal / PIN Code.', 'cmShipPostal');
+      if (!ship.country) return err('Please enter Country.', 'cmShipCountry');
+
+      const latRaw = (document.getElementById('cmDeliveryLat')?.value || '').trim();
+      const lngRaw = (document.getElementById('cmDeliveryLng')?.value || '').trim();
+      if (!latRaw || !lngRaw) {
+        return err('Please pinpoint your exact delivery location on the map before continuing to payment.', 'cmDeliveryMap');
+      }
+      return {
+        buyer_phone: phone,
+        shipping_address: ship,
+        delivery_lat: Number(latRaw),
+        delivery_lng: Number(lngRaw),
+        buyer_delivery_note: (document.getElementById('cmBuyerDeliveryNote')?.value || '').trim(),
+      };
+    };
+  })();
   </script>

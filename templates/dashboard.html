@@ -1808,6 +1808,17 @@ body {
                   <button type="button" onclick="saveSfAccountSettings('shipping')" class="px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Local Pickup</button>
                 </div>
               </div>
+              <div class="rounded-2xl p-4 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div>
+                  <div class="font-bold" style="color: #0f172a;">Delivery Conditions &amp; Guidelines (Physical Products)</div>
+                  <div class="text-[11px]" style="color: #475569;">Synced directly with Store Builder. Shown to buyers during physical product checkout and included in order confirmation emails.</div>
+                </div>
+                <textarea id="sfSetDeliveryConditions" rows="3" maxlength="4000" placeholder="Example: Orders dispatch within 2–3 business days. Express delivery takes 4–6 days. Please inspect the parcel upon arrival and report any issue with photos." class="w-full rounded-xl px-3.5 py-2 focus:outline-none resize-y" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+                <div class="flex items-center justify-between gap-2">
+                  <span id="sfSetDeliveryCondStatus" class="text-[11px] font-semibold hidden" style="color: #047857;"></span>
+                  <button type="button" onclick="saveSfDeliveryConditions()" class="ml-auto px-4 py-2 rounded-xl font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">Save Delivery Conditions</button>
+                </div>
+              </div>
             </div>
 
             <!-- Tab 6: Advanced Settings (Plus+) -->
@@ -3136,6 +3147,14 @@ body {
           <div class="sm:col-span-2">
             <label class="block font-bold text-slate-300 mb-1.5">Bio</label>
             <textarea id="sfBio" rows="2" placeholder="Tell buyers what you create..." class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400 resize-none"></textarea>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1.5">Registered Mobile Number <span class="font-normal text-[11px] opacity-75">(for physical order contact)</span></label>
+            <input id="sfRegisteredMobile" type="tel" maxlength="32" placeholder="+91 98765 43210" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-300 mb-1.5">Delivery Conditions &amp; Guidelines <span class="font-normal text-[11px] opacity-75">(shown on physical product checkout &amp; order emails)</span></label>
+            <textarea id="sfDeliveryConditions" rows="3" maxlength="4000" placeholder="Specify dispatch timelines, courier partners, delivery coverage, packaging notes, or return/exchange guidelines..." class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400 resize-y"></textarea>
           </div>
         </div>
 
@@ -8983,6 +9002,16 @@ document.addEventListener("DOMContentLoaded", () => {
         <textarea id="spDescription" rows="3" placeholder="Describe what buyers get..." class="w-full rounded-xl px-3.5 py-2 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none resize-none"></textarea>
       </div>
 
+      <div class="rounded-2xl p-3.5 space-y-1.5" style="background: #f8fafc; border: 1px solid #cbd5e1;">
+        <label class="flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <div class="font-bold text-xs" style="color: #0f172a;">This is a Physical Product (requires delivery address &amp; shipping)</div>
+            <div class="text-[11px]" style="color: #475569;">Buyers must enter phone number, full shipping address, and pinpoint their map location before paying.</div>
+          </div>
+          <input id="spIsPhysical" type="checkbox" class="accent-indigo-600 w-4 h-4 shrink-0">
+        </label>
+      </div>
+
       <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-2.5">
         <label class="flex items-center justify-between cursor-pointer">
           <span class="font-bold text-white">$0 Free Lead Magnet (Email Capture)</span>
@@ -9444,6 +9473,12 @@ function renderStorefrontManager() {
     document.getElementById('sfBannerUrl').value = sfState.store.banner_url || '';
     updateCoverLivePreview('sfBannerUrl', 'sfBannerPreviewWrap', 'sfBannerPreviewImg', 'sfBannerPreviewWarn');
     document.getElementById('sfBio').value = sfState.store.bio || '';
+    const regMobEl = document.getElementById('sfRegisteredMobile');
+    if (regMobEl) regMobEl.value = sfState.store.registered_mobile || '';
+    const delivCondEl = document.getElementById('sfDeliveryConditions');
+    if (delivCondEl) delivCondEl.value = sfState.store.delivery_conditions || '';
+    const setDelivCondEl = document.getElementById('sfSetDeliveryConditions');
+    if (setDelivCondEl && !setDelivCondEl.matches(':focus')) setDelivCondEl.value = sfState.store.delivery_conditions || '';
     document.getElementById('sfIsPublished').checked = Boolean(sfState.store.is_published);
 
     const bTypeEl = document.getElementById('sfBannerMediaType');
@@ -9492,8 +9527,11 @@ function renderStorefrontManager() {
       return `
       <tr class="hover:bg-white/[0.02] transition">
         <td class="py-3 px-3">
-          <div class="font-bold text-white truncate max-w-[220px]">${sfEscape(p.product_title || p.filename)}</div>
-          <div class="text-[10px] font-mono text-slate-400">${sfEscape(p.ext)} • ${sfEscape(p.size_label)}</div>
+          <div class="font-bold text-white truncate max-w-[260px] flex items-center gap-1.5">
+            <span class="truncate">${sfEscape(p.product_title || p.filename)}</span>
+            ${p.is_physical ? `<span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide" style="background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;">Physical</span>` : ''}
+          </div>
+          <div class="text-[10px] font-mono text-slate-400">${sfEscape(p.ext)} • ${sfEscape(p.size_label)}${p.is_physical ? ' • Shipping Required' : ''}</div>
         </td>
         <td class="py-3 px-3 text-slate-300">${sfEscape(p.category || 'General')}</td>
         <td class="py-3 px-3 font-mono font-bold ${p.is_free_lead_magnet ? 'text-emerald-300' : 'text-white'}">${priceLabel}</td>
@@ -10380,11 +10418,15 @@ async function saveStorefrontProfile() {
         banner_media_type: document.getElementById('sfBannerMediaType')?.value || 'image',
         banner_video_url: (document.getElementById('sfBannerVideoUrl')?.value || '').trim(),
         bio: document.getElementById('sfBio').value,
+        registered_mobile: (document.getElementById('sfRegisteredMobile')?.value || '').trim(),
+        delivery_conditions: (document.getElementById('sfDeliveryConditions')?.value || '').trim(),
         is_published: document.getElementById('sfIsPublished').checked
       })
     });
     const data = await _dashSafeJson(res, 'Could not save store settings');
     sfState.store = data.store;
+    const setDelivSync = document.getElementById('sfSetDeliveryConditions');
+    if (setDelivSync && data.store) setDelivSync.value = data.store.delivery_conditions || '';
     renderStorefrontManager();
     statusEl.className = 'text-xs font-semibold text-emerald-400';
     statusEl.textContent = '✓ Storefront saved & synced!';
@@ -10757,6 +10799,8 @@ function openStoreProductModal(fileId) {
   const baseAmt = Number(file.base_price ?? file.price_usd ?? 0);
   const isFree = Boolean(file.is_free_lead_magnet ?? true) || baseAmt <= 0;
   document.getElementById('spIsFree').checked = isFree;
+  const spPhysEl = document.getElementById('spIsPhysical');
+  if (spPhysEl) spPhysEl.checked = Boolean(file.is_physical);
   const currEl = document.getElementById('spCurrency');
   if (currEl) currEl.value = SP_SYMBOLS[pCurr] ? pCurr : 'USD';
   document.getElementById('spPriceUsd').value = isFree ? '0' : (SP_ZERO_DECIMAL.has(pCurr) ? String(Math.round(baseAmt)) : baseAmt.toFixed(2));
@@ -10861,6 +10905,7 @@ async function saveStoreProduct() {
         gallery_images: Array.isArray(window._spGalleryImages) ? window._spGalleryImages.slice(0, 6) : [],
         product_description: document.getElementById('spDescription').value,
         is_free_lead_magnet: isFree,
+        is_physical: Boolean(document.getElementById('spIsPhysical')?.checked),
         price_currency,
         base_price,
         price_usd: price_currency === 'USD' ? base_price : (isFree ? 0 : Math.round((base_price / _getSpRate(price_currency)) * 100) / 100),
@@ -12546,6 +12591,9 @@ async function loadStoreAccountSettings(forceRefresh) {
     setChk('sfSetLocalPickup', s.local_pickup_enabled);
     setVal('sfSetPickupAddress', s.local_pickup_address);
     setVal('sfSetPickupInstructions', s.local_pickup_instructions);
+    if (data.store && typeof data.store.delivery_conditions === 'string') {
+      setVal('sfSetDeliveryConditions', data.store.delivery_conditions);
+    }
     setChk('sfSetPdfStamp', s.pdf_stamping_enabled);
     setChk('sfSetNotifySale', s.notify_on_sale ?? true);
     setChk('sfSetNotifyLow', s.notify_low_inventory);
@@ -12586,6 +12634,7 @@ async function saveSfAccountSettings(section) {
     body.local_pickup_enabled = Boolean(document.getElementById('sfSetLocalPickup')?.checked);
     body.local_pickup_address = document.getElementById('sfSetPickupAddress')?.value || '';
     body.local_pickup_instructions = document.getElementById('sfSetPickupInstructions')?.value || '';
+    body.delivery_conditions = (document.getElementById('sfSetDeliveryConditions')?.value || '').trim();
   } else if (section === 'advanced') {
     body.pdf_stamping_enabled = Boolean(document.getElementById('sfSetPdfStamp')?.checked);
     body.notify_on_sale = Boolean(document.getElementById('sfSetNotifySale')?.checked);
@@ -12611,6 +12660,39 @@ async function saveSfAccountSettings(section) {
     _sfSettingsToast(err.message || 'Could not save settings', true);
   }
 }
+
+async function saveSfDeliveryConditions() {
+  const uid = currentUserId || localStorage.getItem('user_email') || '';
+  const val = (document.getElementById('sfSetDeliveryConditions')?.value || '').trim();
+  const st = document.getElementById('sfSetDeliveryCondStatus');
+  if (st) { st.classList.add('hidden'); }
+  try {
+    const res = await fetch('/api/store/settings/save', {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: uid, delivery_conditions: val })
+    });
+    await _dashSafeJson(res, 'Could not save delivery conditions');
+    if (sfState.store) sfState.store.delivery_conditions = val;
+    const sbEl = document.getElementById('sfDeliveryConditions');
+    if (sbEl) sbEl.value = val;
+    if (st) {
+      st.style.color = '#047857';
+      st.textContent = '✓ Saved & synced with Store Builder!';
+      st.classList.remove('hidden');
+    }
+    _sfSettingsToast('✓ Delivery conditions saved & synced!', false);
+  } catch (err) {
+    if (st) {
+      st.style.color = '#be123c';
+      st.textContent = err.message || 'Save failed';
+      st.classList.remove('hidden');
+    }
+    _sfSettingsToast(err.message || 'Could not save delivery conditions', true);
+  }
+}
+window.saveSfDeliveryConditions = saveSfDeliveryConditions;
 
 function renderSfCheckoutQuestions() {
   const list = document.getElementById('sfCheckoutQuestionsList');

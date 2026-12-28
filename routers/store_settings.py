@@ -257,7 +257,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             profiles = cursor.fetchall() or []
 
             cursor.execute(
-                "SELECT handle, display_name, headline, bio, custom_domain, is_published FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                "SELECT handle, display_name, headline, bio, custom_domain, is_published, registered_mobile, delivery_conditions FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
                 (ident_keys,),
             )
             store_row = cursor.fetchone()
@@ -314,6 +314,10 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         local_pickup_enabled = bool(payload.get("local_pickup_enabled", cur.get("local_pickup_enabled", False)))
         local_pickup_address = str(payload.get("local_pickup_address", cur.get("local_pickup_address") or "")).strip()[:500]
         local_pickup_instructions = str(payload.get("local_pickup_instructions", cur.get("local_pickup_instructions") or "")).strip()[:800]
+        has_delivery_conditions = "delivery_conditions" in payload
+        delivery_conditions_val = str(payload.get("delivery_conditions") or "").strip()[:4000] if has_delivery_conditions else None
+        has_registered_mobile = "registered_mobile" in payload
+        registered_mobile_val = str(payload.get("registered_mobile") or "").strip()[:40] if has_registered_mobile else None
         if not is_plus and "local_pickup_enabled" in payload and local_pickup_enabled:
             require_tier_fn(user_dict, "plus", "Shipping & Local Pickup")
 
@@ -404,6 +408,29 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
                 ),
             )
             saved = dict(cursor.fetchone())
+            saved_store_handle = None
+            if has_delivery_conditions or has_registered_mobile:
+                cursor.execute(
+                    "SELECT handle FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                    (ident_keys,),
+                )
+                sh_row = cursor.fetchone()
+                if sh_row and sh_row.get("handle"):
+                    saved_store_handle = sh_row["handle"]
+                    sets = []
+                    vals = []
+                    if has_delivery_conditions:
+                        sets.append("delivery_conditions = %s")
+                        vals.append(delivery_conditions_val)
+                    if has_registered_mobile:
+                        sets.append("registered_mobile = %s")
+                        vals.append(registered_mobile_val)
+                    sets.append("updated_at = CURRENT_TIMESTAMP")
+                    vals.append(ident_keys)
+                    cursor.execute(
+                        f"UPDATE creator_stores SET {', '.join(sets)} WHERE LOWER(user_id::text) = ANY(%s)",
+                        tuple(vals),
+                    )
             conn.commit()
         except HTTPException:
             conn.rollback()
@@ -414,7 +441,17 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         finally:
             conn.close()
 
-        return {"success": True, "settings": _serialize_settings_row(saved)}
+        if saved_store_handle and "invalidate_store_cache" in deps:
+            try:
+                deps["invalidate_store_cache"](saved_store_handle)
+            except Exception:
+                pass
+
+        return {
+            "success": True,
+            "settings": _serialize_settings_row(saved),
+            "delivery_conditions": delivery_conditions_val if has_delivery_conditions else None,
+        }
 
     # ----------------- Shipping Profiles CRUD (Plus+) -----------------
     @router.get("/api/store/settings/shipping-profiles")

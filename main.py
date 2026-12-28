@@ -2739,6 +2739,18 @@ async def contact_page(request: Request):
 async def dmca_page(request: Request):
     return render_template("dmca.html", request)
 
+@app.get("/storefront-policy", response_class=HTMLResponse)
+async def storefront_policy_page(request: Request):
+    return render_template("storefront_policy.html", request)
+
+@app.get("/physical-product-policy", response_class=HTMLResponse)
+async def physical_product_policy_page(request: Request):
+    return render_template("physical_product_policy.html", request)
+
+@app.get("/shipping-policy", response_class=HTMLResponse)
+async def shipping_policy_page(request: Request):
+    return render_template("shipping_policy.html", request)
+
 @app.get("/sign", response_class=HTMLResponse)
 async def sign_page(request: Request):
     return render_template("sign.html", request)
@@ -5426,7 +5438,8 @@ async def get_drive_files(response: Response, user_id: str, refresh: Optional[st
                            version_label,
                            delivery_access_url,
                            delivery_notes,
-                           sha256_hash
+                           sha256_hash,
+                           COALESCE(is_physical, FALSE) AS is_physical
                     FROM drive_files
                     WHERE LOWER(user_id::text) = ANY(%s)
                     ORDER BY created_at DESC
@@ -5461,6 +5474,7 @@ async def get_drive_files(response: Response, user_id: str, refresh: Optional[st
                     "delivery_access_url": str(f.get("delivery_access_url") or "").strip(),
                     "delivery_notes": str(f.get("delivery_notes") or "").strip(),
                     "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
+                    "is_physical": bool(f.get("is_physical", False)),
                 }
                 for f in files
             ]
@@ -8592,6 +8606,11 @@ def _mark_escrow_session_paid(tx_ref: str, provider_ref: str) -> str:
                 args=(promoted_store_tx, False, None),
                 daemon=True,
             ).start()
+            threading.Thread(
+                target=_send_physical_order_emails_sync,
+                args=(promoted_store_tx,),
+                daemon=True,
+            ).start()
         except Exception as ex:
             print(f"[INVOICE THREAD NOTICE]: {ex}", flush=True)
     return unlock_token
@@ -9964,6 +9983,7 @@ def _init_storefront_db():
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS delivery_access_url TEXT;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS delivery_notes TEXT;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS sha256_hash VARCHAR(64);",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_physical BOOLEAN DEFAULT FALSE;",
             """
             CREATE TABLE IF NOT EXISTS store_coupons (
                 id SERIAL PRIMARY KEY,
@@ -10024,6 +10044,8 @@ def _init_storefront_db():
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS meta_pixel_id VARCHAR(64);",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS ga4_measurement_id VARCHAR(64);",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS tiktok_pixel_id VARCHAR(64);",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS registered_mobile TEXT;",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS delivery_conditions TEXT;",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_creator_stores_custom_domain ON creator_stores (LOWER(custom_domain)) WHERE custom_domain IS NOT NULL AND custom_domain <> '';",
             # Feature: Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro)
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS max_downloads_per_buyer INT DEFAULT 0;",
@@ -10039,6 +10061,15 @@ def _init_storefront_db():
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS ref_code VARCHAR(64);",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS quantity INT DEFAULT 1;",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS cart_items_json TEXT DEFAULT '[]';",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS is_physical BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS buyer_phone TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS shipping_address_json TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_lat DOUBLE PRECISION;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_lng DOUBLE PRECISION;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS google_maps_url TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS buyer_delivery_note TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_conditions_snapshot TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS physical_emails_sent BOOLEAN DEFAULT FALSE;",
             # Feature: Creator Affiliate & Referral Tracking (Pro)
             """
             CREATE TABLE IF NOT EXISTS storefront_affiliates (
@@ -10825,6 +10856,389 @@ def _esc_html(val: Any) -> str:
     )
 
 
+
+def _validate_phone_number(raw_phone: str, required: bool = False) -> str:
+    clean = re.sub(r"\s+", " ", str(raw_phone or "").strip())
+    if not clean:
+        if required:
+            raise HTTPException(status_code=400, detail="Please enter a valid mobile/phone number.")
+        return ""
+    digits = re.sub(r"\D", "", clean)
+    if len(digits) < 7 or len(digits) > 15:
+        raise HTTPException(status_code=400, detail="Phone number must contain between 7 and 15 digits.")
+    if not re.fullmatch(r"[+0-9()\-\s.]{7,30}", clean):
+        raise HTTPException(status_code=400, detail="Phone number contains invalid characters.")
+    return clean[:32]
+
+
+def _validate_physical_delivery_payload(payload: dict) -> dict:
+    buyer_phone = _validate_phone_number(payload.get("buyer_phone") or "", required=True)
+    raw_addr = payload.get("shipping_address") if isinstance(payload.get("shipping_address"), dict) else {}
+    recipient_name = str(raw_addr.get("recipient_name") or payload.get("recipient_name") or "").strip()[:120]
+    street = str(raw_addr.get("street") or "").strip()[:220]
+    landmark = str(raw_addr.get("landmark") or "").strip()[:180]
+    city = str(raw_addr.get("city") or "").strip()[:100]
+    state = str(raw_addr.get("state") or "").strip()[:100]
+    postal_code = str(raw_addr.get("postal_code") or "").strip()[:24]
+    country = str(raw_addr.get("country") or "").strip()[:80]
+
+    missing = []
+    if not recipient_name:
+        missing.append("Recipient Full Name")
+    if not street:
+        missing.append("Street / House / Flat No.")
+    if not city:
+        missing.append("City")
+    if not state:
+        missing.append("State / Province")
+    if not postal_code:
+        missing.append("Postal / PIN Code")
+    if not country:
+        missing.append("Country")
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Complete delivery address required for physical products. Missing: {', '.join(missing)}.",
+        )
+
+    raw_lat = payload.get("delivery_lat")
+    raw_lng = payload.get("delivery_lng")
+    if raw_lat in (None, "") or raw_lng in (None, ""):
+        raise HTTPException(
+            status_code=400,
+            detail="Please pinpoint your exact delivery location on the map before completing checkout.",
+        )
+    try:
+        lat = float(raw_lat)
+        lng = float(raw_lng)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid map coordinates. Please drop the pin again on the map.")
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+        raise HTTPException(status_code=400, detail="Map coordinates are out of valid geographic range.")
+
+    lat = round(lat, 6)
+    lng = round(lng, 6)
+    google_maps_url = f"https://www.google.com/maps?q={lat},{lng}"
+    buyer_note = str(payload.get("buyer_delivery_note") or "").strip()[:1000]
+    addr_obj = {
+        "recipient_name": recipient_name,
+        "street": street,
+        "landmark": landmark,
+        "city": city,
+        "state": state,
+        "postal_code": postal_code,
+        "country": country,
+    }
+    return {
+        "buyer_phone": buyer_phone,
+        "shipping_address": addr_obj,
+        "shipping_address_json": json.dumps(addr_obj),
+        "delivery_lat": lat,
+        "delivery_lng": lng,
+        "google_maps_url": google_maps_url,
+        "buyer_delivery_note": buyer_note,
+    }
+
+
+def _format_shipping_address_text(addr_obj: dict) -> str:
+    if not isinstance(addr_obj, dict):
+        return ""
+    lines = []
+    if addr_obj.get("recipient_name"):
+        lines.append(str(addr_obj["recipient_name"]).strip())
+    if addr_obj.get("street"):
+        lines.append(str(addr_obj["street"]).strip())
+    if addr_obj.get("landmark"):
+        lines.append(str(addr_obj["landmark"]).strip())
+    cs = ", ".join([p for p in [str(addr_obj.get("city") or "").strip(), str(addr_obj.get("state") or "").strip()] if p])
+    pc = str(addr_obj.get("postal_code") or "").strip()
+    if cs and pc:
+        lines.append(f"{cs} - {pc}")
+    elif cs or pc:
+        lines.append(cs or pc)
+    if addr_obj.get("country"):
+        lines.append(str(addr_obj["country"]).strip())
+    return "\n".join(lines)
+
+
+def _send_brevo_email_raw(to_email: str, subject: str, html_content: str, sender_name: str = "Zephyr Storefront", reply_to: str = "") -> bool:
+    brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
+    system_sender = os.getenv("SENDER_EMAIL", "priyamrana069@gmail.com").strip()
+    clean_to = str(to_email or "").strip().lower()
+    if not brevo_api_key or not clean_to or "@" not in clean_to:
+        print(f"[PHYSICAL EMAIL SKIP]: Missing BREVO_API_KEY or invalid recipient ({clean_to})", flush=True)
+        return False
+    payload = {
+        "sender": {"name": str(sender_name or "Zephyr Storefront")[:80], "email": system_sender},
+        "to": [{"email": clean_to}],
+        "replyTo": {"email": (reply_to or system_sender).strip()},
+        "subject": subject[:200],
+        "htmlContent": html_content,
+    }
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "api-key": brevo_api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        print(f"[PHYSICAL EMAIL] Sent '{subject}' to {clean_to} (status {resp.status})", flush=True)
+        return True
+
+
+def _build_physical_order_email_html(order: dict, recipient_role: str) -> str:
+    order_id = _esc_html(order.get("id") or order.get("tx_ref") or "ORDER")
+    tx_ref = _esc_html(order.get("tx_ref") or "")
+    item_title = _esc_html(order.get("item_title") or order.get("product_title") or "Physical Product")
+    item_desc = _esc_html(str(order.get("product_description") or "").strip()[:500])
+    qty = max(1, int(order.get("quantity") or 1))
+    curr = str(order.get("currency") or "USD").upper()
+    amt = float(order.get("amount") or 0.0)
+    total_label = _esc_html("FREE" if amt <= 0 else _format_money_label(amt, curr))
+    buyer_email = _esc_html(order.get("buyer_email") or "")
+    buyer_phone = _esc_html(order.get("buyer_phone") or "Not provided")
+    store_name = _esc_html(order.get("store_name") or "Zephyr Creator Store")
+    store_handle = str(order.get("store_handle") or "").strip().lstrip("@")
+    merchant_mobile = _esc_html(str(order.get("registered_mobile") or "").strip())
+
+    addr_obj = {}
+    try:
+        raw_addr = order.get("shipping_address_json")
+        if isinstance(raw_addr, dict):
+            addr_obj = raw_addr
+        elif raw_addr:
+            addr_obj = json.loads(str(raw_addr))
+    except Exception:
+        addr_obj = {}
+    buyer_name = _esc_html(addr_obj.get("recipient_name") or str(order.get("buyer_email") or "").split("@")[0] or "Customer")
+    addr_html = _esc_html(_format_shipping_address_text(addr_obj)).replace("\n", "<br>") or "Not provided"
+
+    lat = order.get("delivery_lat")
+    lng = order.get("delivery_lng")
+    maps_url = str(order.get("google_maps_url") or "").strip()
+    if not maps_url and lat not in (None, "") and lng not in (None, ""):
+        maps_url = f"https://www.google.com/maps?q={lat},{lng}"
+    coords_label = f"{lat}, {lng}" if lat not in (None, "") and lng not in (None, "") else "Not provided"
+    maps_html = (
+        f"<a href='{_esc_html(maps_url)}' style='color:#4F46E5;font-weight:700;text-decoration:underline;' target='_blank' rel='noopener noreferrer'>Open Pinpoint Location in Google Maps &rarr;</a>"
+        f"<div style='font-size:11px;color:#475569;font-family:monospace;margin-top:4px;'>Lat/Lng: {_esc_html(coords_label)}</div>"
+        if maps_url else f"<span style='color:#64748b;'>{_esc_html(coords_label)}</span>"
+    )
+
+    buyer_note_raw = str(order.get("buyer_delivery_note") or "").strip()
+    buyer_note_html = (
+        f"<div style='background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;margin-top:14px;'>"
+        f"<div style='font-size:11px;font-weight:800;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;'>Buyer Delivery Note</div>"
+        f"<div style='font-size:13px;color:#334155;line-height:1.5;'>{_esc_html(buyer_note_raw).replace(chr(10), '<br>')}</div></div>"
+        if buyer_note_raw else ""
+    )
+
+    cond_raw = str(order.get("delivery_conditions_snapshot") or "").strip()
+    cond_html = (
+        f"<div style='background:#EEF2FF;border:1px solid #C7D2FE;border-radius:12px;padding:12px 14px;margin-top:14px;'>"
+        f"<div style='font-size:11px;font-weight:800;color:#3730A3;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;'>Merchant Delivery Conditions &amp; Guidelines</div>"
+        f"<div style='font-size:13px;color:#1E1B4B;line-height:1.5;'>{_esc_html(cond_raw).replace(chr(10), '<br>')}</div></div>"
+        if cond_raw else ""
+    )
+
+    if recipient_role == "merchant":
+        heading = "New Physical Order Received"
+        sub = f"A buyer just completed payment on <strong>{store_name}</strong>{f' (@{_esc_html(store_handle)})' if store_handle else ''}. Please prepare shipment using the exact delivery address and map pinpoint below."
+        badge = "MERCHANT FULFILLMENT ALERT"
+        buyer_contact_block = f"""
+          <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Buyer Name</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;">{buyer_name}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Buyer Email</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;">{buyer_email}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Buyer Phone</td><td style="padding:6px 0;color:#4F46E5;font-size:12px;font-weight:800;text-align:right;font-family:monospace;">{buyer_phone}</td></tr>
+        """
+        extra_notice = ""
+    else:
+        heading = "Order Confirmed!"
+        sub = f"Thank you for your purchase from <strong>{store_name}</strong>{f' (@{_esc_html(store_handle)})' if store_handle else ''}. Your physical order has been confirmed and sent to the merchant for fulfillment."
+        badge = "BUYER ORDER CONFIRMATION"
+        buyer_contact_block = f"""
+          <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Recipient</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;">{buyer_name}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Phone</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;font-family:monospace;">{buyer_phone}</td></tr>
+          {f'<tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Merchant Contact</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;font-family:monospace;">{merchant_mobile}</td></tr>' if merchant_mobile else ''}
+        """
+        extra_notice = """
+          <div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:14px;padding:14px 16px;margin-top:18px;">
+            <div style="font-size:11px;font-weight:900;color:#92400E;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px;">Shipment, Delivery &amp; Product Support Notice</div>
+            <p style="margin:0;font-size:12.5px;color:#78350F;line-height:1.55;">
+              If you experience any issue with shipment, delivery, or the product received, please email the complete details &mdash; including your order/product note, a description of the issue, clear photos, and any remarks &mdash; to <a href="mailto:priyamrana069@gmail.com" style="color:#92400E;font-weight:900;text-decoration:underline;">priyamrana069@gmail.com</a>.
+            </p>
+          </div>
+        """
+
+    desc_line = f"<div style='font-size:11.5px;color:#64748B;margin-top:3px;'>{item_desc}</div>" if item_desc else ""
+    return f"""
+    <!DOCTYPE html>
+    <html>
+    <body style="margin:0;padding:24px;background:#F6F5FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0E0B2B;">
+      <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:20px;overflow:hidden;box-shadow:0 12px 30px rgba(14,11,43,0.08);">
+        <div style="background:linear-gradient(135deg,#0E0B2B 0%,#1E1B4B 100%);padding:22px 26px;color:#FFFFFF;">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.12em;color:#A5B4FC;text-transform:uppercase;">{badge}</div>
+          <h1 style="margin:6px 0 0;font-size:21px;font-weight:900;color:#FFFFFF;">{heading}</h1>
+          <div style="margin-top:4px;font-size:12px;color:#CBD5E1;font-family:monospace;">Order #{order_id} &bull; Payment Ref: {tx_ref}</div>
+        </div>
+        <div style="padding:24px 26px;">
+          <p style="margin:0 0 18px;font-size:13.5px;color:#334155;line-height:1.6;">{sub}</p>
+
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;padding:14px 16px;">
+            <table style="width:100%;border-collapse:collapse;">
+              <tr>
+                <td style="padding:6px 0;color:#64748B;font-size:12px;">Product</td>
+                <td style="padding:6px 0;color:#0F172A;font-size:13px;font-weight:800;text-align:right;">{item_title}{desc_line}</td>
+              </tr>
+              <tr>
+                <td style="padding:6px 0;color:#64748B;font-size:12px;">Quantity</td>
+                <td style="padding:6px 0;color:#0F172A;font-size:12.5px;font-weight:800;text-align:right;font-family:monospace;">&times;{qty}</td>
+              </tr>
+              {buyer_contact_block}
+              <tr>
+                <td style="padding:10px 0 4px;border-top:1px solid #E2E8F0;color:#0F172A;font-size:13px;font-weight:900;">Total Paid</td>
+                <td style="padding:10px 0 4px;border-top:1px solid #E2E8F0;color:#4F46E5;font-size:16px;font-weight:900;text-align:right;font-family:monospace;">{total_label}</td>
+              </tr>
+            </table>
+          </div>
+
+          <div style="background:#FFFFFF;border:1px solid #CBD5E1;border-radius:14px;padding:14px 16px;margin-top:14px;">
+            <div style="font-size:11px;font-weight:800;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Complete Delivery Address</div>
+            <div style="font-size:13px;color:#1E293B;line-height:1.55;">{addr_html}</div>
+            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #CBD5E1;">{maps_html}</div>
+          </div>
+
+          {buyer_note_html}
+          {cond_html}
+          {extra_notice}
+
+          <p style="margin:20px 0 0;font-size:11px;color:#64748B;text-align:center;line-height:1.5;">
+            Sent by Zephyr Storefront &bull; Physical Order Dispatch Notification
+          </p>
+        </div>
+      </div>
+    </body>
+    </html>
+    """
+
+
+def _send_physical_order_emails_sync(tx_ref: str) -> bool:
+    """
+    Atomically claims physical_emails_sent = TRUE on a paid/completed physical order
+    and dispatches BOTH Merchant Email #1 and Buyer Email #2 via Brevo.
+    Safe against duplicate webhook retries and page reloads.
+    """
+    clean_tx = str(tx_ref or "").strip()
+    if not clean_tx:
+        return False
+
+    conn = get_db()
+    cursor = conn.cursor()
+    order = None
+    try:
+        cursor.execute(
+            """
+            UPDATE store_leads_orders
+            SET physical_emails_sent = TRUE
+            WHERE tx_ref = %s
+              AND COALESCE(is_physical, FALSE) = TRUE
+              AND COALESCE(physical_emails_sent, FALSE) = FALSE
+              AND LOWER(COALESCE(status, '')) IN ('paid', 'completed', 'unlocked')
+            RETURNING id, tx_ref, creator_user_id, seller_id, seller_email, store_handle, store_name,
+                      file_id, item_title, buyer_email, amount, currency, quantity,
+                      buyer_phone, shipping_address_json, delivery_lat, delivery_lng,
+                      google_maps_url, buyer_delivery_note, delivery_conditions_snapshot
+            """,
+            (clean_tx,),
+        )
+        claimed = cursor.fetchone()
+        if not claimed:
+            conn.rollback()
+            return False
+        order = dict(claimed)
+        # Enrich with live merchant email, store mobile, and product description
+        try:
+            cursor.execute(
+                """
+                SELECT u.email AS live_seller_email,
+                       cs.registered_mobile,
+                       cs.display_name AS live_store_name,
+                       cs.handle AS live_store_handle,
+                       df.product_title,
+                       df.product_description
+                FROM store_leads_orders o
+                LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+                LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+                LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+                WHERE o.tx_ref = %s
+                LIMIT 1
+                """,
+                (clean_tx,),
+            )
+            extra = cursor.fetchone()
+            if extra:
+                ed = dict(extra)
+                if not order.get("seller_email") and ed.get("live_seller_email"):
+                    order["seller_email"] = ed["live_seller_email"]
+                elif ed.get("live_seller_email"):
+                    order["seller_email"] = ed["live_seller_email"]
+                order["registered_mobile"] = ed.get("registered_mobile") or ""
+                order["store_name"] = order.get("store_name") or ed.get("live_store_name") or "Zephyr Creator Store"
+                order["store_handle"] = order.get("store_handle") or ed.get("live_store_handle") or ""
+                order["product_title"] = ed.get("product_title") or order.get("item_title") or "Physical Product"
+                order["product_description"] = ed.get("product_description") or ""
+        except Exception as enrich_err:
+            print(f"[PHYSICAL EMAIL ENRICH NOTICE]: {enrich_err}", flush=True)
+        conn.commit()
+    except Exception as ex:
+        conn.rollback()
+        print(f"[PHYSICAL EMAIL CLAIM ERROR]: {ex}", flush=True)
+        return False
+    finally:
+        conn.close()
+
+    if not order:
+        return False
+
+    prod_name = str(order.get("item_title") or order.get("product_title") or "Physical Product").strip()
+    order_id = str(order.get("id") or order.get("tx_ref") or "").strip()
+    store_name = str(order.get("store_name") or "Zephyr Creator Store").strip()
+    merchant_email = str(order.get("seller_email") or "").strip().lower()
+    buyer_email = str(order.get("buyer_email") or "").strip().lower()
+
+    sent_merchant = False
+    sent_buyer = False
+    try:
+        if merchant_email and "@" in merchant_email:
+            sent_merchant = _send_brevo_email_raw(
+                to_email=merchant_email,
+                subject=f"New Physical Order Received — {prod_name} (Order #{order_id})",
+                html_content=_build_physical_order_email_html(order, "merchant"),
+                sender_name=f"{store_name} via Zephyr",
+                reply_to=buyer_email,
+            )
+    except Exception as m_err:
+        print(f"[PHYSICAL MERCHANT EMAIL ERROR] tx={clean_tx}: {m_err}", flush=True)
+
+    try:
+        if buyer_email and "@" in buyer_email:
+            sent_buyer = _send_brevo_email_raw(
+                to_email=buyer_email,
+                subject=f"Order Confirmed — {prod_name} (Order #{order_id})",
+                html_content=_build_physical_order_email_html(order, "buyer"),
+                sender_name=store_name,
+                reply_to=merchant_email,
+            )
+    except Exception as b_err:
+        print(f"[PHYSICAL BUYER EMAIL ERROR] tx={clean_tx}: {b_err}", flush=True)
+
+    return bool(sent_merchant or sent_buyer)
+
+
+
 def send_buyer_invoice_email(invoice: dict) -> bool:
     """Dispatches an itemized Aurora Indigo HTML Digital Purchase Bill / Invoice via Brevo."""
     try:
@@ -11043,6 +11457,12 @@ def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_
     claimed_atomic = False
     row = None
     try:
+        cursor.execute("SELECT COALESCE(is_physical, FALSE) AS is_physical FROM store_leads_orders WHERE tx_ref = %s LIMIT 1", (clean_tx,))
+        _phys_chk = cursor.fetchone()
+        if _phys_chk and _phys_chk.get("is_physical"):
+            conn.rollback()
+            conn.close()
+            return _send_physical_order_emails_sync(clean_tx)
         if not force_resend:
             cursor.execute("""
                 UPDATE store_leads_orders
@@ -11521,7 +11941,8 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
                    COALESCE(download_link_expiry_hours, 168) AS download_link_expiry_hours,
                    COALESCE(require_esign_before_download, FALSE) AS require_esign_before_download,
                    esign_license_title,
-                   esign_license_body
+                   esign_license_body,
+                   COALESCE(is_physical, FALSE) AS is_physical
             FROM drive_files
             WHERE LOWER(user_id::text) = ANY(%s)
             ORDER BY sort_order ASC, created_at DESC
@@ -11579,6 +12000,8 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
             "meta_pixel_id": store.get("meta_pixel_id") or "",
             "ga4_measurement_id": store.get("ga4_measurement_id") or "",
             "tiktok_pixel_id": store.get("tiktok_pixel_id") or "",
+            "registered_mobile": store.get("registered_mobile") or "",
+            "delivery_conditions": store.get("delivery_conditions") or "",
             "updated_at": str(store.get("updated_at") or "")[:19],
         }
 
@@ -11628,6 +12051,7 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
                 "require_esign_before_download": bool(f.get("require_esign_before_download", False)),
                 "esign_license_title": str(f.get("esign_license_title") or "").strip(),
                 "esign_license_body": str(f.get("esign_license_body") or "").strip(),
+                "is_physical": bool(f.get("is_physical", False)),
             }
             for f in files
         ],
@@ -11662,6 +12086,10 @@ async def save_store_profile(request: Request, payload: dict):
             print(f"[BANNER AUTO-IMPORT NOTICE]: {_imp_err}", flush=True)
     external_website_url = _sanitize_external_url(payload.get("external_website_url"))
     is_published = bool(payload.get("is_published", False))
+    has_reg_mobile = "registered_mobile" in payload
+    registered_mobile = _validate_phone_number(payload.get("registered_mobile") or "", required=False) if has_reg_mobile else None
+    has_deliv_cond = "delivery_conditions" in payload
+    delivery_conditions = str(payload.get("delivery_conditions") or "").strip()[:4000] if has_deliv_cond else None
 
     banner_media_type = str(payload.get("banner_media_type") or "image").strip().lower()
     if banner_media_type not in ("image", "video"):
@@ -11713,9 +12141,9 @@ async def save_store_profile(request: Request, payload: dict):
             INSERT INTO creator_stores (
                 user_id, handle, display_name, headline, bio,
                 banner_url, banner_media_type, banner_video_url, banner_video_key,
-                external_website_url, is_published, updated_at
+                external_website_url, is_published, registered_mobile, delivery_conditions, updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
             ON CONFLICT (user_id) DO UPDATE SET
                 handle = EXCLUDED.handle,
                 display_name = EXCLUDED.display_name,
@@ -11727,9 +12155,11 @@ async def save_store_profile(request: Request, payload: dict):
                 banner_video_key = EXCLUDED.banner_video_key,
                 external_website_url = EXCLUDED.external_website_url,
                 is_published = EXCLUDED.is_published,
+                registered_mobile = CASE WHEN %s THEN EXCLUDED.registered_mobile ELSE creator_stores.registered_mobile END,
+                delivery_conditions = CASE WHEN %s THEN EXCLUDED.delivery_conditions ELSE creator_stores.delivery_conditions END,
                 updated_at = CURRENT_TIMESTAMP
-            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id
-        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None, external_website_url, is_published))
+            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id, registered_mobile, delivery_conditions
+        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None, external_website_url, is_published, registered_mobile, delivery_conditions, has_reg_mobile, has_deliv_cond))
         saved = cursor.fetchone()
         conn.commit()
     except HTTPException:
@@ -11761,6 +12191,8 @@ async def save_store_profile(request: Request, payload: dict):
             "meta_pixel_id": saved.get("meta_pixel_id") or "",
             "ga4_measurement_id": saved.get("ga4_measurement_id") or "",
             "tiktok_pixel_id": saved.get("tiktok_pixel_id") or "",
+            "registered_mobile": saved.get("registered_mobile") or "",
+            "delivery_conditions": saved.get("delivery_conditions") or "",
         },
         "store_url": f"{base_url}/store/@{saved['handle']}",
     }
@@ -11851,6 +12283,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     require_esign_before_download = bool(payload.get("require_esign_before_download", False))
     esign_license_title = str(payload.get("esign_license_title") or "").strip()[:180]
     esign_license_body = str(payload.get("esign_license_body") or "").strip()[:6000]
+    is_physical = bool(payload.get("is_physical", False))
 
     if max_downloads_per_buyer > 0:
         require_feature(uid, "download_guard", "Download Limit Anti-Piracy Guard")
@@ -11946,13 +12379,15 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 download_link_expiry_hours = %s,
                 require_esign_before_download = %s,
                 esign_license_title = %s,
-                esign_license_body = %s
+                esign_license_body = %s,
+                is_physical = %s
             WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
             cover_image_url, final_gallery_json, price_usd, raw_currency, base_price, is_free, sort_order,
             product_type, platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
             max_downloads_per_buyer, download_link_expiry_hours, require_esign_before_download, esign_license_title, esign_license_body,
+            is_physical,
             file_id, ident_keys
         ))
         conn.commit()
@@ -12008,6 +12443,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             "require_esign_before_download": require_esign_before_download,
             "esign_license_title": esign_license_title,
             "esign_license_body": esign_license_body,
+            "is_physical": is_physical,
         }
     }
 
@@ -12388,6 +12824,7 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
             "paypal_label": "$0.00 USD",
             "paypal_eligible": False,
             "is_free": True,
+            "is_physical": bool(row.get("is_physical", False)),
             "product_type": str(row.get("product_type") or "file").strip().lower(),
             "platform_tags": str(row.get("platform_tags") or "").strip(),
             "version_label": str(row.get("version_label") or "").strip(),
@@ -12438,6 +12875,7 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
         "paypal_label": _format_money_label(paypal_amount, paypal_currency),
         "paypal_eligible": paypal_eligible,
         "is_free": False,
+        "is_physical": bool(row.get("is_physical", False)),
         "product_type": str(row.get("product_type") or "file").strip().lower(),
         "platform_tags": str(row.get("platform_tags") or "").strip(),
         "version_label": str(row.get("version_label") or "").strip(),
@@ -12493,7 +12931,8 @@ async def public_creator_storefront(request: Request, handle: str):
                        COALESCE(product_type, 'file') AS product_type,
                        platform_tags,
                        version_label,
-                       sha256_hash
+                       sha256_hash,
+                       COALESCE(is_physical, FALSE) AS is_physical
                 FROM drive_files
                 WHERE LOWER(user_id::text) = ANY(%s) AND is_listed = TRUE
                 ORDER BY sort_order ASC, created_at DESC
@@ -12663,7 +13102,10 @@ async def public_creator_storefront(request: Request, handle: str):
             "banner_video_url": _resolved_vid_url,
             "logo_url": store.get("brand_logo_url") or "",
             "external_website_url": store.get("external_website_url") or "",
+            "delivery_conditions": store.get("delivery_conditions") or "",
+            "registered_mobile": store.get("registered_mobile") or "",
         },
+        "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
         "pixels": {
             "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
             "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
@@ -12721,7 +13163,8 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                    COALESCE(product_type, 'file') AS product_type,
                    platform_tags,
                    version_label,
-                   sha256_hash
+                   sha256_hash,
+                   COALESCE(is_physical, FALSE) AS is_physical
             FROM drive_files
             WHERE LOWER(user_id::text) = ANY(%s) AND COALESCE(is_listed, FALSE) = TRUE
             ORDER BY sort_order ASC, created_at DESC
@@ -12894,7 +13337,10 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                 "bio": store.get("bio") or "",
                 "logo_url": store.get("brand_logo_url") or "",
                 "external_website_url": store.get("external_website_url") or "",
+                "delivery_conditions": store.get("delivery_conditions") or "",
+                "registered_mobile": store.get("registered_mobile") or "",
             },
+            "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
             "pixels": {
                 "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
                 "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
@@ -13319,7 +13765,8 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                            COALESCE(df.download_link_expiry_hours, 168) AS download_link_expiry_hours,
                            COALESCE(df.require_esign_before_download, FALSE) AS require_esign_before_download,
                            df.esign_license_title, df.esign_license_body,
-                           cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title, u.email AS seller_email
+                           COALESCE(df.is_physical, FALSE) AS is_physical,
+                           cs.handle AS store_handle, cs.display_name AS store_name, cs.delivery_conditions AS store_delivery_conditions, u.brand_title, u.email AS seller_email
                     FROM drive_files df
                     JOIN users u ON u.user_id::text = df.user_id::text
                     LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
@@ -13363,6 +13810,10 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                 elif raw_coupon:
                     coupon_code_used = raw_coupon
 
+                has_phys_free = any(bool(r.get("is_physical", False)) for r in ordered_rows)
+                phys_free_deliv = _validate_physical_delivery_payload(payload) if has_phys_free else None
+                cond_free_snap = (str(file_row.get("store_delivery_conditions") or "").strip()[:4000] or None) if has_phys_free else None
+
                 pricing = _compute_verified_cart_pricing(ordered_rows, qty_map, get_currency_rates_per_usd(), disc_map, [])
                 tx_ref = f"FREE{uuid.uuid4().hex[:8].upper()}"
                 unlock_token = secrets.token_urlsafe(32)
@@ -13388,15 +13839,24 @@ async def store_free_unlock(request: Request, payload: dict, background_tasks: B
                         creator_user_id, seller_id, seller_email, store_handle, store_name,
                         file_id, item_title, buyer_email, gateway, payment_provider,
                         amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
-                        download_expires_at, quantity, cart_items_json
+                        download_expires_at, quantity, cart_items_json,
+                        is_physical, buyer_phone, shipping_address_json, delivery_lat, delivery_lng, google_maps_url, buyer_delivery_note, delivery_conditions_snapshot, physical_emails_sent
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'free', 'free', 0.00, 'USD', %s, %s, %s, 'completed', %s, FALSE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE)
                 """, (
                     creator_uid, creator_uid, seller_email_val,
                     store_handle_val or None, store_name_val,
                     str(primary_file_id), prod_title_val, buyer_email, coupon_code_used or None,
                     tx_ref, unlock_token, bool(coupon), dl_expires_at,
-                    int(pricing["total_qty"]), cart_json
+                    int(pricing["total_qty"]), cart_json,
+                    bool(has_phys_free),
+                    phys_free_deliv["buyer_phone"] if phys_free_deliv else None,
+                    phys_free_deliv["shipping_address_json"] if phys_free_deliv else None,
+                    phys_free_deliv["delivery_lat"] if phys_free_deliv else None,
+                    phys_free_deliv["delivery_lng"] if phys_free_deliv else None,
+                    phys_free_deliv["google_maps_url"] if phys_free_deliv else None,
+                    phys_free_deliv["buyer_delivery_note"] if phys_free_deliv else None,
+                    cond_free_snap
                 ))
                 conn.commit()
                 return {
@@ -13533,13 +13993,15 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
         cursor.execute("""
             SELECT df.id, df.user_id, df.filename, df.product_title, df.price_usd, df.price_currency, df.base_price, df.is_free_lead_magnet,
                    df.download_link_expiry_hours,
+                   COALESCE(df.is_physical, FALSE) AS is_physical,
                    u.email AS creator_email, u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
                    u.payout_method, u.payout_details, u.stripe_payouts_enabled,
                    u.cashfree_active, u.cashfree_vendor_id, u.cashfree_label, u.cashfree_upi, u.cashfree_bank_last4,
                    u.paypal_active, u.paypal_email, u.paypal_payer_id,
                    u.wise_active, u.wise_handle,
                    u.brand_title,
-                   cs.handle AS store_handle, cs.display_name AS store_name
+                   cs.handle AS store_handle, cs.display_name AS store_name,
+                   cs.delivery_conditions AS store_delivery_conditions
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
             LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
@@ -13610,6 +14072,13 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
     finally:
         conn.close()
 
+    has_physical_item = any(bool(r.get("is_physical", False)) for r in ordered_rows)
+    physical_delivery = None
+    delivery_conditions_snap = None
+    if has_physical_item:
+        physical_delivery = _validate_physical_delivery_payload(payload)
+        delivery_conditions_snap = str(row_dict.get("store_delivery_conditions") or "").strip()[:4000] or None
+
     pricing = _compute_verified_cart_pricing(ordered_rows, qty_map, rates, disc_map, verified_bumps)
     _bref_code_val = str(verified_bref["referral_code"]) if verified_bref else None
     _bref_pct_val = float(verified_bref["friend_discount_percent"]) if verified_bref else 0.0
@@ -13624,6 +14093,11 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             "buyer_email": buyer_email,
             "coupon_code": raw_coupon,
             "recovery_token": payload.get("recovery_token") or "",
+            "buyer_phone": payload.get("buyer_phone") or "",
+            "shipping_address": payload.get("shipping_address"),
+            "delivery_lat": payload.get("delivery_lat"),
+            "delivery_lng": payload.get("delivery_lng"),
+            "buyer_delivery_note": payload.get("buyer_delivery_note") or "",
         }, background_tasks)
 
     bump_total_usd = pricing["bump_total_usd"]
@@ -13740,9 +14214,10 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
                 amount, currency, coupon_code, tx_ref, unlock_token, status, coupon_counted, receipt_sent,
                 ref_code, download_expires_at, upsell_items_json, bump_offer_ids_json, upsell_offer_id, recovery_token,
                 quantity, cart_items_json,
-                buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct
+                buyer_referral_code, buyer_referral_discount_usd, buyer_referral_discount_inr, buyer_referral_friend_discount_pct,
+                is_physical, buyer_phone, shipping_address_json, delivery_lat, delivery_lng, google_maps_url, buyer_delivery_note, delivery_conditions_snapshot, physical_emails_sent
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', FALSE, FALSE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE)
             ON CONFLICT (tx_ref) DO NOTHING
         """, (
             row_dict["user_id"], row_dict["user_id"], seller_email_val, store_handle_val, store_name_val,
@@ -13750,7 +14225,15 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             charge_amount, charge_currency, coupon["code"] if coupon else None,
             tx_ref, unlock_token, ref_code_val, dl_expires_at, upsell_items_json, bump_ids_json, pp_offer_id_val, recovery_tok_val,
             int(pricing["total_qty"]), cart_items_json,
-            _bref_code_val, _bref_disc_usd, _bref_disc_inr, _bref_pct_val
+            _bref_code_val, _bref_disc_usd, _bref_disc_inr, _bref_pct_val,
+            bool(has_physical_item),
+            physical_delivery["buyer_phone"] if physical_delivery else None,
+            physical_delivery["shipping_address_json"] if physical_delivery else None,
+            physical_delivery["delivery_lat"] if physical_delivery else None,
+            physical_delivery["delivery_lng"] if physical_delivery else None,
+            physical_delivery["google_maps_url"] if physical_delivery else None,
+            physical_delivery["buyer_delivery_note"] if physical_delivery else None,
+            delivery_conditions_snap
         ))
         conn.commit()
     except Exception:
@@ -13882,10 +14365,13 @@ async def storefront_paid_return_download(
                     base_url = _get_public_base_url(request)
                     email_job = (clean_tx, False, base_url)
 
-                # Safety-net idempotent invoice dispatch (no-op if _mark_escrow_session_paid already sent it)
+                # Safety-net idempotent invoice & physical order email dispatch (no-op if already sent)
                 base_url = _get_public_base_url(request)
                 asyncio.create_task(
                     asyncio.to_thread(_send_invoice_for_tx_sync, *(email_job or (clean_tx, False, base_url)))
+                )
+                asyncio.create_task(
+                    asyncio.to_thread(_send_physical_order_emails_sync, clean_tx)
                 )
 
                 if store_handle:
@@ -15579,7 +16065,8 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
                        COALESCE(is_free_lead_magnet, TRUE) AS is_free_lead_magnet,
                        COALESCE(sort_order, 0) AS sort_order,
                        COALESCE(product_type, 'file') AS product_type,
-                       platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash
+                       platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
+                       COALESCE(is_physical, FALSE) AS is_physical
                 FROM drive_files
                 WHERE LOWER(user_id::text) = ANY(%s)
                 ORDER BY created_at DESC
@@ -15654,6 +16141,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
             "platform_tags": str(f.get("platform_tags") or "").strip(), "version_label": str(f.get("version_label") or "").strip(),
             "delivery_access_url": str(f.get("delivery_access_url") or "").strip(),
             "delivery_notes": str(f.get("delivery_notes") or "").strip(), "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
+            "is_physical": bool(f.get("is_physical", False)),
         }
         for f in file_rows
     ]
