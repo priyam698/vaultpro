@@ -1,3 +1,4 @@
+  <style>.pac-container { z-index: 99999 !important; border-radius: 12px; margin-top: 4px; font-family: inherit; box-shadow: 0 14px 35px rgba(15,23,42,0.18); }</style>
   <!-- Product Checkout Modal -->
   <div id="checkoutModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4">
     <div class="obsidian-panel rounded-3xl max-w-md w-full p-6 space-y-4 border border-white/15 max-h-[92vh] overflow-y-auto">
@@ -186,6 +187,16 @@
       <!-- Post-Purchase Upsell Offer Inside Modal (for free / 100%-promo / inline unlock completions) -->
       <div id="cmPostPurchaseUpsellWrap" class="hidden rounded-2xl border-2 border-violet-300 bg-violet-50/80 p-4 space-y-2.5 text-slate-900"></div>
 
+
+      <!-- Merchant Support Phone (visible whenever merchant saved registered_mobile) -->
+      <div id="cmMerchantSupportWrap" class="hidden rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #1e1b4b;">
+        <a id="cmMerchantSupportTel" href="#" class="inline-flex items-center gap-1.5 font-extrabold hover:underline" style="color: #3730a3;">
+          <span>📞</span>
+          <span>Merchant Support: <span id="cmMerchantSupportNum" class="font-mono"></span></span>
+        </a>
+        <button type="button" id="cmMerchantSupportCopy" onclick="window._cmCopyMerchantPhone(this)" class="px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #c7d2fe; color: #3730a3;">Copy</button>
+      </div>
+
       <!-- Official Trust Badges -->
       <div class="pt-2 border-t border-white/10 flex items-center justify-center gap-1.5 flex-wrap">
         <span class="sf-trust-badge h-5 px-1.5 rounded bg-white flex items-center"><img loading="lazy" decoding="async" src="https://www.paypalobjects.com/webstatic/i/logo/rebrand/ppcom.svg" onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/b/b5/PayPal.svg';" alt="PayPal" class="h-3 w-auto object-contain"></span>
@@ -315,7 +326,7 @@
   <!-- Server Data -->
   <script type="application/json" id="storeProductsJson">{{ products | tojson }}</script>
   <script type="application/json" id="storePayoutJson">{{ payout | tojson }}</script>
-  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'delivery_conditions': (store.delivery_conditions if store is defined and store and store.delivery_conditions is defined else ''), 'google_maps_api_key': (google_maps_api_key if google_maps_api_key is defined else ''), 'referral_info': referral_info if referral_info is defined else {'enabled': False}, 'affiliate_info': affiliate_info if affiliate_info is defined else {'enabled': False, 'cookie_window_days': 30}} | tojson }}</script>
+  <script type="application/json" id="storeMetaJson">{{ {'handle': store.handle, 'is_india_default': is_india_default, 'inr_rate': inr_rate, 'preselect_product': preselect_product, 'unlocked_tx': unlocked_tx, 'delivery_conditions': (store.delivery_conditions if store is defined and store and store.delivery_conditions is defined else ''), 'registered_mobile': (store.registered_mobile if store is defined and store and store.registered_mobile is defined else ''), 'google_maps_api_key': (google_maps_api_key if google_maps_api_key is defined else ''), 'referral_info': referral_info if referral_info is defined else {'enabled': False}, 'affiliate_info': affiliate_info if affiliate_info is defined else {'enabled': False, 'cookie_window_days': 30}} | tojson }}</script>
 
   <script>
     const STORE_PRODUCTS = JSON.parse(document.getElementById('storeProductsJson').textContent || '[]');
@@ -1964,7 +1975,7 @@
       const st = document.getElementById('cmMapPinStatus');
       if (st) {
         const gmUrl = `https://www.google.com/maps?q=${la},${ln}`;
-        st.innerHTML = `<span style="color:#047857;font-weight:700;">✓ Pinned:</span> <code style="font-family:monospace;color:#0f172a;">${la}, ${ln}</code>${label ? ' · ' + String(label).replace(/[<>]/g,'') : ''} · <a href="${gmUrl}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;">Open in Google Maps</a>`;
+        st.innerHTML = `<span style="color:#047857;font-weight:700;">✓ Pinned:</span> <code style="font-family:monospace;color:#0f172a;">${la}, ${ln}</code>${label ? ' · ' + String(label).replace(/[<>]/g,'') : ''} · <a href="${gmUrl}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;">Open pin in Google Maps</a>`;
       }
     }
 
@@ -2033,10 +2044,31 @@
       const defaultCenter = [20.5937, 78.9629];
       const gKey = (typeof STORE_META !== 'undefined' && STORE_META.google_maps_api_key) ? String(STORE_META.google_maps_api_key).trim() : '';
 
+      function _fillEmptyAddressFromComponents(components) {
+        if (!Array.isArray(components)) return;
+        const pick = (...types) => {
+          const hit = components.find(c => Array.isArray(c.types) && types.some(t => c.types.includes(t)));
+          return hit ? String(hit.long_name || '').trim() : '';
+        };
+        const city = pick('locality', 'sublocality_level_1', 'administrative_area_level_2');
+        const state = pick('administrative_area_level_1');
+        const postal = pick('postal_code');
+        const country = pick('country');
+        const fillIfEmpty = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && !String(el.value || '').trim() && val) el.value = val;
+        };
+        fillIfEmpty('cmShipCity', city);
+        fillIfEmpty('cmShipState', state);
+        fillIfEmpty('cmShipPostal', postal);
+        fillIfEmpty('cmShipCountry', country);
+      }
+      window._cmFillEmptyAddrFromGoogle = _fillEmptyAddressFromComponents;
+
       if (gKey) {
         try {
-          if (!(window.google && window.google.maps)) {
-            await _loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(gKey)}`);
+          if (!(window.google && window.google.maps && window.google.maps.places)) {
+            await _loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(gKey)}&libraries=places`);
           }
           _mapMode = 'google';
           _gMap = new window.google.maps.Map(container, {
@@ -2048,6 +2080,20 @@
           _gMap.addListener('click', (e) => {
             if (e && e.latLng) _placeMarker(e.latLng.lat(), e.latLng.lng(), false);
           });
+          const searchInput = document.getElementById('cmMapSearchInput');
+          if (searchInput && window.google.maps.places && window.google.maps.places.Autocomplete) {
+            const ac = new window.google.maps.places.Autocomplete(searchInput, {
+              fields: ['geometry', 'formatted_address', 'address_components', 'name'],
+            });
+            ac.bindTo('bounds', _gMap);
+            ac.addListener('place_changed', () => {
+              const place = ac.getPlace();
+              if (!place || !place.geometry || !place.geometry.location) return;
+              const loc = place.geometry.location;
+              _placeMarker(loc.lat(), loc.lng(), true, place.name || place.formatted_address || '');
+              _fillEmptyAddressFromComponents(place.address_components || []);
+            });
+          }
           return;
         } catch (_) {}
       }
@@ -2074,7 +2120,36 @@
       }
     }
 
+
+    window._cmCopyMerchantPhone = function (btn) {
+      const mob = (typeof STORE_META !== 'undefined' && STORE_META.registered_mobile) ? String(STORE_META.registered_mobile).trim() : '';
+      if (!mob) return;
+      const done = () => {
+        if (btn) { const orig = btn.textContent; btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = orig; }, 1600); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(mob).then(done).catch(() => window.prompt('Merchant Support Number:', mob));
+      } else {
+        window.prompt('Merchant Support Number:', mob);
+      }
+    };
+
+    window._cmSyncMerchantSupportPhone = function () {
+      const wrap = document.getElementById('cmMerchantSupportWrap');
+      const tel = document.getElementById('cmMerchantSupportTel');
+      const num = document.getElementById('cmMerchantSupportNum');
+      if (!wrap || !tel || !num) return;
+      const mob = (typeof STORE_META !== 'undefined' && STORE_META.registered_mobile) ? String(STORE_META.registered_mobile).trim() : '';
+      if (!mob) { wrap.classList.add('hidden'); return; }
+      const cleanTel = mob.replace(/[^+0-9]/g, '');
+      tel.href = cleanTel ? `tel:${cleanTel}` : '#';
+      num.textContent = mob;
+      wrap.classList.remove('hidden');
+    };
+    window._cmSyncMerchantSupportPhone();
+
     window._cmSyncPhysicalUI = function (isPhysical) {
+      if (typeof window._cmSyncMerchantSupportPhone === 'function') window._cmSyncMerchantSupportPhone();
       _activeIsPhysical = Boolean(isPhysical);
       const wrap = document.getElementById('cmPhysicalDeliveryWrap');
       if (!wrap) return;
@@ -2101,7 +2176,22 @@
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
           await _initMapIfNeeded();
-          _placeMarker(pos.coords.latitude, pos.coords.longitude, true, 'GPS');
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          _placeMarker(lat, lng, true, 'GPS');
+          if (_mapMode === 'google' && window.google && window.google.maps && window.google.maps.Geocoder) {
+            try {
+              const gc = new window.google.maps.Geocoder();
+              gc.geocode({ location: { lat, lng } }, (results, status) => {
+                if (status === 'OK' && results && results[0]) {
+                  _placeMarker(lat, lng, false, (results[0].formatted_address || '').split(',').slice(0, 2).join(','));
+                  if (typeof window._cmFillEmptyAddrFromGoogle === 'function') {
+                    window._cmFillEmptyAddrFromGoogle(results[0].address_components || []);
+                  }
+                }
+              });
+            } catch (_) {}
+          }
         },
         () => {
           if (st) st.innerHTML = '<span style="color:#be123c;font-weight:700;">Location permission denied.</span> Search your address or click on the map to drop the pin.';
@@ -2122,6 +2212,9 @@
           if (status === 'OK' && results && results[0]) {
             const loc = results[0].geometry.location;
             _placeMarker(loc.lat(), loc.lng(), true, results[0].formatted_address);
+            if (typeof window._cmFillEmptyAddrFromGoogle === 'function') {
+              window._cmFillEmptyAddrFromGoogle(results[0].address_components || []);
+            }
           } else if (st) {
             st.innerHTML = '<span style="color:#be123c;font-weight:700;">Address not found.</span> Try a nearby landmark or click the map.';
           }

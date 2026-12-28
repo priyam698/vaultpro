@@ -578,10 +578,136 @@
             <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center"><img loading="lazy" src="https://cdn.simpleicons.org/visa/1434CB" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/visa/default.svg';" alt="Visa" class="h-5 w-auto object-contain"></span>
             <span class="sf-trust-badge h-6 px-1.5 rounded-md bg-white flex items-center"><img loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/2/2a/Mastercard-logo.svg" alt="Mastercard" class="h-3.5 w-auto object-contain"></span>
           </div>
+          {% if store.registered_mobile %}
+          <div class="rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+            <a href="tel:{{ store.registered_mobile | replace(' ', '') | replace('-', '') }}" class="inline-flex items-center gap-1.5 font-extrabold hover:underline truncate" style="color: #3730a3;">
+              <span>📞</span><span class="truncate">Support: <span class="font-mono">{{ store.registered_mobile }}</span></span>
+            </a>
+            <button type="button" data-phone="{{ store.registered_mobile }}" onclick="window.pdpCopySupportPhone(this)" class="shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #c7d2fe; color: #3730a3;">Copy</button>
+          </div>
+          {% endif %}
           <div class="text-[10px]" style="color: #64748b;">Sold securely by <strong style="color: #0f172a;">{{ store.display_name }}</strong> (@{{ store.handle }})</div>
         </div>
       </aside>
     </section>
+
+
+    <!-- STRUCTURED E-COMMERCE PRODUCT DETAILS (AMAZON-INSPIRED) -->
+    {% set has_important = product.ingredients or product.directions or product.safety_info or (product.extra_details and product.extra_details|length > 0) %}
+    {% set has_desc_section = product.description or product.specifications %}
+    {% set has_manufacturer = product.manufacturer_note or product.manufacturer_banner_url %}
+    {% set has_shipping_support = product.is_physical or store.delivery_conditions or store.registered_mobile %}
+
+    {% if has_important %}
+    <section id="pdpImportantInfo" class="pdp-card rounded-3xl p-6 sm:p-8 space-y-5">
+      <div class="pb-3" style="border-bottom: 2px solid #e2e8f0;">
+        <h2 class="text-xl font-black tracking-tight" style="color: #0f172a;">Important information</h2>
+      </div>
+      <div class="space-y-5 text-sm leading-relaxed" style="color: #334155;">
+        {% if product.ingredients %}
+        <div class="space-y-1.5">
+          <h3 class="text-sm font-black" style="color: #0f172a;">Ingredients</h3>
+          <p class="whitespace-pre-line">{{ product.ingredients }}</p>
+        </div>
+        {% endif %}
+        {% if product.directions %}
+        <div class="space-y-1.5 {% if product.ingredients %}pt-4{% endif %}" {% if product.ingredients %}style="border-top: 1px solid #e2e8f0;"{% endif %}>
+          <h3 class="text-sm font-black" style="color: #0f172a;">Directions</h3>
+          <p class="whitespace-pre-line">{{ product.directions }}</p>
+        </div>
+        {% endif %}
+        {% if product.safety_info %}
+        <div class="space-y-1.5 {% if product.ingredients or product.directions %}pt-4{% endif %}" {% if product.ingredients or product.directions %}style="border-top: 1px solid #e2e8f0;"{% endif %}>
+          <h3 class="text-sm font-black" style="color: #0f172a;">Safety &amp; Storage Information</h3>
+          <div class="rounded-2xl p-4 whitespace-pre-line" style="background: #fffbeb; border: 1px solid #fde68a; color: #78350f;">{{ product.safety_info }}</div>
+        </div>
+        {% endif %}
+        {% if product.extra_details and product.extra_details|length > 0 %}
+        <div class="space-y-2 {% if product.ingredients or product.directions or product.safety_info %}pt-4{% endif %}" {% if product.ingredients or product.directions or product.safety_info %}style="border-top: 1px solid #e2e8f0;"{% endif %}>
+          <h3 class="text-sm font-black" style="color: #0f172a;">Additional Product Details</h3>
+          <div class="overflow-x-auto rounded-2xl" style="border: 1px solid #e2e8f0;">
+            <table class="w-full text-left text-xs border-collapse">
+              <tbody>
+                {% for row in product.extra_details %}
+                <tr style="border-bottom: 1px solid #e2e8f0;">
+                  <th class="py-2.5 px-4 font-bold w-1/3" style="background: #f8fafc; color: #0f172a;">{{ row.label }}</th>
+                  <td class="py-2.5 px-4" style="color: #334155;">{{ row.value }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if has_desc_section %}
+    <section id="pdpProductDescription" class="pdp-card rounded-3xl p-6 sm:p-8 space-y-5">
+      <div class="pb-3" style="border-bottom: 2px solid #e2e8f0;">
+        <h2 class="text-xl font-black tracking-tight" style="color: #0f172a;">Product description</h2>
+      </div>
+      {% if product.description %}
+      <div class="text-sm leading-relaxed whitespace-pre-line" style="color: #334155;">{{ product.description }}</div>
+      {% endif %}
+      {% if product.specifications %}
+      <div class="space-y-2 {% if product.description %}pt-4{% endif %}" {% if product.description %}style="border-top: 1px solid #e2e8f0;"{% endif %}>
+        <h3 class="text-sm font-black" style="color: #0f172a;">Key Specifications / What&apos;s Included</h3>
+        <div class="rounded-2xl p-4 text-sm leading-relaxed whitespace-pre-line" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;">{{ product.specifications }}</div>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if has_manufacturer %}
+    <section id="pdpFromManufacturer" class="pdp-card rounded-3xl p-6 sm:p-8 space-y-5">
+      <div class="pb-3" style="border-bottom: 2px solid #e2e8f0;">
+        <h2 class="text-xl font-black tracking-tight" style="color: #0f172a;">From the manufacturer</h2>
+      </div>
+      {% if product.manufacturer_banner_url %}
+      <div class="rounded-2xl overflow-hidden" style="border: 1px solid #e2e8f0; background: #f8fafc;">
+        <img loading="lazy" decoding="async" src="{{ product.manufacturer_banner_url }}" alt="{{ product.title }} manufacturer banner" referrerpolicy="no-referrer" class="w-full max-h-[420px] object-contain mx-auto">
+      </div>
+      {% endif %}
+      {% if product.manufacturer_note %}
+      <div class="text-sm leading-relaxed whitespace-pre-line" style="color: #334155;">{{ product.manufacturer_note }}</div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if has_shipping_support %}
+    <section id="pdpShippingSupport" class="pdp-card rounded-3xl p-6 sm:p-8 space-y-4">
+      <div class="pb-3" style="border-bottom: 2px solid #e2e8f0;">
+        <h2 class="text-xl font-black tracking-tight" style="color: #0f172a;">Shipping, Delivery Conditions &amp; Merchant Support</h2>
+      </div>
+      {% if product.is_physical %}
+      <div class="rounded-2xl p-4 text-xs sm:text-sm leading-relaxed" style="background: #fffbeb; border: 1px solid #f59e0b; color: #78350f;">
+        <strong style="color: #92400e;">Physical Product Shipping:</strong> Buyers provide phone number, complete delivery address, and exact map pinpoint during checkout.
+      </div>
+      {% endif %}
+      {% if store.delivery_conditions %}
+      <div class="rounded-2xl p-4 space-y-1.5 text-sm leading-relaxed" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;">
+        <div class="text-xs font-black uppercase tracking-wider" style="color: #0f172a;">Merchant Delivery Conditions &amp; Guidelines</div>
+        <div class="whitespace-pre-line">{{ store.delivery_conditions }}</div>
+      </div>
+      {% endif %}
+      {% if store.registered_mobile %}
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+        <div class="space-y-0.5">
+          <div class="text-xs font-black uppercase tracking-wider" style="color: #3730a3;">Direct Merchant Phone Support</div>
+          <div class="text-xs" style="color: #334155;">Need help before ordering or have a delivery question? Call <strong>{{ store.display_name }}</strong> directly.</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="tel:{{ store.registered_mobile | replace(' ', '') | replace('-', '') }}" class="keep-white px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff !important;">
+            <span>📞</span><span>Merchant Support: <span class="font-mono">{{ store.registered_mobile }}</span></span>
+          </a>
+          <button type="button" data-phone="{{ store.registered_mobile }}" onclick="window.pdpCopySupportPhone(this)" class="px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer" style="background: #ffffff; border: 1px solid #c7d2fe; color: #3730a3;">Copy</button>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
 
     <!-- Bottom Carousel: "More from {Store Name}" -->
     {% if sibling_products and sibling_products|length > 0 %}
@@ -748,6 +874,20 @@
         navigator.clipboard.writeText(url).then(done).catch(function() { window.prompt('Copy product link:', url); });
       } else {
         window.prompt('Copy product link:', url);
+      }
+    };
+
+    window.pdpCopySupportPhone = function(btn) {
+      var phone = btn ? (btn.dataset.phone || '') : '';
+      if (!phone) return;
+      var done = function() {
+        showToast('Merchant support number copied!');
+        if (btn) { var o = btn.textContent; btn.textContent = 'Copied!'; setTimeout(function() { btn.textContent = o; }, 1600); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(phone).then(done).catch(function() { window.prompt('Merchant Support Number:', phone); });
+      } else {
+        window.prompt('Merchant Support Number:', phone);
       }
     };
 

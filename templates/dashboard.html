@@ -708,8 +708,49 @@ body {
       box-shadow: 0 4px 16px -2px rgba(99, 102, 241, 0.65) !important;
     }
   </style>
+
+  <style>
+    @keyframes zephyrPhoneFlash {
+      0%, 100% { border-color: #f59e0b; background-color: #fffbeb; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
+      50% { border-color: #d97706; background-color: #fef3c7; box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18); }
+    }
+    .merchant-phone-notice {
+      background: #fffbeb;
+      border: 1.5px solid #f59e0b;
+      color: #78350f;
+      animation: zephyrPhoneFlash 2.2s ease-in-out infinite;
+      transition: transform 0.18s ease;
+    }
+    .merchant-phone-notice.is-pulsing {
+      animation: zephyrPhoneFlash 0.75s ease-in-out 4;
+      transform: scale(1.01);
+    }
+
+    /* Dedicated Full-Workspace /storefront-manager layout */
+    body.sfm-workspace-mode > header.day-dark-nav:not(#sfmHeaderBar) { display: none !important; }
+    body.sfm-workspace-mode #sfmHeaderBar { display: block !important; }
+    body.sfm-workspace-mode #dashboardMain {
+      max-width: 1600px !important;
+      padding: 16px 20px 32px !important;
+      margin-top: 0 !important;
+    }
+    body.sfm-workspace-mode #dashboardMain > *:not(#storefrontManagerSection) {
+      display: none !important;
+    }
+    body.sfm-workspace-mode #storefrontManagerSection {
+      display: block !important;
+      margin-top: 0 !important;
+    }
+    body.sfm-workspace-mode #sfWorkspaceSidebar {
+      position: sticky;
+      top: 72px;
+      max-height: calc(100vh - 88px);
+      overflow-y: auto;
+    }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme">
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme{% if workspace_mode == 'storefront_manager' %} sfm-workspace-mode{% endif %}">
+  <script>window.__WORKSPACE_MODE__ = "{{ workspace_mode or 'vault' }}";</script>
   {% include '_aurora_bg.html' %}
 
   <div class="site-mountain-backdrop"></div>
@@ -1207,6 +1248,30 @@ body {
 
   </div>
 </div>
+  <!-- DEDICATED STOREFRONT MANAGER SLIM HEADER (shown only on /storefront-manager) -->
+  <header id="sfmHeaderBar" class="hidden day-dark-nav relative z-30 border-b border-white/[0.08] bg-[#0E0B2B]/95 sticky top-0">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <a href="/storefront-manager" class="flex items-center gap-2 shrink-0">
+          <img src="/static/icon-192.png" alt="Zephyr" class="w-7 h-7 object-contain shrink-0">
+          <span class="font-black text-base tracking-tight keep-white text-white whitespace-nowrap">Storefront Manager</span>
+        </a>
+        <span id="sfmTierBadge" class="badge-pro text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">...</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a id="sfmLiveStoreBtn" href="#" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-bold transition whitespace-nowrap" style="background: rgba(16,185,129,0.18); border: 1px solid rgba(52,211,153,0.45); color: #6ee7b7;">
+          Open Live Store ↗
+        </a>
+        <button type="button" onclick="copyMainStoreLink()" class="px-3 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer whitespace-nowrap" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #f8fafc;">
+          Copy Store Link
+        </button>
+        <a href="/dashboard" class="keep-white inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[11px] font-bold transition whitespace-nowrap" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff !important;">
+          &larr; Back to Vault Drive
+        </a>
+      </div>
+    </div>
+  </header>
+
   <!-- FIXED HEADER NAVBAR -->
   <header class="day-dark-nav relative z-30 border-b border-white/[0.08] bg-[#0E0B2B]/95 sticky top-0 transition-colors duration-200">
     <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
@@ -1233,9 +1298,9 @@ body {
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 <span>Book a Webinar</span>
             </button>
-            <button onclick="switchDashboardTab('storefront', true)" class="btn-storefront text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/25 hover:border-emerald-500/40 cursor-pointer">
+            <a href="/storefront-manager" class="btn-storefront text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/25 hover:border-emerald-500/40 cursor-pointer">
                 <span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span> <span>Storefront</span>
-            </button>
+            </a>
 <button onclick="signOut()" class="btn-signout text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/20 px-3.5 py-1.5 rounded-full transition font-bold">
                 Sign Out
             </button>
@@ -1380,7 +1445,7 @@ body {
         <button type="button" id="dashTabBtnVault" onclick="switchDashboardTab('vault')" class="zp-tab-active keep-white px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow transition cursor-pointer flex items-center gap-1.5">
           📁 Vault Files
         </button>
-        <button type="button" id="dashTabBtnStore" onclick="switchDashboardTab('storefront')" class="px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5">
+        <button type="button" id="dashTabBtnStore" onclick="window.location.href='/storefront-manager'" class="px-4 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer flex items-center gap-1.5">
           <span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
           <span>Storefront Manager</span>
           <span class="zp-tab-fee-pill px-1.5 py-0.5 rounded-full text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">0% FEE</span>
@@ -1473,6 +1538,10 @@ body {
           Complete Setup
         </button>
       </div>
+      <div id="sfSetupCompletePill" class="hidden inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;">
+        <span>✓ Store Setup 100% Complete</span>
+        <button type="button" onclick="this.parentElement.classList.add('hidden'); try{sessionStorage.setItem('sf_100_pill_dismissed','1');}catch(_){}" class="cursor-pointer font-black" style="color: #047857;" aria-label="Dismiss">&times;</button>
+      </div>
 
       <!-- Mobile Sidebar Toggle -->
       <div class="lg:hidden flex items-center justify-between gap-2">
@@ -1515,8 +1584,8 @@ body {
             <div class="sf-nav-row flex items-center gap-1"><button type="button" data-sf-nav="social-links" onclick="switchSfView('social-links')" class="sf-nav-btn flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-left transition"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> <span>Social Media Handles</span></button><button type="button" class="sf-nav-info-btn" data-sf-info="social-links" aria-label="About Social Media Handles" aria-expanded="false" title="What is this &amp; how to use" onclick="window.toggleSfNavInfo(this.dataset.sfInfo, this, event)">i</button></div>
           </div>
           <div class="pt-3" style="border-top: 1px solid #f1f5f9;">
-            <button type="button" onclick="switchDashboardTab('vault', true)" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold cursor-pointer transition" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;">
-              ← Back to Vault
+            <button type="button" onclick="if (window.__WORKSPACE_MODE__ === 'storefront_manager') { window.location.href='/dashboard'; } else { switchDashboardTab('vault', true); }" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold cursor-pointer transition" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;">
+              ← Back to Vault Drive
             </button>
           </div>
         </aside>
@@ -1812,6 +1881,17 @@ body {
                 <div>
                   <div class="font-bold" style="color: #0f172a;">Delivery Conditions &amp; Guidelines (Physical Products)</div>
                   <div class="text-[11px]" style="color: #475569;">Synced directly with Store Builder. Shown to buyers during physical product checkout and included in order confirmation emails.</div>
+                </div>
+                <div class="space-y-1.5 pt-1 pb-2" style="border-bottom: 1px solid #e2e8f0;">
+                  <label for="sfSetRegisteredMobile" class="block font-bold" style="color: #0f172a;">Registered Mobile Number (Merchant Support Phone)</label>
+                  <input id="sfSetRegisteredMobile" type="tel" maxlength="32" placeholder="+91 98765 43210"
+                         onfocus="window._pulseMerchantPhoneNotice('sfSetPhoneNotice')"
+                         oninput="window._pulseMerchantPhoneNotice('sfSetPhoneNotice')"
+                         class="w-full rounded-xl px-3.5 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                  <div id="sfSetPhoneNotice" class="merchant-phone-notice rounded-xl px-3.5 py-2 flex items-start gap-2 text-[11px] font-bold leading-snug">
+                    <span class="text-sm leading-none shrink-0">⚠️</span>
+                    <span>Notice: This phone number will be shown and given to your buyers for additional support and help.</span>
+                  </div>
                 </div>
                 <textarea id="sfSetDeliveryConditions" rows="3" maxlength="4000" placeholder="Example: Orders dispatch within 2–3 business days. Express delivery takes 4–6 days. Please inspect the parcel upon arrival and report any issue with photos." class="w-full rounded-xl px-3.5 py-2 focus:outline-none resize-y" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
                 <div class="flex items-center justify-between gap-2">
@@ -3148,9 +3228,16 @@ body {
             <label class="block font-bold text-slate-300 mb-1.5">Bio</label>
             <textarea id="sfBio" rows="2" placeholder="Tell buyers what you create..." class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400 resize-none"></textarea>
           </div>
-          <div>
-            <label class="block font-bold text-slate-300 mb-1.5">Registered Mobile Number <span class="font-normal text-[11px] opacity-75">(for physical order contact)</span></label>
-            <input id="sfRegisteredMobile" type="tel" maxlength="32" placeholder="+91 98765 43210" class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-indigo-400">
+          <div class="sm:col-span-2 space-y-2">
+            <label for="sfRegisteredMobile" class="block font-bold text-slate-300 mb-1">Registered Mobile Number <span class="font-normal text-[11px] opacity-75">(visible to buyers for support)</span></label>
+            <input id="sfRegisteredMobile" type="tel" maxlength="32" placeholder="+91 98765 43210"
+                   onfocus="window._pulseMerchantPhoneNotice('sfRegPhoneNotice')"
+                   oninput="window._pulseMerchantPhoneNotice('sfRegPhoneNotice')"
+                   class="w-full rounded-xl px-3.5 py-2.5 bg-[#0a0f1d] border border-white/15 text-white focus:outline-none focus:border-amber-400">
+            <div id="sfRegPhoneNotice" class="merchant-phone-notice rounded-xl px-3.5 py-2.5 flex items-start gap-2 text-xs font-bold leading-snug">
+              <span class="text-base leading-none shrink-0">⚠️</span>
+              <span>Notice: This phone number will be shown and given to your buyers for additional support and help.</span>
+            </div>
           </div>
           <div class="sm:col-span-2">
             <label class="block font-bold text-slate-300 mb-1.5">Delivery Conditions &amp; Guidelines <span class="font-normal text-[11px] opacity-75">(shown on physical product checkout &amp; order emails)</span></label>
@@ -3894,6 +3981,8 @@ if (document.readyState === 'loading') {
       if (tb) tb.innerText = `★ ${tier.toUpperCase()}`;
       const tp = document.getElementById("tierPill");
       if (tp) tp.innerText = `${tier.toUpperCase()} Plan`;
+      const sfmTb = document.getElementById("sfmTierBadge");
+      if (sfmTb) sfmTb.innerText = `★ ${tier.toUpperCase()}`;
     }
 
     const SF_NAV_FEATURE_MAP = {
@@ -9098,6 +9187,58 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
       </details>
 
+
+      <!-- Structured E-Commerce Product Details (Optional — Ingredients, Directions & More) -->
+      <details id="spStructuredDetails" class="rounded-2xl p-3.5 space-y-2.5" style="background: #f8fafc; border: 1px solid #cbd5e1;">
+        <summary class="cursor-pointer font-bold text-xs flex items-center justify-between gap-2 select-none" style="color: #0f172a;">
+          <span>📋 Structured Product Details (Optional &mdash; Ingredients, Directions &amp; More)</span>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded-full" style="background: #eef2ff; color: #4338ca;">Optional</span>
+        </summary>
+        <div class="pt-3 space-y-3 text-xs">
+          <div>
+            <label for="spIngredients" class="block font-bold mb-1" style="color: #334155;">Ingredients</label>
+            <textarea id="spIngredients" rows="2" maxlength="5000" placeholder="List ingredients, components, or materials..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none resize-y" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+          </div>
+          <div>
+            <label for="spDirections" class="block font-bold mb-1" style="color: #334155;">Directions / How to Use</label>
+            <textarea id="spDirections" rows="2" maxlength="5000" placeholder="Step-by-step usage or care instructions..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none resize-y" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+          </div>
+          <div>
+            <label for="spSafetyInfo" class="block font-bold mb-1" style="color: #334155;">Safety &amp; Storage Info / Warnings</label>
+            <textarea id="spSafetyInfo" rows="2" maxlength="5000" placeholder="Warnings, allergen notes, storage instructions..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none resize-y" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+          </div>
+          <div>
+            <label for="spSpecifications" class="block font-bold mb-1" style="color: #334155;">Key Specifications / What&apos;s Included</label>
+            <textarea id="spSpecifications" rows="2" maxlength="5000" placeholder="Dimensions, package contents, technical specs..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none resize-y" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+          </div>
+          <div class="space-y-2 pt-2" style="border-top: 1px solid #e2e8f0;">
+            <label for="spManufacturerNote" class="block font-bold" style="color: #334155;">From the Manufacturer / Brand Note</label>
+            <textarea id="spManufacturerNote" rows="2" maxlength="5000" placeholder="Share your brand story, craftsmanship, or quality guarantee..." class="w-full rounded-xl px-3 py-2 text-xs focus:outline-none resize-y" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;"></textarea>
+            <label for="spMfgBannerUrl" class="block font-bold" style="color: #334155;">Manufacturer Banner Image URL (optional)</label>
+            <div class="flex items-center gap-2">
+              <input id="spMfgBannerUrl" type="text"
+                     oninput="onStorefrontUrlInput('spMfgBannerUrl', 'spMfgBannerPreviewWrap', 'spMfgBannerPreviewImg', 'spMfgBannerPreviewWarn')"
+                     onblur="onStorefrontUrlInput('spMfgBannerUrl', 'spMfgBannerPreviewWrap', 'spMfgBannerPreviewImg', 'spMfgBannerPreviewWarn', true)"
+                     placeholder="Paste image URL or upload banner"
+                     class="flex-1 rounded-xl px-3 py-2 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+              <input id="spMfgBannerFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStorefrontMediaFile(this, 'spMfgBannerUrl', 'spMfgBannerUploadBtn', 'spMfgBannerPreviewImg', 'spMfgBannerPreviewWarn')">
+              <button type="button" id="spMfgBannerUploadBtn" onclick="document.getElementById('spMfgBannerFileInput').click()" class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: #4f46e5; color: #ffffff;">Upload</button>
+            </div>
+            <div id="spMfgBannerPreviewWrap" class="hidden rounded-xl overflow-hidden" style="border: 1px solid #cbd5e1; background: #ffffff;">
+              <img id="spMfgBannerPreviewImg" src="" alt="Manufacturer banner preview" referrerpolicy="no-referrer" class="w-full max-h-28 object-contain">
+            </div>
+            <p id="spMfgBannerPreviewWarn" class="hidden text-[11px] font-semibold"></p>
+          </div>
+          <div class="space-y-2 pt-2" style="border-top: 1px solid #e2e8f0;">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold" style="color: #334155;">Custom Additional Details <span class="font-normal opacity-75">(Weight, Shelf Life, Warranty, etc.)</span></span>
+              <button type="button" onclick="window._spAddExtraDetailRow()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">+ Add Detail Row</button>
+            </div>
+            <div id="spExtraDetailsList" class="space-y-1.5"></div>
+          </div>
+        </div>
+      </details>
+
       <!-- Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro) -->
       <details id="spLicenseGuardDetails" class="rounded-2xl p-3.5 space-y-2.5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
         <summary class="cursor-pointer font-bold text-xs flex items-center justify-between gap-2 select-none" style="color: #0f172a;">
@@ -9475,6 +9616,8 @@ function renderStorefrontManager() {
     document.getElementById('sfBio').value = sfState.store.bio || '';
     const regMobEl = document.getElementById('sfRegisteredMobile');
     if (regMobEl) regMobEl.value = sfState.store.registered_mobile || '';
+    const setRegMobEl = document.getElementById('sfSetRegisteredMobile');
+    if (setRegMobEl && !setRegMobEl.matches(':focus')) setRegMobEl.value = sfState.store.registered_mobile || '';
     const delivCondEl = document.getElementById('sfDeliveryConditions');
     if (delivCondEl) delivCondEl.value = sfState.store.delivery_conditions || '';
     const setDelivCondEl = document.getElementById('sfSetDeliveryConditions');
@@ -9504,6 +9647,8 @@ function renderStorefrontManager() {
     liveBtn.classList.remove('hidden');
     document.getElementById('quickViewLiveStoreBtn').href = storeUrl;
     document.getElementById('quickStoreLinkBar').classList.remove('hidden');
+    const sfmLive = document.getElementById('sfmLiveStoreBtn');
+    if (sfmLive) { sfmLive.href = storeUrl; sfmLive.classList.remove('hidden'); }
   } else {
     setBannerMediaMode('image', true);
   }
@@ -10427,6 +10572,8 @@ async function saveStorefrontProfile() {
     sfState.store = data.store;
     const setDelivSync = document.getElementById('sfSetDeliveryConditions');
     if (setDelivSync && data.store) setDelivSync.value = data.store.delivery_conditions || '';
+    const setMobSync = document.getElementById('sfSetRegisteredMobile');
+    if (setMobSync && data.store) setMobSync.value = data.store.registered_mobile || '';
     renderStorefrontManager();
     statusEl.className = 'text-xs font-semibold text-emerald-400';
     statusEl.textContent = '✓ Storefront saved & synced!';
@@ -10779,6 +10926,30 @@ function updateSpCurrencyHint() {
   }
 }
 
+
+window._spExtraDetails = [];
+window._spRenderExtraDetails = function() {
+  const box = document.getElementById('spExtraDetailsList');
+  if (!box) return;
+  if (!Array.isArray(window._spExtraDetails) || !window._spExtraDetails.length) {
+    box.innerHTML = `<div class="text-[11px]" style="color: #64748b;">No custom details added yet. Click "+ Add Detail Row" for Weight, Shelf Life, Warranty, Material, etc.</div>`;
+    return;
+  }
+  box.innerHTML = window._spExtraDetails.map((r, i) => `
+    <div class="flex items-center gap-1.5">
+      <input type="text" maxlength="80" value="${sfEscape(r.label || '')}" oninput="window._spExtraDetails[${i}].label = this.value" placeholder="Label (e.g. Weight)" class="w-2/5 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+      <input type="text" maxlength="500" value="${sfEscape(r.value || '')}" oninput="window._spExtraDetails[${i}].value = this.value" placeholder="Value (e.g. 500g)" class="flex-1 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+      <button type="button" onclick="window._spExtraDetails.splice(${i}, 1); window._spRenderExtraDetails();" class="px-2 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer" style="background: #ffe4e6; color: #be123c;" aria-label="Remove row">✕</button>
+    </div>
+  `).join('');
+};
+window._spAddExtraDetailRow = function() {
+  if (!Array.isArray(window._spExtraDetails)) window._spExtraDetails = [];
+  if (window._spExtraDetails.length >= 25) return;
+  window._spExtraDetails.push({ label: '', value: '' });
+  window._spRenderExtraDetails();
+};
+
 function openStoreProductModal(fileId) {
   const file = (sfState.products || []).find(p => p.id === fileId) || (allFiles || []).find(f => f.id === fileId);
   if (!file) return;
@@ -10801,6 +10972,20 @@ function openStoreProductModal(fileId) {
   document.getElementById('spIsFree').checked = isFree;
   const spPhysEl = document.getElementById('spIsPhysical');
   if (spPhysEl) spPhysEl.checked = Boolean(file.is_physical);
+  const setSpV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  setSpV('spIngredients', file.ingredients);
+  setSpV('spDirections', file.directions);
+  setSpV('spSafetyInfo', file.safety_info);
+  setSpV('spSpecifications', file.specifications);
+  setSpV('spManufacturerNote', file.manufacturer_note);
+  setSpV('spMfgBannerUrl', file.manufacturer_banner_url);
+  updateCoverLivePreview('spMfgBannerUrl', 'spMfgBannerPreviewWrap', 'spMfgBannerPreviewImg', 'spMfgBannerPreviewWarn');
+  window._spExtraDetails = Array.isArray(file.extra_details) ? file.extra_details.map(x => ({ label: x.label || '', value: x.value || '' })) : [];
+  window._spRenderExtraDetails();
+  const structDet = document.getElementById('spStructuredDetails');
+  if (structDet) {
+    structDet.open = Boolean(file.ingredients || file.directions || file.safety_info || file.specifications || file.manufacturer_note || file.manufacturer_banner_url || window._spExtraDetails.length);
+  }
   const currEl = document.getElementById('spCurrency');
   if (currEl) currEl.value = SP_SYMBOLS[pCurr] ? pCurr : 'USD';
   document.getElementById('spPriceUsd').value = isFree ? '0' : (SP_ZERO_DECIMAL.has(pCurr) ? String(Math.round(baseAmt)) : baseAmt.toFixed(2));
@@ -10906,6 +11091,13 @@ async function saveStoreProduct() {
         product_description: document.getElementById('spDescription').value,
         is_free_lead_magnet: isFree,
         is_physical: Boolean(document.getElementById('spIsPhysical')?.checked),
+        ingredients: (document.getElementById('spIngredients')?.value || '').trim(),
+        directions: (document.getElementById('spDirections')?.value || '').trim(),
+        safety_info: (document.getElementById('spSafetyInfo')?.value || '').trim(),
+        specifications: (document.getElementById('spSpecifications')?.value || '').trim(),
+        manufacturer_note: (document.getElementById('spManufacturerNote')?.value || '').trim(),
+        manufacturer_banner_url: (document.getElementById('spMfgBannerUrl')?.value || '').trim(),
+        extra_details: Array.isArray(window._spExtraDetails) ? window._spExtraDetails.filter(x => (x.label || '').trim() && (x.value || '').trim()) : [],
         price_currency,
         base_price,
         price_usd: price_currency === 'USD' ? base_price : (isFree ? 0 : Math.round((base_price / _getSpRate(price_currency)) * 100) / 100),
@@ -11707,7 +11899,17 @@ window.addEventListener('DOMContentLoaded', async () => {
     const tab = (params.get('tab') || '').toLowerCase();
     const openParam = (params.get('open') || '').toLowerCase();
     const hash = (window.location.hash || '').toLowerCase();
-    if (tab === 'storefront') {
+    const viewParam = (params.get('view') || '').toLowerCase();
+    if (window.__WORKSPACE_MODE__ === 'storefront_manager') {
+      if (viewParam) window._activeSfView = viewParam;
+      loadStorefrontManager();
+      if (typeof switchSfView === 'function') switchSfView(window._activeSfView || 'home');
+      if (typeof loadStoreOnboarding === 'function') loadStoreOnboarding();
+      if (typeof loadStoreAccountSettings === 'function') loadStoreAccountSettings();
+      if (params.get('setup') === '1') {
+        setTimeout(() => { if (typeof openSfOnboardingWizard === 'function') openSfOnboardingWizard(); }, 350);
+      }
+    } else if (tab === 'storefront' || hash === '#storefront') {
       switchDashboardTab('storefront', true);
       if (params.get('setup') === '1') {
         setTimeout(() => { if (typeof openSfOnboardingWizard === 'function') openSfOnboardingWizard(); }, 350);
@@ -12116,7 +12318,14 @@ async function loadStoreOnboarding(forceRefresh) {
     const pctEl = document.getElementById('sfBannerPct');
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (bar) { bar.style.width = `${pct}%`; bar.style.transition = 'width 0.35s ease'; }
-    if (banner) banner.classList.toggle('hidden', data.checklist_dismissed && pct >= 100);
+    const pill100 = document.getElementById('sfSetupCompletePill');
+    const hideBanner = pct >= 100 || Boolean(data.checklist_dismissed);
+    if (banner) banner.classList.toggle('hidden', hideBanner);
+    if (pill100) {
+      let pillDismissed = false;
+      try { pillDismissed = sessionStorage.getItem('sf_100_pill_dismissed') === '1'; } catch (_) {}
+      pill100.classList.toggle('hidden', !(pct >= 100 && !pillDismissed));
+    }
 
     const card = document.getElementById('sfChecklistCard');
     if (card) card.classList.toggle('hidden', Boolean(data.checklist_dismissed));
@@ -12594,6 +12803,9 @@ async function loadStoreAccountSettings(forceRefresh) {
     if (data.store && typeof data.store.delivery_conditions === 'string') {
       setVal('sfSetDeliveryConditions', data.store.delivery_conditions);
     }
+    if (data.store && typeof data.store.registered_mobile === 'string') {
+      setVal('sfSetRegisteredMobile', data.store.registered_mobile);
+    }
     setChk('sfSetPdfStamp', s.pdf_stamping_enabled);
     setChk('sfSetNotifySale', s.notify_on_sale ?? true);
     setChk('sfSetNotifyLow', s.notify_low_inventory);
@@ -12635,6 +12847,7 @@ async function saveSfAccountSettings(section) {
     body.local_pickup_address = document.getElementById('sfSetPickupAddress')?.value || '';
     body.local_pickup_instructions = document.getElementById('sfSetPickupInstructions')?.value || '';
     body.delivery_conditions = (document.getElementById('sfSetDeliveryConditions')?.value || '').trim();
+    body.registered_mobile = (document.getElementById('sfSetRegisteredMobile')?.value || '').trim();
   } else if (section === 'advanced') {
     body.pdf_stamping_enabled = Boolean(document.getElementById('sfSetPdfStamp')?.checked);
     body.notify_on_sale = Boolean(document.getElementById('sfSetNotifySale')?.checked);
@@ -12661,9 +12874,18 @@ async function saveSfAccountSettings(section) {
   }
 }
 
+window._pulseMerchantPhoneNotice = function(noticeId) {
+  const el = document.getElementById(noticeId);
+  if (!el) return;
+  el.classList.remove('is-pulsing');
+  void el.offsetWidth;
+  el.classList.add('is-pulsing');
+};
+
 async function saveSfDeliveryConditions() {
   const uid = currentUserId || localStorage.getItem('user_email') || '';
   const val = (document.getElementById('sfSetDeliveryConditions')?.value || '').trim();
+  const mob = (document.getElementById('sfSetRegisteredMobile')?.value || '').trim();
   const st = document.getElementById('sfSetDeliveryCondStatus');
   if (st) { st.classList.add('hidden'); }
   try {
@@ -12671,12 +12893,17 @@ async function saveSfDeliveryConditions() {
       method: 'POST',
       credentials: 'include',
       headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ user_id: uid, delivery_conditions: val })
+      body: JSON.stringify({ user_id: uid, delivery_conditions: val, registered_mobile: mob })
     });
     await _dashSafeJson(res, 'Could not save delivery conditions');
-    if (sfState.store) sfState.store.delivery_conditions = val;
+    if (sfState.store) {
+      sfState.store.delivery_conditions = val;
+      sfState.store.registered_mobile = mob;
+    }
     const sbEl = document.getElementById('sfDeliveryConditions');
     if (sbEl) sbEl.value = val;
+    const sbMobEl = document.getElementById('sfRegisteredMobile');
+    if (sbMobEl) sbMobEl.value = mob;
     if (st) {
       st.style.color = '#047857';
       st.textContent = '✓ Saved & synced with Store Builder!';

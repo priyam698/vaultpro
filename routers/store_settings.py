@@ -451,6 +451,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             "success": True,
             "settings": _serialize_settings_row(saved),
             "delivery_conditions": delivery_conditions_val if has_delivery_conditions else None,
+            "registered_mobile": registered_mobile_val if has_registered_mobile else None,
         }
 
     # ----------------- Shipping Profiles CRUD (Plus+) -----------------

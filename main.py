@@ -2655,7 +2655,39 @@ async def dashboard_page(request: Request):
     return render_template("dashboard.html", request, {
         "supabase_url": SUPABASE_URL, 
         "supabase_anon": SUPABASE_ANON_KEY,
-        "user_email": user_email
+        "user_email": user_email,
+        "workspace_mode": "vault"
+    })
+
+@app.get("/storefront-manager", response_class=HTMLResponse)
+async def storefront_manager_page(request: Request):
+    user_email = (
+        request.cookies.get("user_email")
+        or request.cookies.get("email")
+        or request.cookies.get("zephyr_email")
+        or request.cookies.get("auth_email")
+        or ""
+    ).strip()
+    if not user_email and hasattr(request, "session"):
+        try:
+            user_email = str(request.session.get("user_email") or "").strip()
+        except Exception:
+            user_email = ""
+    auth_header = (request.headers.get("authorization") or "").strip()
+    has_token_cookie = bool(
+        (request.cookies.get("sb-access-token") or "").strip()
+        or (request.cookies.get("access_token") or "").strip()
+        or (request.cookies.get("zephyr_token") or "").strip()
+        or (request.cookies.get("sb_access_token") or "").strip()
+    )
+    if not user_email and not auth_header.lower().startswith("bearer ") and not has_token_cookie:
+        return RedirectResponse(url="/auth?next=/storefront-manager", status_code=302)
+
+    return render_template("dashboard.html", request, {
+        "supabase_url": SUPABASE_URL,
+        "supabase_anon": SUPABASE_ANON_KEY,
+        "user_email": user_email,
+        "workspace_mode": "storefront_manager"
     })
 
 @app.get("/auth", response_class=HTMLResponse)
@@ -5439,7 +5471,10 @@ async def get_drive_files(response: Response, user_id: str, refresh: Optional[st
                            delivery_access_url,
                            delivery_notes,
                            sha256_hash,
-                           COALESCE(is_physical, FALSE) AS is_physical
+                           COALESCE(is_physical, FALSE) AS is_physical,
+                           ingredients, directions, safety_info, specifications,
+                           manufacturer_note, manufacturer_banner_url,
+                           COALESCE(extra_details_json, '[]') AS extra_details_json
                     FROM drive_files
                     WHERE LOWER(user_id::text) = ANY(%s)
                     ORDER BY created_at DESC
@@ -5475,6 +5510,13 @@ async def get_drive_files(response: Response, user_id: str, refresh: Optional[st
                     "delivery_notes": str(f.get("delivery_notes") or "").strip(),
                     "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
                     "is_physical": bool(f.get("is_physical", False)),
+                    "ingredients": str(f.get("ingredients") or ""),
+                    "directions": str(f.get("directions") or ""),
+                    "safety_info": str(f.get("safety_info") or ""),
+                    "specifications": str(f.get("specifications") or ""),
+                    "manufacturer_note": str(f.get("manufacturer_note") or ""),
+                    "manufacturer_banner_url": str(f.get("manufacturer_banner_url") or ""),
+                    "extra_details": _parse_extra_details(f.get("extra_details_json")),
                 }
                 for f in files
             ]
@@ -9984,6 +10026,13 @@ def _init_storefront_db():
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS delivery_notes TEXT;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS sha256_hash VARCHAR(64);",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_physical BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS ingredients TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS directions TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS safety_info TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS specifications TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS manufacturer_note TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS manufacturer_banner_url TEXT;",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS extra_details_json TEXT DEFAULT '[]';",
             """
             CREATE TABLE IF NOT EXISTS store_coupons (
                 id SERIAL PRIMARY KEY,
@@ -10857,6 +10906,31 @@ def _esc_html(val: Any) -> str:
 
 
 
+
+def _parse_extra_details(raw, max_items: int = 25) -> list:
+    items = []
+    if isinstance(raw, list):
+        src = raw
+    elif raw:
+        try:
+            parsed = json.loads(str(raw))
+            src = parsed if isinstance(parsed, list) else []
+        except Exception:
+            src = []
+    else:
+        src = []
+    for entry in src:
+        if not isinstance(entry, dict):
+            continue
+        lbl = str(entry.get("label") or entry.get("key") or "").strip()[:80]
+        val = str(entry.get("value") or "").strip()[:500]
+        if lbl and val:
+            items.append({"label": lbl, "value": val})
+        if len(items) >= max_items:
+            break
+    return items
+
+
 def _validate_phone_number(raw_phone: str, required: bool = False) -> str:
     clean = re.sub(r"\s+", " ", str(raw_phone or "").strip())
     if not clean:
@@ -11062,13 +11136,17 @@ def _build_physical_order_email_html(order: dict, recipient_role: str) -> str:
         buyer_contact_block = f"""
           <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Recipient</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;">{buyer_name}</td></tr>
           <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Phone</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;font-family:monospace;">{buyer_phone}</td></tr>
-          {f'<tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Merchant Contact</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;font-family:monospace;">{merchant_mobile}</td></tr>' if merchant_mobile else ''}
+          {f'<tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Merchant Support Phone</td><td style="padding:6px 0;color:#4F46E5;font-size:12px;font-weight:800;text-align:right;font-family:monospace;"><a href="tel:{merchant_mobile}" style="color:#4F46E5;text-decoration:none;">{merchant_mobile}</a></td></tr>' if merchant_mobile else ''}
         """
-        extra_notice = """
+        merchant_phone_line = (
+            f"For quick order support, you may also call the merchant directly at <a href='tel:{merchant_mobile}' style='color:#92400E;font-weight:900;text-decoration:underline;'>{merchant_mobile}</a>. "
+            if merchant_mobile else ""
+        )
+        extra_notice = f"""
           <div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:14px;padding:14px 16px;margin-top:18px;">
             <div style="font-size:11px;font-weight:900;color:#92400E;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px;">Shipment, Delivery &amp; Product Support Notice</div>
             <p style="margin:0;font-size:12.5px;color:#78350F;line-height:1.55;">
-              If you experience any issue with shipment, delivery, or the product received, please email the complete details &mdash; including your order/product note, a description of the issue, clear photos, and any remarks &mdash; to <a href="mailto:priyamrana069@gmail.com" style="color:#92400E;font-weight:900;text-decoration:underline;">priyamrana069@gmail.com</a>.
+              {merchant_phone_line}If you experience any issue with shipment, delivery, or the product received, please email the complete details &mdash; including your order/product note, a description of the issue, clear photos, and any remarks &mdash; to <a href="mailto:priyamrana069@gmail.com" style="color:#92400E;font-weight:900;text-decoration:underline;">priyamrana069@gmail.com</a>.
             </p>
           </div>
         """
@@ -11942,7 +12020,10 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
                    COALESCE(require_esign_before_download, FALSE) AS require_esign_before_download,
                    esign_license_title,
                    esign_license_body,
-                   COALESCE(is_physical, FALSE) AS is_physical
+                   COALESCE(is_physical, FALSE) AS is_physical,
+                   ingredients, directions, safety_info, specifications,
+                   manufacturer_note, manufacturer_banner_url,
+                   COALESCE(extra_details_json, '[]') AS extra_details_json
             FROM drive_files
             WHERE LOWER(user_id::text) = ANY(%s)
             ORDER BY sort_order ASC, created_at DESC
@@ -12052,6 +12133,13 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
                 "esign_license_title": str(f.get("esign_license_title") or "").strip(),
                 "esign_license_body": str(f.get("esign_license_body") or "").strip(),
                 "is_physical": bool(f.get("is_physical", False)),
+                "ingredients": str(f.get("ingredients") or ""),
+                "directions": str(f.get("directions") or ""),
+                "safety_info": str(f.get("safety_info") or ""),
+                "specifications": str(f.get("specifications") or ""),
+                "manufacturer_note": str(f.get("manufacturer_note") or ""),
+                "manufacturer_banner_url": str(f.get("manufacturer_banner_url") or ""),
+                "extra_details": _parse_extra_details(f.get("extra_details_json")),
             }
             for f in files
         ],
@@ -12284,6 +12372,21 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     esign_license_title = str(payload.get("esign_license_title") or "").strip()[:180]
     esign_license_body = str(payload.get("esign_license_body") or "").strip()[:6000]
     is_physical = bool(payload.get("is_physical", False))
+    ingredients = str(payload.get("ingredients") or "").strip()[:5000]
+    directions = str(payload.get("directions") or "").strip()[:5000]
+    safety_info = str(payload.get("safety_info") or "").strip()[:5000]
+    specifications = str(payload.get("specifications") or "").strip()[:5000]
+    manufacturer_note = str(payload.get("manufacturer_note") or "").strip()[:5000]
+    manufacturer_banner_url = _sanitize_external_url(payload.get("manufacturer_banner_url"))
+    if manufacturer_banner_url and not _is_zephyr_hosted_url(manufacturer_banner_url):
+        try:
+            _mimp = await asyncio.to_thread(import_external_image_to_r2, uid, manufacturer_banner_url)
+            if _mimp and _mimp.get("url"):
+                manufacturer_banner_url = _mimp["url"]
+        except Exception as _mimp_err:
+            print(f"[MFG BANNER AUTO-IMPORT NOTICE]: {_mimp_err}", flush=True)
+    extra_details_list = _parse_extra_details(payload.get("extra_details"), max_items=25)
+    extra_details_json = json.dumps(extra_details_list)
 
     if max_downloads_per_buyer > 0:
         require_feature(uid, "download_guard", "Download Limit Anti-Piracy Guard")
@@ -12380,7 +12483,14 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 require_esign_before_download = %s,
                 esign_license_title = %s,
                 esign_license_body = %s,
-                is_physical = %s
+                is_physical = %s,
+                ingredients = %s,
+                directions = %s,
+                safety_info = %s,
+                specifications = %s,
+                manufacturer_note = %s,
+                manufacturer_banner_url = %s,
+                extra_details_json = %s
             WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
@@ -12388,6 +12498,8 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             product_type, platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
             max_downloads_per_buyer, download_link_expiry_hours, require_esign_before_download, esign_license_title, esign_license_body,
             is_physical,
+            ingredients, directions, safety_info, specifications,
+            manufacturer_note, manufacturer_banner_url, extra_details_json,
             file_id, ident_keys
         ))
         conn.commit()
@@ -12444,6 +12556,13 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             "esign_license_title": esign_license_title,
             "esign_license_body": esign_license_body,
             "is_physical": is_physical,
+            "ingredients": ingredients,
+            "directions": directions,
+            "safety_info": safety_info,
+            "specifications": specifications,
+            "manufacturer_note": manufacturer_note,
+            "manufacturer_banner_url": manufacturer_banner_url,
+            "extra_details": extra_details_list,
         }
     }
 
@@ -12825,6 +12944,13 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
             "paypal_eligible": False,
             "is_free": True,
             "is_physical": bool(row.get("is_physical", False)),
+            "ingredients": str(row.get("ingredients") or "").strip(),
+            "directions": str(row.get("directions") or "").strip(),
+            "safety_info": str(row.get("safety_info") or "").strip(),
+            "specifications": str(row.get("specifications") or "").strip(),
+            "manufacturer_note": str(row.get("manufacturer_note") or "").strip(),
+            "manufacturer_banner_url": str(row.get("manufacturer_banner_url") or "").strip(),
+            "extra_details": _parse_extra_details(row.get("extra_details_json")),
             "product_type": str(row.get("product_type") or "file").strip().lower(),
             "platform_tags": str(row.get("platform_tags") or "").strip(),
             "version_label": str(row.get("version_label") or "").strip(),
@@ -12876,6 +13002,13 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
         "paypal_eligible": paypal_eligible,
         "is_free": False,
         "is_physical": bool(row.get("is_physical", False)),
+        "ingredients": str(row.get("ingredients") or "").strip(),
+        "directions": str(row.get("directions") or "").strip(),
+        "safety_info": str(row.get("safety_info") or "").strip(),
+        "specifications": str(row.get("specifications") or "").strip(),
+        "manufacturer_note": str(row.get("manufacturer_note") or "").strip(),
+        "manufacturer_banner_url": str(row.get("manufacturer_banner_url") or "").strip(),
+        "extra_details": _parse_extra_details(row.get("extra_details_json")),
         "product_type": str(row.get("product_type") or "file").strip().lower(),
         "platform_tags": str(row.get("platform_tags") or "").strip(),
         "version_label": str(row.get("version_label") or "").strip(),
@@ -12932,7 +13065,10 @@ async def public_creator_storefront(request: Request, handle: str):
                        platform_tags,
                        version_label,
                        sha256_hash,
-                       COALESCE(is_physical, FALSE) AS is_physical
+                       COALESCE(is_physical, FALSE) AS is_physical,
+                       ingredients, directions, safety_info, specifications,
+                       manufacturer_note, manufacturer_banner_url,
+                       COALESCE(extra_details_json, '[]') AS extra_details_json
                 FROM drive_files
                 WHERE LOWER(user_id::text) = ANY(%s) AND is_listed = TRUE
                 ORDER BY sort_order ASC, created_at DESC
@@ -12966,6 +13102,7 @@ async def public_creator_storefront(request: Request, handle: str):
             "inr_rate": inr_rate,
             "unlocked_tx": None,
             "preselect_product": "",
+            "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
         })
 
     store = bundle["store"]
@@ -13164,7 +13301,10 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                    platform_tags,
                    version_label,
                    sha256_hash,
-                   COALESCE(is_physical, FALSE) AS is_physical
+                   COALESCE(is_physical, FALSE) AS is_physical,
+                   ingredients, directions, safety_info, specifications,
+                   manufacturer_note, manufacturer_banner_url,
+                   COALESCE(extra_details_json, '[]') AS extra_details_json
             FROM drive_files
             WHERE LOWER(user_id::text) = ANY(%s) AND COALESCE(is_listed, FALSE) = TRUE
             ORDER BY sort_order ASC, created_at DESC
@@ -13440,7 +13580,7 @@ async def embed_store_product(request: Request, file_id: str):
         cursor = conn.cursor()
         try:
             cursor.execute("""
-                SELECT df.*, cs.handle AS store_handle, cs.display_name AS store_name,
+                SELECT df.*, cs.handle AS store_handle, cs.display_name AS store_name, cs.registered_mobile AS store_registered_mobile, cs.delivery_conditions AS store_delivery_conditions,
                        u.tier, u.plan_price, u.subscription_end_at, u.storage_quota_bytes,
                        u.brand_title, u.brand_logo_url, u.brand_accent_color,
                        u.payout_method, u.payout_details, u.stripe_payouts_enabled,
@@ -13500,6 +13640,9 @@ async def embed_store_product(request: Request, file_id: str):
         "logo_url": row_dict.get("brand_logo_url") or "",
         "accent_color": row_dict.get("brand_accent_color") or "#6366f1",
         "payout": payout,
+        "registered_mobile": str(row_dict.get("store_registered_mobile") or "").strip(),
+        "delivery_conditions": str(row_dict.get("store_delivery_conditions") or "").strip(),
+        "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
         "hide_zephyr_badge": tier == "pro",
         "is_india_default": is_india_default,
         "inr_rate": inr_rate,
@@ -16066,7 +16209,10 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
                        COALESCE(sort_order, 0) AS sort_order,
                        COALESCE(product_type, 'file') AS product_type,
                        platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
-                       COALESCE(is_physical, FALSE) AS is_physical
+                       COALESCE(is_physical, FALSE) AS is_physical,
+                       ingredients, directions, safety_info, specifications,
+                       manufacturer_note, manufacturer_banner_url,
+                       COALESCE(extra_details_json, '[]') AS extra_details_json
                 FROM drive_files
                 WHERE LOWER(user_id::text) = ANY(%s)
                 ORDER BY created_at DESC
@@ -16142,6 +16288,13 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
             "delivery_access_url": str(f.get("delivery_access_url") or "").strip(),
             "delivery_notes": str(f.get("delivery_notes") or "").strip(), "sha256_hash": str(f.get("sha256_hash") or "").strip().lower(),
             "is_physical": bool(f.get("is_physical", False)),
+            "ingredients": str(f.get("ingredients") or ""),
+            "directions": str(f.get("directions") or ""),
+            "safety_info": str(f.get("safety_info") or ""),
+            "specifications": str(f.get("specifications") or ""),
+            "manufacturer_note": str(f.get("manufacturer_note") or ""),
+            "manufacturer_banner_url": str(f.get("manufacturer_banner_url") or ""),
+            "extra_details": _parse_extra_details(f.get("extra_details_json")),
         }
         for f in file_rows
     ]

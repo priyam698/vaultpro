@@ -620,6 +620,14 @@
               <button type="button" onclick="copyStoreLink()" class="sf-secondary-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-sans font-semibold transition cursor-pointer">
                 Share Store
               </button>
+              {% if store.registered_mobile %}
+              <div class="inline-flex items-center rounded-xl overflow-hidden shadow-sm" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                <a href="tel:{{ store.registered_mobile | replace(' ', '') | replace('-', '') }}" class="px-3 py-1.5 font-sans font-extrabold inline-flex items-center gap-1.5 hover:underline" style="color: #3730a3;" title="Call Merchant Support">
+                  <span>📞</span><span>Merchant Support: <span class="font-mono">{{ store.registered_mobile }}</span></span>
+                </a>
+                <button type="button" data-phone="{{ store.registered_mobile }}" onclick="copyTextWithToast(this.dataset.phone, 'Support phone copied!')" class="px-2.5 py-1.5 text-[10px] font-bold cursor-pointer" style="border-left: 1px solid #c7d2fe; background: #ffffff; color: #3730a3;" title="Copy Support Number">Copy</button>
+              </div>
+              {% endif %}
             </div>
           </div>
         </div>
