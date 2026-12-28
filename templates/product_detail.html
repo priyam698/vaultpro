@@ -22,13 +22,18 @@
   <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
   <link rel="preconnect" href="https://www.paypalobjects.com" crossorigin>
   <link rel="preconnect" href="https://cashfreelogo.cashfree.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
     :root {
       --brand-accent: {{ accent_color or '#4f46e5' }};
     }
     body {
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    h1, h2, h3 {
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    body {
       background-color: #F6F5FF;
       color: #0f172a;
       overflow-x: hidden;
@@ -62,9 +67,11 @@
     .sf-currency-switcher button {
       color: #cbd5e1 !important;
     }
+    .sf-currency-switcher { border-radius: 9999px !important; }
+    .sf-currency-switcher button { border-radius: 9999px !important; }
     .sf-currency-switcher button.sf-curr-active {
-      background: #10b981 !important;
-      color: #052e16 !important;
+      background: #ffffff !important;
+      color: #0b0f1d !important;
     }
     .pdp-thumb-btn {
       border: 2px solid #e2e8f0;
@@ -207,8 +214,8 @@
   {% else %}
 
   <!-- Dark Midnight-Indigo Store Top Navbar -->
-  <header class="day-dark-nav relative z-30 sticky top-0" style="background: #0E0B2B; border-bottom: 1px solid rgba(255,255,255,0.10);">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+  <header class="day-dark-nav relative z-30 sticky top-0" style="background: rgba(10, 12, 22, 0.88); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-bottom: 1px solid rgba(255,255,255,0.09);">
+    <div class="max-w-[1360px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
         <a href="/store/@{{ store.handle }}" class="flex items-center gap-2.5 min-w-0">
           {% if store.logo_url %}
@@ -247,7 +254,7 @@
     </div>
   </header>
 
-  <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+  <main class="relative z-10 flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
     <!-- Breadcrumbs -->
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs font-semibold" style="color: #64748b;">
       <a href="/store/@{{ store.handle }}" class="hover:underline" style="color: #4f46e5;">{{ store.display_name }}</a>

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
   <link rel="preconnect" href="https://www.paypalobjects.com" crossorigin>
   <link rel="preconnect" href="https://cashfreelogo.cashfree.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
     :root {
       --brand-accent: {{ accent_color or '#6366f1' }};
@@ -313,6 +313,7 @@
     }
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf13">
+  <link rel="stylesheet" href="/static/storefront-theme.css?v=flagship1">
   <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
   <!-- Pro Creator Conversion Pixels (Server-Validated & XSS-Safe) -->
@@ -372,7 +373,7 @@
   {% endif %}
   {% endif %}
 </head>
-<body class="min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white light-theme">
+<body class="sf-flagship-store min-h-screen flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white light-theme">
   {% include '_aurora_bg.html' %}
   <div class="store-backdrop"></div>
 
@@ -391,45 +392,45 @@
   </main>
   {% else %}
 
-  <!-- Top Storefront Bar -->
-  <header class="day-dark-nav relative z-20 border-b border-white/10 bg-[#05070d]/70 backdrop-blur-xl sticky top-0">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+  <!-- Seamless Floating Glass Navbar -->
+  <header id="sfFloatingHeader" class="sf-floating-nav day-dark-nav">
+    <div class="sf-flagship-container h-16 flex items-center justify-between gap-3">
       <a href="/store/@{{ store.handle }}" class="flex items-center gap-2.5 min-w-0">
         {% if store.logo_url %}
-        <div class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 p-1 flex items-center justify-center overflow-hidden shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-white/10 border border-white/20 p-1 flex items-center justify-center overflow-hidden shrink-0">
           <img fetchpriority="high" decoding="async" src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
-          <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="hidden w-8 h-8 object-contain shrink-0">
+          <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="hidden w-7 h-7 object-contain shrink-0">
         </div>
         {% else %}
         <img loading="lazy" decoding="async" src="/static/icon-192.png" alt="Zephyr" class="w-8 h-8 object-contain shrink-0">
         {% endif %}
         <div class="min-w-0">
-          <div class="font-extrabold text-sm text-white truncate">{{ store.display_name }}</div>
-          <div class="truncate" style="font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em; color: rgba(226, 232, 240, 0.78); line-height: 1.3;">@{{ store.handle }}</div>
+          <div class="sf-nav-brand-title font-extrabold text-sm truncate">{{ store.display_name }}</div>
+          <div class="sf-nav-handle truncate" style="font-size: 12px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.25;">@{{ store.handle }}</div>
         </div>
       </a>
 
-      <!-- Region / Currency Switcher + Wishlist & Cart -->
+      <!-- Sleek Pill Cluster: Currency Switcher + Wishlist + Cart + Website -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <div class="sf-currency-switcher inline-flex items-center rounded-xl bg-white/5 border border-white/10 p-0.5 text-[10px] sm:text-[11px] font-bold">
-          <button type="button" id="currBtnInr" onclick="setBuyerRegion('IN')" class="px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer">
+        <div class="sf-currency-switcher inline-flex items-center p-0.5 text-[10px] sm:text-[11px] font-bold">
+          <button type="button" id="currBtnInr" onclick="setBuyerRegion('IN')" class="px-2 sm:px-3 py-1 transition cursor-pointer">
             IN · ₹ INR
           </button>
-          <button type="button" id="currBtnUsd" onclick="setBuyerRegion('GLOBAL')" class="px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer">
+          <button type="button" id="currBtnUsd" onclick="setBuyerRegion('GLOBAL')" class="px-2 sm:px-3 py-1 transition cursor-pointer">
             Global · $ USD
           </button>
         </div>
-        <button type="button" onclick="openWishlistDrawer()" aria-label="Open Wishlist" title="Saved Wishlist" class="relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer">
+        <button type="button" onclick="openWishlistDrawer()" aria-label="Open Wishlist" title="Saved Wishlist" class="sf-nav-pill-btn relative inline-flex items-center justify-center w-9 h-9 cursor-pointer">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-          <span id="sfWishlistBadge" class="hidden keep-white absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#e11d48;color:#ffffff !important;">0</span>
+          <span id="sfWishlistBadge" class="hidden keep-white absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#e11d48;color:#ffffff !important;">0</span>
         </button>
-        <button type="button" onclick="openCartDrawer()" aria-label="Open Cart" title="Shopping Cart" class="relative inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition cursor-pointer">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+        <button type="button" onclick="openCartDrawer()" aria-label="Open Cart" title="Shopping Cart" class="sf-nav-pill-btn relative inline-flex items-center gap-1.5 px-3 h-9 text-xs font-bold cursor-pointer">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
           <span class="hidden sm:inline">Cart</span>
-          <span id="sfCartBadge" class="hidden keep-white min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#4f46e5;color:#ffffff !important;">0</span>
+          <span id="sfCartBadge" class="hidden keep-white min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center" style="background:#6366f1;color:#ffffff !important;">0</span>
         </button>
-{% if store.external_website_url %}
-        <a href="{{ store.external_website_url }}" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 transition">
+        {% if store.external_website_url %}
+        <a href="{{ store.external_website_url }}" target="_blank" rel="noopener noreferrer" class="sf-nav-pill-btn hidden md:inline-flex items-center gap-1 px-3.5 h-9 text-xs font-semibold">
           Website ↗
         </a>
         {% endif %}
@@ -437,7 +438,114 @@
     </div>
   </header>
 
-  <main class="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+  {% set has_physical_drop = products | selectattr('is_physical') | list | length > 0 %}
+  {% set has_digital_drop = products | rejectattr('is_physical') | list | length > 0 %}
+
+  <!-- FULL-BLEED CINEMATIC UPPER HERO (EDGE-TO-EDGE VIDEO & BANNER) -->
+  <section class="sf-flagship-hero" aria-label="{{ store.display_name }} Hero">
+    <!-- Animated Dark Luxury Mesh Fallback (always underneath media for instant visual richness) -->
+    <div class="sf-hero-mesh" aria-hidden="true"></div>
+
+    {% if store.banner_media_type == 'video' and store.banner_video_url %}
+      <video id="sfHeroVideo" src="{{ store.banner_video_url }}" autoplay muted loop playsinline preload="metadata" {% if store.banner_url %}poster="{{ store.banner_url }}"{% endif %} class="sf-hero-media" onerror="this.style.display='none'; var img=document.getElementById('sfHeroFallbackImg'); if(img) img.classList.remove('hidden');"></video>
+      {% if store.banner_url %}
+      <img id="sfHeroFallbackImg" loading="lazy" decoding="async" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="hidden sf-hero-media" onerror="this.style.display='none';">
+      {% endif %}
+    {% elif store.banner_url %}
+      <img fetchpriority="high" decoding="async" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="sf-hero-media" onerror="this.style.display='none';">
+    {% endif %}
+
+    <!-- Multi-Stop Cinematic Scrim Overlay -->
+    <div class="sf-flagship-scrim" aria-hidden="true"></div>
+
+    <!-- Bottom-Aligned Hero Content Grid -->
+    <div class="sf-hero-inner">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-7">
+        <!-- Left Column: Brand Identity & Primary CTAs -->
+        <div class="space-y-4 min-w-0 max-w-2xl">
+          <div class="flex items-center gap-3.5">
+            <div class="sf-hero-avatar">
+              {% if store.logo_url %}
+                <img loading="eager" decoding="async" src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain p-1.5 rounded-[16px]" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
+                <span class="hidden text-2xl font-black keep-white" style="color:#ffffff !important;">{{ store.display_name[:1]|upper }}</span>
+              {% else %}
+                <span class="text-2xl font-black keep-white" style="color:#ffffff !important;">{{ store.display_name[:1]|upper }}</span>
+              {% endif %}
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="sf-hero-glass-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wide">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                0% Fee Direct Store
+              </span>
+              {% if store.store_country_name %}
+              <span class="sf-hero-glass-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-semibold">
+                {{ store.store_country_name }}
+              </span>
+              {% endif %}
+            </div>
+          </div>
+
+          <h1 class="sf-hero-title keep-white">{{ store.display_name }}</h1>
+
+          {% if store.headline %}
+            <p class="sf-hero-headline keep-white">{{ store.headline }}</p>
+          {% endif %}
+          {% if store.bio %}
+            <p class="sf-hero-bio keep-white line-clamp-3">{{ store.bio }}</p>
+          {% endif %}
+
+          <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            <a href="#sfCollectionStart" onclick="event.preventDefault(); var el=document.getElementById('sfCollectionStart'); if(el) el.scrollIntoView({behavior:'smooth', block:'start'});" class="sf-hero-cta-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-[13px] font-extrabold tracking-tight">
+              <span>Explore Collection</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+            {% if store.registered_mobile %}
+            <div class="sf-hero-glass-btn inline-flex items-center rounded-full overflow-hidden">
+              <a href="tel:{{ store.registered_mobile | replace(' ', '') | replace('-', '') }}" class="px-4 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 keep-white" style="color:#ffffff !important;" title="Call Merchant Support">
+                <span aria-hidden="true">📞</span>
+                <span>Support: <span class="font-mono">{{ store.registered_mobile }}</span></span>
+              </a>
+              <button type="button" data-phone="{{ store.registered_mobile }}" onclick="copyTextWithToast(this.dataset.phone, 'Support phone copied!')" class="px-3 py-2.5 text-[10.5px] font-bold cursor-pointer keep-white" style="border-left: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.08); color:#ffffff !important;" title="Copy Support Number">Copy</button>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Right Column: Floating Glass Action Cluster -->
+        <div class="flex flex-col lg:items-end gap-3 shrink-0">
+          <div class="flex flex-wrap items-center lg:justify-end gap-2">
+            {% if store.banner_media_type == 'video' and store.banner_video_url %}
+            <button type="button" id="sfHeroVideoMuteBtn" onclick="toggleHeroBannerVideoMute()" class="sf-hero-glass-btn keep-white px-3.5 py-2 rounded-full text-[11.5px] font-bold cursor-pointer">
+              🔇 Muted
+            </button>
+            {% endif %}
+            {% if referral_info and referral_info.show_storefront_widget %}
+            <button type="button" onclick="openReferEarnModal()" class="sf-hero-glass-btn keep-white px-3.5 py-2 rounded-full text-[11.5px] font-bold cursor-pointer">
+              &#127873; Refer &amp; Earn
+            </button>
+            {% endif %}
+            <button type="button" onclick="copyStoreLink()" class="sf-hero-glass-btn keep-white px-3.5 py-2 rounded-full text-[11.5px] font-semibold cursor-pointer">
+              Share Store
+            </button>
+            <span class="sf-hero-glass-pill px-3.5 py-2 rounded-full text-[11px] font-mono font-bold">
+              {{ products|length }} Drop{{ '' if products|length == 1 else 's' }}{% if has_physical_drop and has_digital_drop %} · Physical &amp; Digital{% elif has_physical_drop %} · Physical{% elif has_digital_drop %} · Digital{% endif %}
+            </span>
+          </div>
+          {% if social_links and social_links|length > 0 %}
+          <div class="flex flex-wrap items-center lg:justify-end gap-2" aria-label="Creator social links">
+            {% for sl in social_links %}
+            <a href="{{ sl.url }}" target="_blank" rel="noopener noreferrer" title="{{ sl.label }}" aria-label="{{ sl.label }}" class="sf-hero-glass-btn w-9 h-9 rounded-full inline-flex items-center justify-center keep-white" style="color: #ffffff !important;">
+              {{ sl.svg | safe }}
+            </a>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="sf-flagship-container relative z-10 flex-1 py-8 sm:py-10 space-y-8">
 
     {% if unlocked_tx %}
     <div class="sf-unlocked-banner obsidian-panel rounded-3xl p-5 sm:p-6 border border-emerald-500/40 bg-emerald-500/10 space-y-4">
@@ -557,114 +665,55 @@
     </div>
     {% endif %}
 
-    <!-- Creator Profile Hero (ONLY avatar overlaps banner edge; all text sits cleanly below banner) -->
-    <section class="obsidian-panel rounded-3xl overflow-hidden">
-      <div class="sf-hero-banner h-32 sm:h-44 relative cover-fallback overflow-hidden">
-        {% if store.banner_media_type == 'video' and store.banner_video_url %}
-          <video id="sfHeroVideo" src="{{ store.banner_video_url }}" autoplay muted loop playsinline preload="metadata" {% if store.banner_url %}poster="{{ store.banner_url }}"{% endif %} class="relative z-[2] w-full h-full object-cover opacity-95" onerror="this.style.display='none'; var img=document.getElementById('sfHeroFallbackImg'); if(img) img.classList.remove('hidden');"></video>
-          {% if store.banner_url %}
-          <img id="sfHeroFallbackImg" loading="lazy" decoding="async" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="hidden relative z-[2] w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
-          {% endif %}
-          <button type="button" id="sfHeroVideoMuteBtn" onclick="toggleHeroBannerVideoMute()" class="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full text-[11px] font-bold shadow-md cursor-pointer transition" style="background: rgba(255,255,255,0.92); color: #0f172a; border: 1px solid #cbd5e1;">
-            🔇 Muted
+    <!-- Filters, Sort & Search -->
+    <div id="sfCollectionStart" class="scroll-mt-24">
+      <div class="sf-toolbar flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="sf-no-scrollbar flex items-center gap-2 overflow-x-auto py-0.5">
+          <button type="button" data-cat="ALL" onclick="filterCategory('ALL')" class="cat-pill cat-pill-active px-4 py-1.5 rounded-full text-xs font-bold border border-white/10 bg-white/5 text-slate-200 whitespace-nowrap transition cursor-pointer">
+            All ({{ products|length }})
           </button>
-        {% elif store.banner_url %}
-          <img fetchpriority="high" decoding="async" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="relative z-[2] w-full h-full object-cover opacity-90" onerror="this.style.display='none';">
-        {% endif %}
-        <div class="sf-banner-scrim absolute inset-0 z-[3] pointer-events-none bg-gradient-to-t from-[#090c16] via-[#090c16]/35 to-transparent"></div>
-      </div>
-      <div class="px-6 sm:px-8 pb-7 relative">
-        <!-- Overlapping Avatar Only -->
-        <div class="-mt-10 mb-3 relative z-10 w-20 h-20 rounded-2xl sf-avatar-ring bg-[#0b1120] border-4 border-[#090c16] shadow-2xl p-2 flex items-center justify-center overflow-hidden shrink-0">
-          {% if store.logo_url %}
-            <img loading="lazy" decoding="async" src="{{ store.logo_url }}" alt="{{ store.display_name }}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-xl" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');">
-            <span class="hidden text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
-          {% else %}
-            <span class="text-2xl font-black text-white">{{ store.display_name[:1]|upper }}</span>
-          {% endif %}
+          {% for cat in categories %}
+          <button type="button" data-cat="{{ cat }}" onclick="filterCategory(this.dataset.cat)" class="cat-pill px-4 py-1.5 rounded-full text-xs font-bold border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition cursor-pointer">
+            {{ cat }}
+          </button>
+          {% endfor %}
         </div>
-
-        <!-- Store Identity & Actions (cleanly INSIDE card body below banner) -->
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div class="space-y-1.5 min-w-0">
-            <div class="flex flex-wrap items-center gap-2.5">
-              <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight">{{ store.display_name }}</h1>
-              <span class="sf-zero-fee-badge px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
-                0% Fee Direct Store
-              </span>
-            </div>
-            {% if store.headline %}
-              <p class="text-sm font-semibold text-slate-200">{{ store.headline }}</p>
-            {% endif %}
-            {% if store.bio %}
-              <p class="text-xs text-slate-400 max-w-2xl leading-relaxed">{{ store.bio }}</p>
-            {% endif %}
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto shrink-0">
+          <div class="relative">
+            <label for="storeSortSelect" class="sr-only">Sort products</label>
+            <select id="storeSortSelect" onchange="sortStoreProducts(this.value)" class="sf-sort-select w-full sm:w-auto">
+              <option value="featured">Sort: Featured</option>
+              <option value="newest">Sort: Newest</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+            </select>
           </div>
-          <div class="flex flex-col sm:items-end gap-2.5 shrink-0">
-            {% if social_links and social_links|length > 0 %}
-            <div class="flex flex-wrap items-center sm:justify-end gap-1.5" aria-label="Creator social links">
-              {% for sl in social_links %}
-              <a href="{{ sl.url }}" target="_blank" rel="noopener noreferrer" title="{{ sl.label }}" aria-label="{{ sl.label }}" class="w-8 h-8 rounded-xl inline-flex items-center justify-center transition hover:-translate-y-0.5 shadow-sm" style="background: #f8fafc; border: 1px solid #cbd5e1; color: {{ sl.color }};">
-                {{ sl.svg | safe }}
-              </a>
-              {% endfor %}
-            </div>
-            {% endif %}
-            <div class="flex items-center gap-2 text-[11px] font-mono text-slate-400">
-              <span class="sf-count-pill px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">{{ products|length }} digital drop{{ '' if products|length == 1 else 's' }}</span>
-              {% if referral_info and referral_info.show_storefront_widget %}
-              <button type="button" onclick="openReferEarnModal()" class="px-3 py-1.5 rounded-xl font-sans font-bold transition cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
-                &#127873; Refer &amp; Earn
-              </button>
-              {% endif %}
-              <button type="button" onclick="copyStoreLink()" class="sf-secondary-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-sans font-semibold transition cursor-pointer">
-                Share Store
-              </button>
-              {% if store.registered_mobile %}
-              <div class="inline-flex items-center rounded-xl overflow-hidden shadow-sm" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-                <a href="tel:{{ store.registered_mobile | replace(' ', '') | replace('-', '') }}" class="px-3 py-1.5 font-sans font-extrabold inline-flex items-center gap-1.5 hover:underline" style="color: #3730a3;" title="Call Merchant Support">
-                  <span>📞</span><span>Merchant Support: <span class="font-mono">{{ store.registered_mobile }}</span></span>
-                </a>
-                <button type="button" data-phone="{{ store.registered_mobile }}" onclick="copyTextWithToast(this.dataset.phone, 'Support phone copied!')" class="px-2.5 py-1.5 text-[10px] font-bold cursor-pointer" style="border-left: 1px solid #c7d2fe; background: #ffffff; color: #3730a3;" title="Copy Support Number">Copy</button>
-              </div>
-              {% endif %}
-            </div>
+          <div class="relative w-full sm:w-64 lg:w-72">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="storeSearchInput" oninput="applyFiltersDebounced(); toggleSearchClearBtn();" placeholder="Search collection..." class="sf-search-pill w-full bg-white/5 border border-white/10 text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
+            <button type="button" id="storeSearchClearBtn" onclick="clearStoreSearch()" aria-label="Clear search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-bold text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-pointer">×</button>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- Filters & Search -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-2 overflow-x-auto pb-1">
-        <button type="button" data-cat="ALL" onclick="filterCategory('ALL')" class="cat-pill cat-pill-active px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/10 bg-white/5 text-slate-200 whitespace-nowrap transition cursor-pointer">
-          All ({{ products|length }})
-        </button>
-        {% for cat in categories %}
-        <button type="button" data-cat="{{ cat }}" onclick="filterCategory(this.dataset.cat)" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition cursor-pointer">
-          {{ cat }}
-        </button>
-        {% endfor %}
-      </div>
-      <div class="relative w-full sm:w-64">
-        <input type="text" id="storeSearchInput" oninput="applyFiltersDebounced()" placeholder="Search digital files, packs & services..." class="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
       </div>
     </div>
 
     <!-- Product Grid -->
     {% if products %}
-    <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    <div id="productGrid" class="sf-gallery-grid">
       {% for p in products %}
       {% set is_card_unlocked = unlocked_tx and (unlocked_tx.file_id|string == p.id|string) %}
-      <article class="product-card obsidian-panel rounded-3xl overflow-hidden flex flex-col justify-between transition hover:-translate-y-1 hover:border-white/20 {% if is_card_unlocked %}sf-card-unlocked ring-2 ring-emerald-400/70{% endif %}"
+      <article class="product-card sf-product-card {% if is_card_unlocked %}sf-card-unlocked ring-2 ring-emerald-400/70{% endif %}"
                data-id="{{ p.id }}"
+               data-idx="{{ loop.index0 }}"
+               data-price-usd="{{ '%.2f'|format(0 if p.is_free else (p.price_usd or 0)) }}"
+               data-price-inr="{{ '%.2f'|format(0 if p.is_free else (p.price_inr or 0)) }}"
                data-cat="{{ p.category }}"
                data-search="{{ (p.title ~ ' ' ~ p.description ~ ' ' ~ p.category ~ ' ' ~ p.ext)|lower }}">
         <div>
-          <!-- Cover Image with Graceful Dark-Glass Fallback (clicks to PDP) -->
-          <a href="/store/@{{ store.handle }}/product/{{ p.id }}" class="block h-44 relative cover-fallback overflow-hidden border-b border-white/10 group cursor-pointer" aria-label="View details for {{ p.title }}">
+          <!-- Clean 16:10 Media Frame (Uncluttered Artwork: heart top-right + subtle type pill bottom-left ONLY) -->
+          <a href="/store/@{{ store.handle }}/product/{{ p.id }}" class="sf-card-media cover-fallback group" aria-label="View details for {{ p.title }}">
             {% if p.cover_image_url %}
-              <img loading="lazy" decoding="async" src="{{ p.cover_image_url }}" alt="{{ p.title }}" referrerpolicy="no-referrer" class="w-full h-full object-cover relative z-10" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');">
+              <img loading="lazy" decoding="async" src="{{ p.cover_image_url }}" alt="{{ p.title }}" referrerpolicy="no-referrer" class="sf-card-media-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');">
             {% endif %}
             <div class="{% if p.cover_image_url %}hidden {% endif %}absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <div class="sf-fallback-icon w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-white">
@@ -674,83 +723,80 @@
               </div>
               <span class="sf-fallback-ext font-mono text-xs font-black tracking-wider text-white/90 px-2.5 py-0.5 rounded-md bg-white/10 border border-white/10">.{{ p.ext }}</span>
             </div>
-            <!-- Format & Size Badges -->
-            <div class="absolute top-3 left-3 z-20 flex items-center gap-1.5">
-              <span class="sf-thumb-badge sf-thumb-ext keep-white px-2 py-0.5 rounded-md text-[10px] font-mono font-bold">{{ p.ext }}</span>
-              <span class="sf-thumb-badge keep-white px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold">{{ p.size_label }}</span>
-            </div>
-            <div class="absolute top-3 right-3 z-20 flex items-center gap-1.5">
-              <button type="button" data-wl-btn="{{ p.id }}" onclick="toggleWishlist(this.dataset.wlBtn, event)" aria-label="Save to wishlist" aria-pressed="false" title="Save to Wishlist" class="w-7 h-7 rounded-full inline-flex items-center justify-center shadow cursor-pointer transition hover:scale-105" style="background: rgba(255,255,255,0.95); border: 1px solid #cbd5e1; color: #475569;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              </button>
+
+            <!-- Minimal Floating Frosted Wishlist Heart (Top-Right ONLY) -->
+            <button type="button" data-wl-btn="{{ p.id }}" onclick="toggleWishlist(this.dataset.wlBtn, event)" aria-label="Save to wishlist" aria-pressed="false" title="Save to Wishlist" class="sf-card-wl-btn absolute top-3 right-3 z-20">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            </button>
+
+            <!-- Tiny Subtle Type Pill (Bottom-Left ONLY) -->
+            <div class="absolute bottom-3 left-3 z-20 flex items-center gap-1.5">
               {% if is_card_unlocked %}
-                <span class="sf-unlocked-pill keep-white px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide shadow">✓ Unlocked</span>
-              {% elif p.is_free %}
-                <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/90 text-slate-950 text-[10px] font-black uppercase tracking-wide shadow">Free</span>
+                <span class="sf-card-type-pill keep-white" style="background: rgba(5, 150, 105, 0.88); border-color: rgba(110, 231, 183, 0.6);">✓ Unlocked</span>
+              {% elif p.is_physical %}
+                <span class="sf-card-type-pill is-physical keep-white">Physical</span>
               {% else %}
-                <span class="sf-thumb-badge px-2.5 py-0.5 rounded-full bg-black/80 border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold price-display"
-                      data-usd="{{ '%.2f'|format(p.price_usd) }}"
-                      data-inr="{{ '%.2f'|format(p.price_inr) if p.price_inr != (p.price_inr | int) else '%.0f'|format(p.price_inr) }}"
-                      data-native="{{ p.native_label }}"
-                      data-paypal-label="{{ p.paypal_label }}"
-                      data-curr="{{ p.price_currency }}">
-                  {{ p.native_label }}
-                </span>
+                <span class="sf-card-type-pill keep-white">Digital</span>
               {% endif %}
             </div>
           </a>
 
-          <a href="/store/@{{ store.handle }}/product/{{ p.id }}" class="block p-5 space-y-2 cursor-pointer group">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="inline-block text-[10px] font-mono uppercase tracking-wider text-indigo-300 font-bold">{{ p.category }}</span>
-              {% if p.is_physical %}
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide" style="background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;">📦 Physical</span>
-              {% endif %}
-              {% if p.platform_tags or p.version_label %}
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: rgba(99,102,241,0.12); color: #4338CA; border: 1px solid rgba(99,102,241,0.24);">
+          <!-- Structured Editorial Card Body -->
+          <a href="/store/@{{ store.handle }}/product/{{ p.id }}" class="block px-5 pt-5 pb-4 space-y-2.5 cursor-pointer group">
+            <div class="flex items-center justify-between gap-2">
+              <span class="sf-card-eyebrow truncate">{{ p.category }}</span>
+              <span class="text-[11px] font-mono text-slate-400 whitespace-nowrap shrink-0">
+                {% if p.is_physical %}Domestic Shipping{% else %}{{ p.ext }} · {{ p.size_label }}{% endif %}
+              </span>
+            </div>
+            <h2 class="text-[17px] font-extrabold text-white leading-snug tracking-tight line-clamp-2 group-hover:text-indigo-600 transition">{{ p.title }}</h2>
+            {% if p.description %}
+              <p class="text-[13px] text-slate-400 leading-relaxed line-clamp-2">{{ p.description }}</p>
+            {% endif %}
+            {% if p.platform_tags or p.version_label %}
+            <div class="pt-0.5">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: rgba(99,102,241,0.10); color: #4338CA; border: 1px solid rgba(99,102,241,0.20);">
                 {{ p.platform_tags }}{% if p.platform_tags and p.version_label %} · {% endif %}{{ p.version_label }}
               </span>
-              {% endif %}
             </div>
-            <h2 class="text-base font-black text-white leading-snug line-clamp-2 group-hover:text-indigo-600 transition">{{ p.title }}</h2>
-            {% if p.description %}
-              <p class="text-xs text-slate-400 leading-relaxed line-clamp-3">{{ p.description }}</p>
             {% endif %}
-            <div class="sf-digital-meta pt-1 flex items-center justify-between gap-2 text-[10px] font-semibold">
-              <span>{% if p.is_physical %}🚚 Physical Shipping Delivery{% else %}⚡ Instant Digital Access{% endif %}</span>
-              <span class="font-bold text-indigo-600 group-hover:underline">View Details &rarr;</span>
-            </div>
           </a>
         </div>
 
-        <div class="px-5 pb-5 pt-2 flex items-center justify-between gap-3">
-          <div>
-            {% if is_card_unlocked %}
-              <div class="text-sm font-black text-emerald-400">Unlocked</div>
-            {% elif p.is_free %}
-              <div class="text-lg font-black text-emerald-400">$0 <span class="text-[11px] font-semibold text-slate-400">Free</span></div>
-            {% else %}
-              <div class="text-lg font-black text-white font-mono price-display"
-                   data-usd="{{ '%.2f'|format(p.price_usd) }}"
-                   data-inr="{{ '%.2f'|format(p.price_inr) if p.price_inr != (p.price_inr | int) else '%.0f'|format(p.price_inr) }}"
-                   data-native="{{ p.native_label }}"
-                   data-paypal-label="{{ p.paypal_label }}"
-                   data-curr="{{ p.price_currency }}">
-                {{ p.native_label }}
-              </div>
-            {% endif %}
+        <!-- Clean Divider + Price & Action Row -->
+        <div class="sf-card-footer px-5 py-4 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              {% if is_card_unlocked %}
+                <div class="text-sm font-black text-emerald-400">Unlocked</div>
+              {% elif p.is_free %}
+                <div class="text-xl font-black text-emerald-400">$0 <span class="text-[11px] font-semibold text-slate-400">Free</span></div>
+              {% else %}
+                <div class="text-xl font-black text-white font-mono tracking-tight price-display"
+                     data-usd="{{ '%.2f'|format(p.price_usd) }}"
+                     data-inr="{{ '%.2f'|format(p.price_inr) if p.price_inr != (p.price_inr | int) else '%.0f'|format(p.price_inr) }}"
+                     data-native="{{ p.native_label }}"
+                     data-paypal-label="{{ p.paypal_label }}"
+                     data-curr="{{ p.price_currency }}">
+                  {{ p.native_label }}
+                </div>
+              {% endif %}
+            </div>
+            <a href="/store/@{{ store.handle }}/product/{{ p.id }}" class="text-[11.5px] font-semibold text-slate-400 hover:text-indigo-600 transition whitespace-nowrap">
+              View Details →
+            </a>
           </div>
           {% if is_card_unlocked %}
-            <a href="{{ unlocked_tx.download_url }}" onclick="event.stopPropagation()" class="sf-download-now-btn keep-white px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5">
+            <a href="{{ unlocked_tx.download_url }}" onclick="event.stopPropagation()" class="sf-download-now-btn keep-white w-full justify-center px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5">
               Download Now ↓
             </a>
           {% else %}
-            <div class="flex items-center gap-1.5">
-              <button type="button" data-cart-pid="{{ p.id }}" onclick="addToCart(this.dataset.cartPid, 1, event)" title="Add to Cart" class="px-2.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
+            <div class="flex items-center gap-2">
+              <button type="button" data-cart-pid="{{ p.id }}" onclick="addToCart(this.dataset.cartPid, 1, event)" title="Add to Cart" class="px-3.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
                 + Cart
               </button>
-              <button type="button" onclick="event.stopPropagation(); openCheckoutModal('{{ p.id }}')" class="brand-btn keep-white px-3.5 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap">
-                {% if p.is_free %}Get Free{% else %}Unlock &amp; Download{% endif %}
+              <button type="button" onclick="event.stopPropagation(); openCheckoutModal('{{ p.id }}')" class="brand-btn keep-white flex-1 px-4 py-2.5 rounded-xl text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap">
+                {% if p.is_free %}Unlock Free{% else %}Buy / Unlock{% endif %}
               </button>
             </div>
           {% endif %}
@@ -846,6 +892,55 @@
       document.addEventListener('pointerenter', pf, true);
       document.addEventListener('touchstart', pf, { capture: true, passive: true });
     })();
+  </script>
+  <script>
+    (function() {
+      var hdr = document.getElementById('sfFloatingHeader');
+      function onScrollNav() {
+        if (!hdr) return;
+        if (window.scrollY > 36) hdr.classList.add('is-scrolled');
+        else hdr.classList.remove('is-scrolled');
+      }
+      window.addEventListener('scroll', onScrollNav, { passive: true });
+      onScrollNav();
+    })();
+
+    window.toggleSearchClearBtn = function() {
+      var inp = document.getElementById('storeSearchInput');
+      var btn = document.getElementById('storeSearchClearBtn');
+      if (!inp || !btn) return;
+      btn.classList.toggle('hidden', !inp.value);
+    };
+
+    window.clearStoreSearch = function() {
+      var inp = document.getElementById('storeSearchInput');
+      if (!inp) return;
+      inp.value = '';
+      window.toggleSearchClearBtn();
+      if (typeof applyFilters === 'function') applyFilters();
+      inp.focus();
+    };
+
+    window.sortStoreProducts = function(mode) {
+      var grid = document.getElementById('productGrid');
+      if (!grid) return;
+      var cards = Array.prototype.slice.call(grid.querySelectorAll('.product-card'));
+      var isInr = (typeof buyerRegion !== 'undefined' && buyerRegion === 'IN');
+      var priceOf = function(el) {
+        var v = parseFloat(el.getAttribute(isInr ? 'data-price-inr' : 'data-price-usd') || '0');
+        return isNaN(v) ? 0 : v;
+      };
+      cards.sort(function(a, b) {
+        var ia = parseInt(a.getAttribute('data-idx') || '0', 10);
+        var ib = parseInt(b.getAttribute('data-idx') || '0', 10);
+        if (mode === 'price_asc') return priceOf(a) - priceOf(b) || ia - ib;
+        if (mode === 'price_desc') return priceOf(b) - priceOf(a) || ia - ib;
+        if (mode === 'newest') return ia - ib;
+        return ia - ib;
+      });
+      cards.forEach(function(c) { grid.appendChild(c); });
+      if (typeof applyFilters === 'function') applyFilters();
+    };
   </script>
 </body>
 </html>

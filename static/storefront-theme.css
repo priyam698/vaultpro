@@ -439,3 +439,459 @@ html body.light-theme #storefrontManagerSection #sfEmPvStore,
 html body.light-theme #storefrontManagerSection #sfCaPrevStore {
   color: #c7d2fe !important;
 }
+
+
+/* ============================================================================
+   FLAGSHIP PUBLIC STOREFRONT THEME (STRICTLY SCOPED TO body.sf-flagship-store)
+   Does NOT affect /dashboard or Storefront Manager styles.
+   ============================================================================ */
+
+body.sf-flagship-store {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+body.sf-flagship-store h1,
+body.sf-flagship-store h2,
+body.sf-flagship-store h3,
+body.sf-flagship-store .sf-display-font {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Seamless Floating Glass Navbar over Full-Bleed Hero */
+body.sf-flagship-store header.sf-floating-nav {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: rgba(10, 12, 22, 0.55) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  transition: background 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+body.sf-flagship-store header.sf-floating-nav.is-scrolled {
+  background: rgba(10, 12, 22, 0.88) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 12px 32px -12px rgba(4, 6, 14, 0.55) !important;
+}
+
+body.sf-flagship-store header.sf-floating-nav .sf-nav-brand-title {
+  color: #f8fafc !important;
+}
+
+body.sf-flagship-store header.sf-floating-nav .sf-nav-handle {
+  color: rgba(226, 232, 240, 0.74) !important;
+}
+
+body.sf-flagship-store header.sf-floating-nav .sf-currency-switcher {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 9999px !important;
+}
+
+body.sf-flagship-store header.sf-floating-nav .sf-currency-switcher button {
+  color: rgba(241, 245, 249, 0.82) !important;
+  border-radius: 9999px !important;
+}
+
+body.sf-flagship-store header.sf-floating-nav .sf-currency-switcher button.sf-curr-active {
+  background: #ffffff !important;
+  color: #0b0f1d !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+body.sf-flagship-store header.sf-floating-nav .sf-nav-pill-btn {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
+  border-radius: 9999px !important;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+body.sf-flagship-store header.sf-floating-nav .sf-nav-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.17) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  transform: translateY(-1px);
+}
+
+/* Full-Bleed Cinematic Upper Hero */
+.sf-flagship-hero {
+  position: relative;
+  width: 100%;
+  min-height: 540px;
+  height: 68vh;
+  max-height: 700px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background-color: #070914;
+  isolation: isolate;
+}
+
+@media (max-width: 767px) {
+  .sf-flagship-hero {
+    min-height: 440px;
+    height: auto;
+    max-height: none;
+    padding-top: 104px;
+  }
+}
+
+/* Animated dark luxury mesh fallback (when no banner/video is uploaded) */
+.sf-hero-mesh {
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 58% 52% at 22% 28%, color-mix(in srgb, var(--brand-accent) 46%, transparent) 0%, transparent 62%),
+    radial-gradient(ellipse 52% 48% at 78% 22%, rgba(56, 189, 248, 0.24) 0%, transparent 58%),
+    radial-gradient(ellipse 62% 54% at 64% 82%, rgba(16, 185, 129, 0.20) 0%, transparent 62%),
+    linear-gradient(135deg, #070a15 0%, #101428 52%, #060912 100%);
+  animation: sfMeshDrift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes sfMeshDrift {
+  0% { transform: scale(1) translate3d(0%, 0%, 0); }
+  50% { transform: scale(1.06) translate3d(-1.5%, 1.2%, 0); }
+  100% { transform: scale(1.03) translate3d(1.5%, -1%, 0); }
+}
+
+.sf-hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.sf-flagship-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(8, 10, 18, 0.45) 0%, rgba(8, 10, 18, 0.18) 38%, rgba(8, 10, 18, 0.88) 100%),
+    linear-gradient(90deg, rgba(8, 10, 18, 0.46) 0%, rgba(8, 10, 18, 0.08) 55%, rgba(8, 10, 18, 0.26) 100%);
+}
+
+/* Override legacy light-theme rule that hid scrim */
+body.light-theme.sf-flagship-store .sf-flagship-scrim {
+  display: block !important;
+}
+
+.sf-hero-inner {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 28px 24px 44px;
+}
+
+@media (max-width: 639px) {
+  .sf-hero-inner {
+    padding: 20px 16px 32px;
+  }
+}
+
+.sf-hero-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: rgba(12, 16, 30, 0.65);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  .sf-hero-avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: 17px;
+  }
+}
+
+body.sf-flagship-store .sf-hero-title {
+  color: #ffffff !important;
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.42);
+}
+
+body.sf-flagship-store .sf-hero-headline {
+  color: rgba(248, 250, 252, 0.94) !important;
+  font-size: clamp(0.98rem, 1.35vw, 1.2rem);
+  font-weight: 500;
+  line-height: 1.45;
+  max-width: 640px;
+}
+
+body.sf-flagship-store .sf-hero-bio {
+  color: rgba(226, 232, 240, 0.80) !important;
+  font-size: 0.9rem;
+  line-height: 1.62;
+  max-width: 640px;
+}
+
+.sf-hero-glass-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #ffffff !important;
+}
+
+.sf-hero-glass-btn {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #ffffff !important;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.sf-hero-glass-btn:hover {
+  background: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
+  transform: translateY(-1px);
+}
+
+.sf-hero-cta-primary {
+  background: #ffffff !important;
+  color: #0b0f1d !important;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.52);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+}
+
+.sf-hero-cta-primary:hover {
+  background: #f1f5f9 !important;
+  transform: translateY(-2px);
+}
+
+/* Main Content Container */
+.sf-flagship-container {
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+@media (max-width: 639px) {
+  .sf-flagship-container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* Sticky Editorial Filter, Sort & Search Bar */
+.sf-toolbar {
+  position: sticky;
+  top: 64px;
+  z-index: 25;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 10px 28px -18px rgba(15, 23, 42, 0.20);
+}
+
+body:not(.light-theme).sf-flagship-store .sf-toolbar {
+  background: rgba(11, 15, 28, 0.82);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 16px 36px -18px rgba(0, 0, 0, 0.72);
+}
+
+body.sf-flagship-store .sf-sort-select {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.13);
+  color: #0f172a;
+  border-radius: 9999px;
+  padding: 8px 34px 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+
+body.sf-flagship-store .sf-sort-select:focus {
+  border-color: var(--brand-accent);
+}
+
+body:not(.light-theme).sf-flagship-store .sf-sort-select {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+
+body:not(.light-theme).sf-flagship-store .sf-sort-select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+body.sf-flagship-store .sf-search-pill {
+  border-radius: 9999px !important;
+  padding-left: 36px !important;
+  padding-right: 34px !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+  font-size: 12.5px !important;
+}
+
+/* Luxury Gallery Product Grid & Cards */
+.sf-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 28px;
+}
+
+@media (max-width: 767px) {
+  .sf-gallery-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+.sf-product-card {
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 18px 36px -24px rgba(15, 23, 42, 0.16);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease;
+}
+
+.sf-product-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.12), 0 26px 48px -22px rgba(15, 23, 42, 0.22);
+}
+
+body:not(.light-theme).sf-flagship-store .sf-product-card {
+  background: linear-gradient(180deg, rgba(16, 21, 36, 0.94) 0%, rgba(10, 13, 24, 0.98) 100%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.85);
+}
+
+body:not(.light-theme).sf-flagship-store .sf-product-card:hover {
+  border-color: rgba(255, 255, 255, 0.20);
+}
+
+.sf-card-media {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #0b1120;
+}
+
+.sf-card-media-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: relative;
+  z-index: 2;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.sf-product-card:hover .sf-card-media-img {
+  transform: scale(1.04);
+}
+
+.sf-card-wl-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.sf-card-wl-btn:hover {
+  transform: scale(1.08);
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.sf-card-type-pill {
+  background: rgba(8, 10, 18, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f8fafc !important;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 9px;
+  border-radius: 9999px;
+}
+
+.sf-card-type-pill.is-physical {
+  background: rgba(120, 53, 15, 0.72);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fef3c7 !important;
+}
+
+.sf-card-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+body:not(.light-theme).sf-flagship-store .sf-card-eyebrow {
+  color: rgba(148, 163, 184, 0.92);
+}
+
+.sf-card-footer {
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+body:not(.light-theme).sf-flagship-store .sf-card-footer {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Smooth hide scrollbar for mobile category pills */
+.sf-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sf-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
