@@ -1245,13 +1245,42 @@
     }
     initStoreTheme();
 
-    // Video Banner Mute/Unmute Toggle
+    // Video Banner Mute/Unmute Toggle with Audio-Track Detection
+    function _sfNotifySilentVideo() {
+      const t = document.getElementById('sfGlobalToast');
+      if (!t) return;
+      t.textContent = 'This video has no audio track';
+      t.classList.remove('hidden');
+      clearTimeout(window._sfSilentToastTimer);
+      window._sfSilentToastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+    }
+
     function toggleHeroBannerVideoMute() {
       const vid = document.getElementById('sfHeroVideo');
       const btn = document.getElementById('sfHeroVideoMuteBtn');
       if (!vid || !btn) return;
-      vid.muted = !vid.muted;
-      btn.textContent = vid.muted ? '🔇 Muted' : '🔊 Sound On';
+      if (vid.muted) {
+        vid.muted = false;
+        vid.volume = 1.0;
+        const p = vid.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+        btn.textContent = '🔊 Sound On';
+        btn.setAttribute('aria-pressed', 'true');
+        setTimeout(() => {
+          try {
+            const hasMozNoAudio = (typeof vid.mozHasAudio === 'boolean' && vid.mozHasAudio === false);
+            const hasEmptyTracks = (vid.audioTracks && typeof vid.audioTracks.length === 'number' && vid.audioTracks.length === 0);
+            const hasZeroWebkitBytes = (typeof vid.webkitAudioDecodedByteCount === 'number' && vid.currentTime > 0.4 && vid.webkitAudioDecodedByteCount === 0);
+            if (hasMozNoAudio || hasEmptyTracks || hasZeroWebkitBytes) {
+              _sfNotifySilentVideo();
+            }
+          } catch (_) {}
+        }, 550);
+      } else {
+        vid.muted = true;
+        btn.textContent = '🔇 Muted';
+        btn.setAttribute('aria-pressed', 'false');
+      }
     }
 
     // Dynamic Cookie-Window Affiliate Attribution (?ref=CODE)

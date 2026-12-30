@@ -3347,7 +3347,8 @@ body {
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg> Muted
                 </button>
               </div>
-              <p id="sfBannerVideoStatus" class="text-[11px] font-medium" style="color: #475569;">Supports direct .mp4 / .webm videos up to 200 MB. Automatically plays muted and looped with image poster fallback.</p>
+              <div class="rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;"><strong>Note:</strong> Uploaded videos will play automatically in a continuous loop on your storefront. For proper audio and smooth looping, upload an <code class="font-mono font-bold">.mp4</code> (H.264 video + AAC audio) or <code class="font-mono font-bold">.webm</code> file.</div>
+              <p id="sfBannerVideoStatus" class="text-[11px] font-medium" style="color: #475569;">Supports direct .mp4 / .webm videos up to 200 MB. Automatically plays in a continuous loop with image poster fallback.</p>
             </div>
           </div>
           <div class="sm:col-span-2">
@@ -9994,6 +9995,8 @@ function updateVideoBannerPreview() {
   }
   const cleanUrl = url;
   wrap.classList.remove('hidden');
+  _bindDashboardBannerLoopGuards(vid);
+  vid.volume = 1.0;
   vid.muted = true;
   if (vid.getAttribute('src') !== cleanUrl) {
     vid.src = cleanUrl;
@@ -10005,12 +10008,51 @@ function updateVideoBannerPreview() {
   } catch (_) {}
 }
 
+function _bindDashboardBannerLoopGuards(vid) {
+  if (!vid || vid.dataset.loopGuardBound === '1') return;
+  vid.dataset.loopGuardBound = '1';
+  vid.loop = true;
+  vid.playsInline = true;
+  vid.addEventListener('ended', () => {
+    try { vid.currentTime = 0; } catch (_) {}
+    const p = vid.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && vid.getAttribute('src') && vid.paused) {
+      const p = vid.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  });
+}
+
 function toggleDashboardBannerVideoMute() {
   const vid = document.getElementById('sfBannerVideoPreview');
   const btn = document.getElementById('sfBannerVideoMuteBtn');
+  const statusEl = document.getElementById('sfBannerVideoStatus');
   if (!vid || !btn) return;
-  vid.muted = !vid.muted;
-  btn.textContent = vid.muted ? '🔇 Muted' : '🔊 Sound On';
+  _bindDashboardBannerLoopGuards(vid);
+  if (vid.muted) {
+    vid.muted = false;
+    vid.volume = 1.0;
+    const p = vid.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+    btn.textContent = '🔊 Sound On';
+    setTimeout(() => {
+      try {
+        const hasMozNoAudio = (typeof vid.mozHasAudio === 'boolean' && vid.mozHasAudio === false);
+        const hasEmptyTracks = (vid.audioTracks && typeof vid.audioTracks.length === 'number' && vid.audioTracks.length === 0);
+        const hasZeroWebkitBytes = (typeof vid.webkitAudioDecodedByteCount === 'number' && vid.currentTime > 0.4 && vid.webkitAudioDecodedByteCount === 0);
+        if ((hasMozNoAudio || hasEmptyTracks || hasZeroWebkitBytes) && statusEl) {
+          statusEl.style.color = '#92400e';
+          statusEl.textContent = 'Note: This video appears to have no audio track.';
+        }
+      } catch (_) {}
+    }, 550);
+  } else {
+    vid.muted = true;
+    btn.textContent = '🔇 Muted';
+  }
 }
 
 function _xhrUploadWithProgress(method, url, body, headers, onProgress) {

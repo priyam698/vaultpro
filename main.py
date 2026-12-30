@@ -16003,6 +16003,91 @@ def _video_mime_for_key(object_key: str) -> str:
     return "video/webm" if (object_key or "").lower().endswith(".webm") else "video/mp4"
 
 
+def _parse_http_byte_range(range_header: str, total_size: int):
+    """Parses 'bytes=start-end' into (start, end) inclusive, or None if invalid."""
+    if not range_header or total_size <= 0:
+        return None
+    m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip(), re.I)
+    if not m:
+        return None
+    start_s, end_s = m.group(1), m.group(2)
+    if not start_s and not end_s:
+        return None
+    if not start_s:
+        suffix = int(end_s)
+        if suffix <= 0:
+            return None
+        start = max(0, total_size - suffix)
+        end = total_size - 1
+    else:
+        start = int(start_s)
+        end = int(end_s) if end_s else (total_size - 1)
+    if start >= total_size or start < 0:
+        return (-1, -1)
+    end = min(end, total_size - 1)
+    if end < start:
+        return (-1, -1)
+    return (start, end)
+
+
+async def _serve_banner_video_response(object_key: str, request: Optional[Request] = None):
+    clean_key = (object_key or "").lstrip("/")
+    if not clean_key.startswith("storefront-media/") or ".." in clean_key:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    mime = _video_mime_for_key(clean_key)
+    range_hdr = (request.headers.get("range") or "").strip() if request is not None else ""
+
+    if range_hdr:
+        try:
+            head = await asyncio.to_thread(s3_client.head_object, Bucket=R2_BUCKET_NAME, Key=clean_key)
+            total_size = int(head.get("ContentLength") or 0)
+        except Exception as e:
+            raise HTTPException(status_code=404, detail=f"Banner video unavailable: {str(e)}")
+        parsed = _parse_http_byte_range(range_hdr, total_size)
+        if parsed == (-1, -1):
+            return Response(
+                status_code=416,
+                headers={"Content-Range": f"bytes */{total_size}", "Accept-Ranges": "bytes"},
+            )
+        if parsed is not None:
+            start, end = parsed
+            r2_range = f"bytes={start}-{end}"
+            try:
+                obj = await asyncio.to_thread(
+                    s3_client.get_object,
+                    Bucket=R2_BUCKET_NAME,
+                    Key=clean_key,
+                    Range=r2_range,
+                )
+            except Exception as e:
+                raise HTTPException(status_code=404, detail=f"Banner video range unavailable: {str(e)}")
+            body_stream = obj["Body"]
+            chunk_size = 256 * 1024
+
+            def _iter_chunks():
+                try:
+                    while True:
+                        chunk = body_stream.read(chunk_size)
+                        if not chunk:
+                            break
+                        yield chunk
+                finally:
+                    try:
+                        body_stream.close()
+                    except Exception:
+                        pass
+
+            headers = {
+                "Accept-Ranges": "bytes",
+                "Content-Range": f"bytes {start}-{end}/{total_size}",
+                "Content-Length": str(end - start + 1),
+                "Cache-Control": "public, max-age=600",
+            }
+            return StreamingResponse(_iter_chunks(), status_code=206, media_type=mime, headers=headers)
+
+    return _presigned_video_redirect(clean_key)
+
+
 def _presigned_video_redirect(object_key: str) -> RedirectResponse:
     clean_key = (object_key or "").lstrip("/")
     if not clean_key.startswith("storefront-media/") or ".." in clean_key:
@@ -16023,18 +16108,18 @@ def _presigned_video_redirect(object_key: str) -> RedirectResponse:
     return RedirectResponse(
         url=presigned_url,
         status_code=302,
-        headers={"Cache-Control": "public, max-age=600"},
+        headers={"Cache-Control": "public, max-age=600", "Accept-Ranges": "bytes"},
     )
 
 
 @app.get("/api/storefront/banner-video-file/{object_key:path}")
-async def serve_storefront_banner_video_by_key(object_key: str):
-    """Permanent public streaming redirect for an uploaded R2 storefront banner video key."""
-    return _presigned_video_redirect(object_key)
+async def serve_storefront_banner_video_by_key(object_key: str, request: Request):
+    """Permanent public HTTP Range-capable streaming route / R2 redirect for an uploaded storefront banner video key."""
+    return await _serve_banner_video_response(object_key, request)
 
 
 @app.get("/api/storefront/banner-video/{handle}")
-async def serve_storefront_banner_video_by_handle(handle: str):
+async def serve_storefront_banner_video_by_handle(handle: str, request: Request):
     """Permanent public streaming route redirecting to a fresh 1-hour presigned R2 GET URL for a creator's video banner."""
     clean_handle = (handle or "").strip().lstrip("@").lower()
     if not clean_handle:
@@ -16061,7 +16146,7 @@ async def serve_storefront_banner_video_by_handle(handle: str):
     if not vid_key and vid_url:
         vid_key = _extract_storefront_video_key(vid_url)
     if vid_key:
-        return _presigned_video_redirect(vid_key)
+        return await _serve_banner_video_response(vid_key, request)
     if vid_url.startswith("https://") or vid_url.startswith("http://"):
         return RedirectResponse(url=vid_url, status_code=302, headers={"Cache-Control": "public, max-age=600"})
     raise HTTPException(status_code=404, detail="No banner video configured for this storefront.")
