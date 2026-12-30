@@ -1633,13 +1633,26 @@ R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "vault-storage-backend").strip()
 R2_PUBLIC_DOMAIN = os.getenv("R2_PUBLIC_DOMAIN", "").strip().rstrip("/")
 R2_ENDPOINT = R2_ENDPOINT_URL or (f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com" if R2_ACCOUNT_ID else None)
 
+def _build_r2_s3_config():
+    try:
+        # botocore >= 1.36 injects x-amz-checksum-crc32 on presigned PUT unless set to "when_required",
+        # which breaks browser CORS preflight requests on Cloudflare R2.
+        return Config(
+            signature_version="s3v4",
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
+    except TypeError:
+        return Config(signature_version="s3v4")
+
+
 s3_client = boto3.client(
     "s3",
     endpoint_url=R2_ENDPOINT,
     aws_access_key_id=R2_ACCESS_KEY_ID,
     aws_secret_access_key=R2_SECRET_ACCESS_KEY,
     region_name="auto",
-    config=Config(signature_version="s3v4")
+    config=_build_r2_s3_config()
 )
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
@@ -2537,7 +2550,7 @@ def _get_copilot_user_context(request: Request) -> dict:
                 "storage_used_gb": round(used_bytes / (1024 ** 3), 2),
                 "storage_quota_gb": round(float(quota_bytes or (5 * 1024 ** 3)) / (1024 ** 3), 1),
                 "store_handle": store_handle,
-                "store_url": f"https://zephyr-drive.onrender.com/store/@{store_handle}" if store_handle else "",
+                "store_url": (f"{(os.getenv('PUBLIC_BASE_URL') or os.getenv('APP_URL') or os.getenv('RENDER_EXTERNAL_URL') or 'https://zephyr-drive.onrender.com').rstrip('/')}/store/@{store_handle}") if store_handle else "",
                 "published_products": pub_count,
                 "products": products_list,
                 "stats": stats_summary,
@@ -16135,11 +16148,15 @@ async def init_storefront_banner_video_upload(request: Request, payload: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Could not initialize R2 upload: {str(e)}")
 
+    playback_url = f"/api/storefront/banner-video-file/{object_key}"
     return {
         "upload_url": upload_url,
         "object_key": object_key,
         "content_type": final_mime,
-        "playback_url": f"/api/storefront/banner-video-file/{object_key}",
+        "public_url": playback_url,
+        "playback_url": playback_url,
+        "fallback_upload_url": "/api/storefront/upload-banner-video",
+        "max_bytes": MAX_VIDEO_BANNER_BYTES,
     }
 
 

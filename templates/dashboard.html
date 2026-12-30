@@ -10077,10 +10077,29 @@ async function uploadBannerVideoFile(input) {
   if (btn) btn.disabled = true;
   setProgress(0, 'Preparing upload...');
 
+  const _uploadViaBackendStream = async (fallbackUrl, labelPrefix) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (uid) fd.append('user_id', uid);
+    const res = await _xhrUploadWithProgress(
+      'POST',
+      fallbackUrl || '/api/storefront/upload-banner-video',
+      fd,
+      _getDashAuthHeaders(),
+      (pct) => setProgress(pct, `${labelPrefix || 'Uploading video'}... ${pct}%`)
+    );
+    let data = {};
+    try { data = res.responseText ? JSON.parse(res.responseText) : {}; } catch (_) {}
+    if (!res.ok) {
+      throw new Error(data.detail || `Server streaming upload failed (HTTP ${res.status || 'network error'}).`);
+    }
+    return data.url;
+  };
+
   try {
     let uploadedUrl = '';
     if (file.size > 4 * 1024 * 1024) {
-      // Direct-to-R2 presigned PUT for videos > 4 MB (bypasses Render request limits & timeouts)
+      // Primary fast path: Direct-to-R2 presigned PUT (sends ONLY exact signed Content-Type header)
       const initRes = await fetch('/api/storefront/banner-video/init', {
         method: 'POST',
         credentials: 'include',
@@ -10088,44 +10107,52 @@ async function uploadBannerVideoFile(input) {
         body: JSON.stringify({ user_id: uid, filename: file.name, content_type: mimeType, size_bytes: file.size })
       });
       const initData = await _dashSafeJson(initRes, 'Could not initialize video upload');
+      const fallbackUrl = initData.fallback_upload_url || '/api/storefront/upload-banner-video';
+      const signedContentType = initData.content_type || mimeType || 'video/mp4';
 
-      const putRes = await _xhrUploadWithProgress(
-        'PUT',
-        initData.upload_url,
-        file,
-        { 'Content-Type': initData.content_type || mimeType },
-        (pct) => setProgress(pct)
-      );
-      if (!putRes.ok) {
-        throw new Error(`Direct R2 upload failed (HTTP ${putRes.status}).`);
+      let directErrMsg = '';
+      let needFallback = false;
+      try {
+        const putRes = await _xhrUploadWithProgress(
+          'PUT',
+          initData.upload_url,
+          file,
+          { 'Content-Type': signedContentType },
+          (pct) => setProgress(pct, `Uploading video... ${pct}%`)
+        );
+        if (!putRes.ok) {
+          directErrMsg = `Direct R2 upload failed (HTTP ${putRes.status}).`;
+          if (putRes.status === 0 || putRes.status === 400 || putRes.status === 403) {
+            needFallback = true;
+          } else {
+            throw new Error(directErrMsg);
+          }
+        }
+      } catch (directErr) {
+        directErrMsg = directErr?.message || 'Direct R2 upload blocked by CORS or network.';
+        needFallback = true;
       }
 
-      setProgress(100, 'Finalizing video banner...');
-      const doneRes = await fetch('/api/storefront/banner-video/complete', {
-        method: 'POST',
-        credentials: 'include',
-        headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ user_id: uid, object_key: initData.object_key })
-      });
-      const doneData = await _dashSafeJson(doneRes, 'Could not finalize video banner');
-      uploadedUrl = doneData.url;
+      if (needFallback) {
+        setProgress(0, 'Direct upload blocked — retrying via secure server stream...');
+        try {
+          uploadedUrl = await _uploadViaBackendStream(fallbackUrl, 'Streaming via server');
+        } catch (fbErr) {
+          throw new Error(`Upload failed. Direct R2: ${directErrMsg} | Server fallback: ${fbErr?.message || 'Unknown error'}`);
+        }
+      } else {
+        setProgress(100, 'Finalizing video banner...');
+        const doneRes = await fetch('/api/storefront/banner-video/complete', {
+          method: 'POST',
+          credentials: 'include',
+          headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ user_id: uid, object_key: initData.object_key })
+        });
+        const doneData = await _dashSafeJson(doneRes, 'Could not finalize video banner');
+        uploadedUrl = doneData.url;
+      }
     } else {
-      const fd = new FormData();
-      fd.append('file', file);
-      if (uid) fd.append('user_id', uid);
-      const res = await _xhrUploadWithProgress(
-        'POST',
-        '/api/storefront/upload-banner-video',
-        fd,
-        _getDashAuthHeaders(),
-        (pct) => setProgress(pct)
-      );
-      let data = {};
-      try { data = res.responseText ? JSON.parse(res.responseText) : {}; } catch (_) {}
-      if (!res.ok) {
-        throw new Error(data.detail || `Could not upload banner video (HTTP ${res.status})`);
-      }
-      uploadedUrl = data.url;
+      uploadedUrl = await _uploadViaBackendStream('/api/storefront/upload-banner-video', 'Uploading video');
     }
 
     const urlEl = document.getElementById('sfBannerVideoUrl');
@@ -10139,8 +10166,8 @@ async function uploadBannerVideoFile(input) {
     if (statusEl) {
       statusEl.style.color = '#047857';
       statusEl.textContent = sfState.store
-        ? '✓ Video uploaded & saved! Playing live preview.'
-        : '✓ Video uploaded! Claim your @handle and click "Save Storefront Settings" to publish.';
+        ? 'Video banner uploaded ✓ Playing live preview.'
+        : 'Video banner uploaded ✓ Claim your @handle and click "Save Storefront Settings" to publish.';
     }
   } catch (err) {
     if (statusEl) {
@@ -13762,6 +13789,19 @@ async function rotateSfWebhookSecret() {
 </div>
 
 <script>
+  (function() {
+    try {
+      var orig = window.location.origin;
+      var refInp = document.getElementById('sfRefPvLink');
+      var refTxt = document.getElementById('sfRefPvLinkText');
+      if (orig && refInp && refInp.value && refInp.value.indexOf('https://zephyr-drive.onrender.com') === 0) {
+        var nextUrl = refInp.value.replace('https://zephyr-drive.onrender.com', orig);
+        refInp.value = nextUrl;
+        refInp.title = nextUrl;
+        if (refTxt) refTxt.textContent = nextUrl;
+      }
+    } catch (_) {}
+  })();
   if (typeof switchDashboardTab === "function") window.switchDashboardTab = switchDashboardTab;
   window.updateBuyerPortalHint = function() {
     var sel = document.getElementById('sfSetBuyerLoginMode');
