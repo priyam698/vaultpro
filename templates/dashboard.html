@@ -3406,6 +3406,25 @@ body {
                 </div>
               </div>
 
+              <!-- 1b. Hero Text Color (Banner Title & Bio) -->
+              <div class="space-y-2.5 pt-3" style="border-top: 1px solid #e2e8f0;">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="sfHeroTextColor" class="font-bold" style="color: #0f172a;">Hero Text Color (Banner Title &amp; Bio)</label>
+                  <button type="button" onclick="setSfHeroText('')" class="text-[11px] font-bold underline cursor-pointer" style="color: #4f46e5;">Reset Default</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="sfHeroTextPicker" type="color" value="#ffffff" oninput="setSfHeroText(this.value)" class="w-10 h-9 rounded-lg cursor-pointer p-0.5" style="background: #ffffff; border: 1px solid #cbd5e1;">
+                  <input id="sfHeroTextColor" type="text" maxlength="7" placeholder="Default White (#ffffff)" oninput="onSfHeroTextHexInput(this.value)" class="w-44 rounded-xl px-3 py-2 font-mono text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="setSfHeroText('')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;">Default White</button>
+                  <button type="button" onclick="setSfHeroText('#e2e8f0')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #e2e8f0; color: #0f172a; border: 1px solid #94a3b8;">Soft Silver</button>
+                  <button type="button" onclick="setSfHeroText('#fef08a')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #fef08a; color: #422006; border: 1px solid #eab308;">Champagne Gold</button>
+                  <button type="button" onclick="setSfHeroText('#bae6fd')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #bae6fd; color: #0c4a6e; border: 1px solid #38bdf8;">Ice Cyan</button>
+                  <button type="button" onclick="setSfHeroText('#0f172a')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #0f172a; color: #ffffff; border: 1px solid #334155;">Obsidian Ink</button>
+                </div>
+              </div>
+
               <!-- 2. Lower Page Background Theme -->
               <div class="space-y-3 pt-3" style="border-top: 1px solid #e2e8f0;">
                 <label class="block font-bold" style="color: #0f172a;">Lower Page Background Theme (Below Hero)</label>
@@ -10947,6 +10966,7 @@ async function saveStorefrontProfile() {
         delivery_conditions: (document.getElementById('sfDeliveryConditions')?.value || '').trim(),
         store_country_code: (document.getElementById('sfStoreCountryCode')?.value || '').trim().toUpperCase(),
         header_bg_color: (document.getElementById('sfHeaderBgColor')?.value || '').trim(),
+        hero_text_color: (document.getElementById('sfHeroTextColor')?.value || '').trim(),
         page_bg_mode: (document.getElementById('sfPageBgMode')?.value || 'default').trim(),
         page_bg_preset: (document.getElementById('sfPageBgPreset')?.value || 'default').trim(),
         page_bg_color: (document.getElementById('sfPageBgColor')?.value || '').trim(),
@@ -17231,11 +17251,11 @@ async function rotateSfWebhookSecret() {
         <div class="relative h-60 flex flex-col justify-end p-6 overflow-hidden" style="background: linear-gradient(135deg,#0f172a,#312e81);">
           <video id="sfPrevHeroVideo" autoplay muted loop playsinline class="hidden absolute inset-0 w-full h-full object-cover"></video>
           <img id="sfPrevHeroImg" src="" alt="" class="hidden absolute inset-0 w-full h-full object-cover">
-          <div class="absolute inset-0" style="background: linear-gradient(180deg, rgba(8,10,18,0.4) 0%, rgba(8,10,18,0.18) 38%, rgba(8,10,18,0.88) 100%);"></div>
-          <div class="relative z-10 text-white space-y-1.5">
-            <h2 id="sfPrevStoreName" class="text-2xl sm:text-3xl font-black tracking-tight">Your Store Name</h2>
-            <p id="sfPrevHeadline" class="text-xs sm:text-sm opacity-90">Your store tagline appears here</p>
-            <p id="sfPrevBio" class="text-[11px] opacity-75 max-w-xl line-clamp-2"></p>
+          <div id="sfPrevHeroScrim" class="absolute inset-0" style="background: linear-gradient(180deg, rgba(8,10,18,0.4) 0%, rgba(8,10,18,0.18) 38%, rgba(8,10,18,0.88) 100%);"></div>
+          <div id="sfPrevHeroTextWrap" class="relative z-10 space-y-1.5" style="--preview-hero-text: #ffffff;">
+            <h2 id="sfPrevStoreName" class="keep-white text-2xl sm:text-3xl font-black tracking-tight" style="color: var(--preview-hero-text, #ffffff) !important; text-shadow: 0 3px 18px rgba(0,0,0,0.4);">Your Store Name</h2>
+            <p id="sfPrevHeadline" class="keep-white text-xs sm:text-sm opacity-90" style="color: var(--preview-hero-text, #ffffff) !important;">Your store tagline appears here</p>
+            <p id="sfPrevBio" class="keep-white text-[11px] opacity-80 max-w-xl line-clamp-2" style="color: var(--preview-hero-text, #ffffff) !important;"></p>
           </div>
         </div>
         <div id="sfPrevLower" class="relative p-6 space-y-5" style="background: #f6f5ff; min-height: 240px;">
@@ -17289,6 +17309,19 @@ async function rotateSfWebhookSecret() {
     if (pkr && /^#[0-9a-f]{6}$/i.test(v)) pkr.value = v;
     window.updateSfAppearancePreview();
   };
+  window.setSfHeroText = function(hex) {
+    const inp = document.getElementById('sfHeroTextColor');
+    const pkr = document.getElementById('sfHeroTextPicker');
+    if (inp) inp.value = hex || '';
+    if (pkr) pkr.value = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#ffffff';
+    window.updateSfAppearancePreview();
+  };
+  window.onSfHeroTextHexInput = function(val) {
+    const v = String(val || '').trim();
+    const pkr = document.getElementById('sfHeroTextPicker');
+    if (pkr && /^#[0-9a-f]{6}$/i.test(v)) pkr.value = v;
+    window.updateSfAppearancePreview();
+  };
   window.setSfPageBgMode = function(mode) {
     const el = document.getElementById('sfPageBgMode');
     if (el) el.value = mode;
@@ -17335,6 +17368,9 @@ async function rotateSfWebhookSecret() {
     const hbg = st.header_bg_color || '';
     if (document.getElementById('sfHeaderBgColor')) document.getElementById('sfHeaderBgColor').value = hbg;
     if (document.getElementById('sfHeaderBgPicker') && /^#[0-9a-f]{6}$/i.test(hbg)) document.getElementById('sfHeaderBgPicker').value = hbg;
+    const htxt = st.hero_text_color || '';
+    if (document.getElementById('sfHeroTextColor')) document.getElementById('sfHeroTextColor').value = htxt;
+    if (document.getElementById('sfHeroTextPicker')) document.getElementById('sfHeroTextPicker').value = /^#[0-9a-f]{6}$/i.test(htxt) ? htxt : '#ffffff';
     const mode = st.page_bg_mode || 'default';
     if (document.getElementById('sfPageBgMode')) document.getElementById('sfPageBgMode').value = mode;
     if (document.getElementById('sfPageBgPreset')) document.getElementById('sfPageBgPreset').value = st.page_bg_preset || 'default';
@@ -17349,6 +17385,26 @@ async function rotateSfWebhookSecret() {
   };
   window.updateSfAppearancePreview = function() {
     const hbg = (document.getElementById('sfHeaderBgColor')?.value || '').trim();
+    const rawHtxt = (document.getElementById('sfHeroTextColor')?.value || '').trim();
+    const htxt = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(rawHtxt) ? rawHtxt : '#ffffff';
+    const isDarkHeroInk = _isLightHex(htxt) === false;
+    const miniTitle = document.getElementById('sfMiniPrevTitle');
+    if (miniTitle) miniTitle.style.setProperty('color', htxt, 'important');
+    const prevWrap = document.getElementById('sfPrevHeroTextWrap');
+    if (prevWrap) prevWrap.style.setProperty('--preview-hero-text', htxt);
+    const prevScrim = document.getElementById('sfPrevHeroScrim');
+    if (prevScrim) {
+      prevScrim.style.background = isDarkHeroInk
+        ? 'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.28) 48%, rgba(255,255,255,0.75) 100%)'
+        : 'linear-gradient(180deg, rgba(8,10,18,0.4) 0%, rgba(8,10,18,0.18) 38%, rgba(8,10,18,0.88) 100%)';
+    }
+    ['sfPrevStoreName', 'sfPrevHeadline', 'sfPrevBio'].forEach(pid => {
+      const el = document.getElementById(pid);
+      if (el) {
+        el.style.setProperty('color', htxt, 'important');
+        el.style.textShadow = isDarkHeroInk ? '0 1px 10px rgba(255,255,255,0.55)' : '0 3px 18px rgba(0,0,0,0.4)';
+      }
+    });
     const mode = (document.getElementById('sfPageBgMode')?.value || 'default').trim();
     const preset = (document.getElementById('sfPageBgPreset')?.value || 'default').trim();
     const pcol = (document.getElementById('sfPageBgColor')?.value || '').trim();

@@ -10320,6 +10320,7 @@ def _init_storefront_db():
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_color TEXT DEFAULT '';",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_image_url TEXT DEFAULT '';",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_overlay INT DEFAULT 20;",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS hero_text_color TEXT DEFAULT '';",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_creator_stores_custom_domain ON creator_stores (LOWER(custom_domain)) WHERE custom_domain IS NOT NULL AND custom_domain <> '';",
             # Feature: Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro)
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS max_downloads_per_buyer INT DEFAULT 0;",
@@ -10624,9 +10625,21 @@ def _resolve_storefront_appearance(row: Optional[dict]) -> dict:
     else:
         page_tone = "light"
 
+    hero_txt = str(r.get("hero_text_color") or "").strip()
+    if hero_txt and not _HEX_COLOR_RE.match(hero_txt):
+        hero_txt = ""
+    if len(hero_txt) == 4:
+        hero_txt = f"#{hero_txt[1]*2}{hero_txt[2]*2}{hero_txt[3]*2}".lower()
+    else:
+        hero_txt = hero_txt.lower()
+    # 'light' = light-colored ink (needs dark scrim/shadow), 'dark' = dark ink (for bright/light banners)
+    hero_text_tone = _tone_for_hex(hero_txt) if hero_txt else "light"
+
     return {
         "header_bg_color": hbg,
         "header_tone": header_tone,
+        "hero_text_color": hero_txt,
+        "hero_text_tone": hero_text_tone,
         "page_bg_mode": mode,
         "page_bg_preset": preset,
         "page_bg_color": pbg_color,
@@ -12891,6 +12904,9 @@ async def save_store_profile(request: Request, payload: dict):
     has_header_bg = "header_bg_color" in payload
     header_bg_val = _normalize_hex_color(payload.get("header_bg_color"), "Upper Navbar color") if has_header_bg else None
 
+    has_hero_text = "hero_text_color" in payload
+    hero_text_val = _normalize_hex_color(payload.get("hero_text_color"), "Hero Text color") if has_hero_text else None
+
     has_page_bg_mode = "page_bg_mode" in payload
     page_bg_mode_val = None
     if has_page_bg_mode:
@@ -12981,10 +12997,10 @@ async def save_store_profile(request: Request, payload: dict):
                 user_id, handle, display_name, headline, bio,
                 banner_url, banner_media_type, banner_video_url, banner_video_key,
                 external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code,
-                header_bg_color, page_bg_mode, page_bg_preset, page_bg_color, page_bg_image_url, page_bg_overlay,
+                header_bg_color, hero_text_color, page_bg_mode, page_bg_preset, page_bg_color, page_bg_image_url, page_bg_overlay,
                 updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
             ON CONFLICT (user_id) DO UPDATE SET
                 handle = EXCLUDED.handle,
                 display_name = EXCLUDED.display_name,
@@ -13000,19 +13016,20 @@ async def save_store_profile(request: Request, payload: dict):
                 delivery_conditions = CASE WHEN %s THEN EXCLUDED.delivery_conditions ELSE creator_stores.delivery_conditions END,
                 store_country_code = CASE WHEN %s THEN EXCLUDED.store_country_code ELSE creator_stores.store_country_code END,
                 header_bg_color = CASE WHEN %s THEN EXCLUDED.header_bg_color ELSE creator_stores.header_bg_color END,
+                hero_text_color = CASE WHEN %s THEN EXCLUDED.hero_text_color ELSE creator_stores.hero_text_color END,
                 page_bg_mode = CASE WHEN %s THEN EXCLUDED.page_bg_mode ELSE creator_stores.page_bg_mode END,
                 page_bg_preset = CASE WHEN %s THEN EXCLUDED.page_bg_preset ELSE creator_stores.page_bg_preset END,
                 page_bg_color = CASE WHEN %s THEN EXCLUDED.page_bg_color ELSE creator_stores.page_bg_color END,
                 page_bg_image_url = CASE WHEN %s THEN EXCLUDED.page_bg_image_url ELSE creator_stores.page_bg_image_url END,
                 page_bg_overlay = CASE WHEN %s THEN EXCLUDED.page_bg_overlay ELSE creator_stores.page_bg_overlay END,
                 updated_at = CURRENT_TIMESTAMP
-            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id, registered_mobile, delivery_conditions, store_country_code, header_bg_color, page_bg_mode, page_bg_preset, page_bg_color, page_bg_image_url, page_bg_overlay
+            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id, registered_mobile, delivery_conditions, store_country_code, header_bg_color, hero_text_color, page_bg_mode, page_bg_preset, page_bg_color, page_bg_image_url, page_bg_overlay
         """, (
             uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None,
             external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code_val,
-            header_bg_val or "", page_bg_mode_val or "default", page_bg_preset_val or "default", page_bg_color_val or "", page_bg_image_val or "", 20 if page_bg_overlay_val is None else page_bg_overlay_val,
+            header_bg_val or "", hero_text_val or "", page_bg_mode_val or "default", page_bg_preset_val or "default", page_bg_color_val or "", page_bg_image_val or "", 20 if page_bg_overlay_val is None else page_bg_overlay_val,
             has_reg_mobile, has_deliv_cond, has_store_country,
-            has_header_bg, has_page_bg_mode, has_page_bg_preset, has_page_bg_color, has_page_bg_image, has_page_bg_overlay,
+            has_header_bg, has_hero_text, has_page_bg_mode, has_page_bg_preset, has_page_bg_color, has_page_bg_image, has_page_bg_overlay,
         ))
         saved = cursor.fetchone()
         if has_store_country:

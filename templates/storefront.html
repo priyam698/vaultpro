@@ -313,7 +313,7 @@
     }
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf13">
-  <link rel="stylesheet" href="/static/storefront-theme.css?v=appearance1">
+  <link rel="stylesheet" href="/static/storefront-theme.css?v=appearance2">
   <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
   <!-- Pro Creator Conversion Pixels (Server-Validated & XSS-Safe) -->
@@ -442,7 +442,9 @@
   </header>
 
   <!-- FULL-BLEED CINEMATIC UPPER HERO (EDGE-TO-EDGE VIDEO & BANNER) -->
-  <section class="sf-flagship-hero" aria-label="{{ store.display_name }} Hero">
+  {% set sf_htxt = sf_ap.hero_text_color or (store.hero_text_color if store and store.hero_text_color is defined else '') %}
+  {% set sf_htxt_tone = sf_ap.hero_text_tone or 'light' %}
+  <section class="sf-flagship-hero" data-hero-text-tone="{{ sf_htxt_tone }}" style="--hero-text-color: {{ sf_htxt or '#ffffff' }};" aria-label="{{ store.display_name }} Hero">
     <!-- Animated Dark Luxury Mesh Fallback (always underneath media for instant visual richness) -->
     <div class="sf-hero-mesh" aria-hidden="true"></div>
 
