@@ -895,3 +895,178 @@ body:not(.light-theme).sf-flagship-store .sf-card-footer {
 .sf-no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+
+/* ============================================================================
+   STOREFRONT APPEARANCE CUSTOMIZATION (NAVBAR + LOWER PAGE BACKGROUND)
+   Scoped strictly to body.sf-flagship-store — never affects /dashboard.
+   ============================================================================ */
+
+/* Upper Navbar Custom Tone: Light Background -> Dark Ink */
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] {
+  border-bottom-color: rgba(15, 23, 42, 0.12) !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] .sf-nav-brand-title {
+  color: #0f172a !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] .sf-nav-handle {
+  color: rgba(15, 23, 42, 0.68) !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] .sf-currency-switcher {
+  background: rgba(15, 23, 42, 0.06) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] .sf-currency-switcher button {
+  color: rgba(15, 23, 42, 0.78) !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] .sf-currency-switcher button.sf-curr-active {
+  background: #0f172a !important;
+  color: #ffffff !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] .sf-nav-pill-btn {
+  background: rgba(15, 23, 42, 0.06) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="light"] .sf-nav-pill-btn:hover {
+  background: rgba(15, 23, 42, 0.11) !important;
+}
+
+/* Upper Navbar Custom Tone: Dark Background -> Crisp White Ink */
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="dark"] {
+  border-bottom-color: rgba(255, 255, 255, 0.14) !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="dark"] .sf-nav-brand-title {
+  color: #ffffff !important;
+}
+body.sf-flagship-store header.sf-floating-nav[data-header-tone="dark"] .sf-nav-handle {
+  color: rgba(226, 232, 240, 0.78) !important;
+}
+
+/* Lower Page Background Surface (wraps <main> + <footer> below hero) */
+.sf-lower-surface {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  width: 100%;
+}
+
+.sf-lower-surface-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sf-lower-surface > main,
+.sf-lower-surface > footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Curated Lower Page Presets */
+.sf-lower-surface[data-page-bg-mode="preset"][data-page-bg-preset="obsidian"] {
+  background:
+    radial-gradient(ellipse 65% 40% at 15% 0%, rgba(99, 102, 241, 0.14) 0%, transparent 55%),
+    #090a0f;
+}
+.sf-lower-surface[data-page-bg-mode="preset"][data-page-bg-preset="midnight"] {
+  background:
+    radial-gradient(ellipse 60% 45% at 85% 0%, rgba(56, 189, 248, 0.16) 0%, transparent 58%),
+    linear-gradient(180deg, #0b1224 0%, #070b18 100%);
+}
+.sf-lower-surface[data-page-bg-mode="preset"][data-page-bg-preset="warm_sand"] {
+  background:
+    radial-gradient(ellipse 65% 45% at 15% 0%, rgba(217, 119, 6, 0.08) 0%, transparent 58%),
+    linear-gradient(180deg, #f6f1e9 0%, #efe7da 100%);
+}
+.sf-lower-surface[data-page-bg-mode="preset"][data-page-bg-preset="slate_mesh"] {
+  background:
+    radial-gradient(ellipse 55% 45% at 18% 0%, rgba(79, 70, 229, 0.09) 0%, transparent 55%),
+    radial-gradient(ellipse 50% 45% at 86% 12%, rgba(16, 185, 129, 0.08) 0%, transparent 55%),
+    #eef2f7;
+}
+
+/* Custom Background Image Mode (mobile-safe scroll attachment fallback) */
+.sf-lower-surface[data-page-bg-mode="image"] {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+@media (max-width: 767px) {
+  .sf-lower-surface[data-page-bg-mode="image"] {
+    background-attachment: scroll;
+  }
+}
+.sf-lower-surface[data-page-bg-mode="image"] .sf-lower-surface-overlay {
+  display: block;
+  background: rgba(8, 10, 18, var(--sf-bg-overlay, 0.2));
+}
+
+/* Dark Lower Surface Contrast Tuning */
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-toolbar {
+  background: rgba(12, 16, 30, 0.80) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.72) !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .cat-pill:not(.cat-pill-active) {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #e2e8f0 !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .cat-pill.cat-pill-active {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #0b0f1d !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-sort-select,
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] #storeSearchInput {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #f8fafc !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-sort-select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] #storeSearchInput::placeholder {
+  color: rgba(203, 213, 225, 0.72) !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-product-card {
+  background: rgba(15, 20, 36, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(14px);
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-product-card h2,
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-product-card .price-display,
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-trust-title {
+  color: #f8fafc !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-product-card p,
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-card-eyebrow {
+  color: #cbd5e1 !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .sf-card-footer {
+  border-top-color: rgba(255, 255, 255, 0.10) !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] .obsidian-panel {
+  background: rgba(15, 20, 36, 0.86) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] footer {
+  background: rgba(8, 10, 18, 0.72) !important;
+  border-top-color: rgba(255, 255, 255, 0.10) !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] footer a {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #e2e8f0 !important;
+}
+body.sf-flagship-store .sf-lower-surface[data-surface-tone="dark"] footer a strong {
+  color: #ffffff !important;
+}

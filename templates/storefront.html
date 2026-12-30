@@ -313,7 +313,7 @@
     }
   </style>
   <link rel="stylesheet" href="/static/style.css?v=perf13">
-  <link rel="stylesheet" href="/static/storefront-theme.css?v=flagship1">
+  <link rel="stylesheet" href="/static/storefront-theme.css?v=appearance1">
   <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
   <!-- Pro Creator Conversion Pixels (Server-Validated & XSS-Safe) -->
@@ -393,7 +393,10 @@
   {% else %}
 
   <!-- Seamless Floating Glass Navbar -->
-  <header id="sfFloatingHeader" class="sf-floating-nav day-dark-nav">
+  {% set sf_ap = appearance if appearance is defined and appearance else {} %}
+  {% set sf_hbg = sf_ap.header_bg_color or (store.header_bg_color if store and store.header_bg_color is defined else '') %}
+  {% set sf_htone = sf_ap.header_tone or 'default' %}
+  <header id="sfFloatingHeader" class="sf-floating-nav day-dark-nav" {% if sf_hbg %}data-header-tone="{{ sf_htone }}" style="background: {{ sf_hbg }} !important;"{% endif %}>
     <div class="sf-flagship-container h-16 flex items-center justify-between gap-3">
       <a href="/store/@{{ store.handle }}" class="flex items-center gap-2.5 min-w-0">
         {% if store.logo_url %}
@@ -535,7 +538,19 @@
     </div>
   </section>
 
-  <main class="sf-flagship-container relative z-10 flex-1 py-8 sm:py-10 space-y-8">
+  {% set sf_pmode = sf_ap.page_bg_mode or (store.page_bg_mode if store and store.page_bg_mode is defined else 'default') %}
+  {% set sf_ppreset = sf_ap.page_bg_preset or (store.page_bg_preset if store and store.page_bg_preset is defined else 'default') %}
+  {% set sf_pcolor = sf_ap.page_bg_color or (store.page_bg_color if store and store.page_bg_color is defined else '') %}
+  {% set sf_pimg = sf_ap.page_bg_image_url or (store.page_bg_image_url if store and store.page_bg_image_url is defined else '') %}
+  {% set sf_poverlay = sf_ap.page_bg_overlay if sf_ap.page_bg_overlay is defined else 20 %}
+  {% set sf_ptone = sf_ap.page_tone or 'light' %}
+  <div id="sfLowerSurface" class="sf-lower-surface"
+       data-page-bg-mode="{{ sf_pmode }}"
+       data-page-bg-preset="{{ sf_ppreset }}"
+       data-surface-tone="{{ sf_ptone }}"
+       style="{% if sf_pmode == 'color' and sf_pcolor %}background: {{ sf_pcolor }};{% elif sf_pmode == 'image' and sf_pimg %}background-image: url('{{ sf_pimg | replace("'", "%27") }}'); --sf-bg-overlay: {{ (sf_poverlay / 100.0) | round(2) }};{% endif %}">
+    <div class="sf-lower-surface-overlay" aria-hidden="true"></div>
+    <main class="sf-flagship-container relative z-10 flex-1 py-8 sm:py-10 space-y-8">
 
     {% if unlocked_tx %}
     <div class="sf-unlocked-banner obsidian-panel rounded-3xl p-5 sm:p-6 border border-emerald-500/40 bg-emerald-500/10 space-y-4">
@@ -840,7 +855,8 @@
         </span>
       </div>
     </section>
-  </main>
+    </main>
+  </div>
 
   {% include '_store_checkout.html' %}
   {% endif %}
@@ -888,6 +904,7 @@
       var hdr = document.getElementById('sfFloatingHeader');
       function onScrollNav() {
         if (!hdr) return;
+        if (hdr.getAttribute('data-header-tone')) return;
         if (window.scrollY > 36) hdr.classList.add('is-scrolled');
         else hdr.classList.remove('is-scrolled');
       }

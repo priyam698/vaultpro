@@ -100,6 +100,12 @@ def init_store_settings_db(get_db_fn) -> None:
             "ALTER TABLE store_account_settings ADD COLUMN IF NOT EXISTS webhook_secret TEXT;",
             "ALTER TABLE store_account_settings ADD COLUMN IF NOT EXISTS store_country_code VARCHAR(8);",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_country_code VARCHAR(8);",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS header_bg_color TEXT DEFAULT '';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_mode VARCHAR(20) DEFAULT 'default';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_preset VARCHAR(32) DEFAULT 'default';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_color TEXT DEFAULT '';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_image_url TEXT DEFAULT '';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_overlay INT DEFAULT 20;",
             "ALTER TABLE store_shipping_profiles ADD COLUMN IF NOT EXISTS is_worldwide BOOLEAN DEFAULT FALSE;",
             "ALTER TABLE store_shipping_profiles ADD COLUMN IF NOT EXISTS country_codes_json TEXT DEFAULT '[]';",
             "ALTER TABLE store_shipping_profiles ADD COLUMN IF NOT EXISTS currency VARCHAR(10) DEFAULT 'USD';",
@@ -286,7 +292,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             profiles = cursor.fetchall() or []
 
             cursor.execute(
-                "SELECT handle, display_name, headline, bio, custom_domain, is_published, registered_mobile, delivery_conditions, store_country_code FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                "SELECT handle, display_name, headline, bio, custom_domain, is_published, registered_mobile, delivery_conditions, store_country_code, header_bg_color, page_bg_mode, page_bg_preset, page_bg_color, page_bg_image_url, page_bg_overlay FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
                 (ident_keys,),
             )
             store_row = cursor.fetchone()

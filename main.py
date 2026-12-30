@@ -10314,6 +10314,12 @@ def _init_storefront_db():
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS registered_mobile TEXT;",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS delivery_conditions TEXT;",
             "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_country_code VARCHAR(8);",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS header_bg_color TEXT DEFAULT '';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_mode VARCHAR(20) DEFAULT 'default';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_preset VARCHAR(32) DEFAULT 'default';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_color TEXT DEFAULT '';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_image_url TEXT DEFAULT '';",
+            "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS page_bg_overlay INT DEFAULT 20;",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_creator_stores_custom_domain ON creator_stores (LOWER(custom_domain)) WHERE custom_domain IS NOT NULL AND custom_domain <> '';",
             # Feature: Anti-Piracy Download Guard (Micro+) & Commercial E-Sign License (Pro)
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS max_downloads_per_buyer INT DEFAULT 0;",
@@ -10527,6 +10533,107 @@ def _record_affiliate_conversion_sync(cursor, order_row: dict, creator_uid: str)
         )
     except Exception as aff_err:
         print(f"[AFFILIATE CONVERSION NOTICE]: {aff_err}", flush=True)
+
+
+ALLOWED_PAGE_BG_MODES = {"default", "preset", "color", "image"}
+ALLOWED_PAGE_BG_PRESETS = {"default", "obsidian", "midnight", "warm_sand", "slate_mesh"}
+PAGE_BG_PRESET_TONES = {
+    "default": "light",
+    "obsidian": "dark",
+    "midnight": "dark",
+    "warm_sand": "light",
+    "slate_mesh": "light",
+}
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+MAX_PAGE_BG_IMAGE_MB = 15
+MAX_PAGE_BG_IMAGE_BYTES = MAX_PAGE_BG_IMAGE_MB * 1024 * 1024
+
+
+def _normalize_hex_color(raw: Optional[str], field_label: str = "Color") -> str:
+    val = str(raw or "").strip()
+    if not val:
+        return ""
+    if not _HEX_COLOR_RE.match(val):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid {field_label}. Use hex format like #050507 or #fff.",
+        )
+    if len(val) == 4:
+        val = f"#{val[1]*2}{val[2]*2}{val[3]*2}"
+    return val.lower()
+
+
+def _hex_luminance(hex_color: str) -> float:
+    h = (hex_color or "").strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    if len(h) != 6:
+        return 0.0
+    try:
+        r = int(h[0:2], 16) / 255.0
+        g = int(h[2:4], 16) / 255.0
+        b = int(h[4:6], 16) / 255.0
+    except Exception:
+        return 0.0
+    def _lin(c):
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def _tone_for_hex(hex_color: str) -> str:
+    """Returns 'light' if background is light (needs dark ink), 'dark' if background is dark (needs white ink)."""
+    return "light" if _hex_luminance(hex_color) >= 0.45 else "dark"
+
+
+def _resolve_storefront_appearance(row: Optional[dict]) -> dict:
+    r = row or {}
+    hbg = str(r.get("header_bg_color") or "").strip()
+    if hbg and not _HEX_COLOR_RE.match(hbg):
+        hbg = ""
+    if len(hbg) == 4:
+        hbg = f"#{hbg[1]*2}{hbg[2]*2}{hbg[3]*2}".lower()
+    else:
+        hbg = hbg.lower()
+    header_tone = _tone_for_hex(hbg) if hbg else "default"
+
+    mode = str(r.get("page_bg_mode") or "default").strip().lower()
+    if mode not in ALLOWED_PAGE_BG_MODES:
+        mode = "default"
+    preset = str(r.get("page_bg_preset") or "default").strip().lower()
+    if preset not in ALLOWED_PAGE_BG_PRESETS:
+        preset = "default"
+    pbg_color = str(r.get("page_bg_color") or "").strip()
+    if pbg_color and not _HEX_COLOR_RE.match(pbg_color):
+        pbg_color = ""
+    if len(pbg_color) == 4:
+        pbg_color = f"#{pbg_color[1]*2}{pbg_color[2]*2}{pbg_color[3]*2}".lower()
+    else:
+        pbg_color = pbg_color.lower()
+    pbg_img = _sanitize_external_url(r.get("page_bg_image_url"))
+    try:
+        overlay = max(0, min(80, int(round(float(r.get("page_bg_overlay") if r.get("page_bg_overlay") is not None else 20)))))
+    except Exception:
+        overlay = 20
+
+    if mode == "preset":
+        page_tone = PAGE_BG_PRESET_TONES.get(preset, "light")
+    elif mode == "color" and pbg_color:
+        page_tone = _tone_for_hex(pbg_color)
+    elif mode == "image" and pbg_img:
+        page_tone = "dark" if overlay >= 35 else "light"
+    else:
+        page_tone = "light"
+
+    return {
+        "header_bg_color": hbg,
+        "header_tone": header_tone,
+        "page_bg_mode": mode,
+        "page_bg_preset": preset,
+        "page_bg_color": pbg_color,
+        "page_bg_image_url": pbg_img,
+        "page_bg_overlay": overlay,
+        "page_tone": page_tone,
+    }
 
 
 def _validate_store_handle(raw_handle: str) -> str:
@@ -12670,6 +12777,7 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
             "store_country_code": resolve_country_code(store.get("store_country_code")) or "",
             "store_country_name": get_country_name(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "",
             "store_default_currency": get_country_default_currency(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "USD",
+            **_resolve_storefront_appearance(dict(store)),
             "updated_at": str(store.get("updated_at") or "")[:19],
         }
 
@@ -12780,6 +12888,48 @@ async def save_store_profile(request: Request, payload: dict):
         else:
             store_country_code_val = None
 
+    has_header_bg = "header_bg_color" in payload
+    header_bg_val = _normalize_hex_color(payload.get("header_bg_color"), "Upper Navbar color") if has_header_bg else None
+
+    has_page_bg_mode = "page_bg_mode" in payload
+    page_bg_mode_val = None
+    if has_page_bg_mode:
+        _pm = str(payload.get("page_bg_mode") or "default").strip().lower()
+        if _pm not in ALLOWED_PAGE_BG_MODES:
+            raise HTTPException(status_code=400, detail="Invalid page background mode.")
+        page_bg_mode_val = _pm
+
+    has_page_bg_preset = "page_bg_preset" in payload
+    page_bg_preset_val = None
+    if has_page_bg_preset:
+        _pp = str(payload.get("page_bg_preset") or "default").strip().lower()
+        if _pp not in ALLOWED_PAGE_BG_PRESETS:
+            raise HTTPException(status_code=400, detail="Invalid page background preset.")
+        page_bg_preset_val = _pp
+
+    has_page_bg_color = "page_bg_color" in payload
+    page_bg_color_val = _normalize_hex_color(payload.get("page_bg_color"), "Page background color") if has_page_bg_color else None
+
+    has_page_bg_image = "page_bg_image_url" in payload
+    page_bg_image_val = None
+    if has_page_bg_image:
+        page_bg_image_val = _sanitize_external_url(payload.get("page_bg_image_url"))
+        if page_bg_image_val and not _is_zephyr_hosted_url(page_bg_image_val):
+            try:
+                _bg_imp = await asyncio.to_thread(import_external_image_to_r2, uid, page_bg_image_val)
+                if _bg_imp and _bg_imp.get("url"):
+                    page_bg_image_val = _bg_imp["url"]
+            except Exception as _bg_imp_err:
+                print(f"[PAGE BG AUTO-IMPORT NOTICE]: {_bg_imp_err}", flush=True)
+
+    has_page_bg_overlay = "page_bg_overlay" in payload
+    page_bg_overlay_val = None
+    if has_page_bg_overlay:
+        try:
+            page_bg_overlay_val = max(0, min(80, int(round(float(payload.get("page_bg_overlay") or 0)))))
+        except Exception:
+            raise HTTPException(status_code=400, detail="Background overlay must be a number between 0 and 80.")
+
     banner_media_type = str(payload.get("banner_media_type") or "image").strip().lower()
     if banner_media_type not in ("image", "video"):
         banner_media_type = "image"
@@ -12830,9 +12980,11 @@ async def save_store_profile(request: Request, payload: dict):
             INSERT INTO creator_stores (
                 user_id, handle, display_name, headline, bio,
                 banner_url, banner_media_type, banner_video_url, banner_video_key,
-                external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code, updated_at
+                external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code,
+                header_bg_color, page_bg_mode, page_bg_preset, page_bg_color, page_bg_image_url, page_bg_overlay,
+                updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
             ON CONFLICT (user_id) DO UPDATE SET
                 handle = EXCLUDED.handle,
                 display_name = EXCLUDED.display_name,
@@ -12847,9 +12999,21 @@ async def save_store_profile(request: Request, payload: dict):
                 registered_mobile = CASE WHEN %s THEN EXCLUDED.registered_mobile ELSE creator_stores.registered_mobile END,
                 delivery_conditions = CASE WHEN %s THEN EXCLUDED.delivery_conditions ELSE creator_stores.delivery_conditions END,
                 store_country_code = CASE WHEN %s THEN EXCLUDED.store_country_code ELSE creator_stores.store_country_code END,
+                header_bg_color = CASE WHEN %s THEN EXCLUDED.header_bg_color ELSE creator_stores.header_bg_color END,
+                page_bg_mode = CASE WHEN %s THEN EXCLUDED.page_bg_mode ELSE creator_stores.page_bg_mode END,
+                page_bg_preset = CASE WHEN %s THEN EXCLUDED.page_bg_preset ELSE creator_stores.page_bg_preset END,
+                page_bg_color = CASE WHEN %s THEN EXCLUDED.page_bg_color ELSE creator_stores.page_bg_color END,
+                page_bg_image_url = CASE WHEN %s THEN EXCLUDED.page_bg_image_url ELSE creator_stores.page_bg_image_url END,
+                page_bg_overlay = CASE WHEN %s THEN EXCLUDED.page_bg_overlay ELSE creator_stores.page_bg_overlay END,
                 updated_at = CURRENT_TIMESTAMP
-            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id, registered_mobile, delivery_conditions, store_country_code
-        """, (uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None, external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code_val, has_reg_mobile, has_deliv_cond, has_store_country))
+            RETURNING handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, banner_video_key, external_website_url, is_published, custom_domain, meta_pixel_id, ga4_measurement_id, tiktok_pixel_id, registered_mobile, delivery_conditions, store_country_code, header_bg_color, page_bg_mode, page_bg_preset, page_bg_color, page_bg_image_url, page_bg_overlay
+        """, (
+            uid, handle, display_name, headline, bio, banner_url, banner_media_type, banner_video_url, final_video_key or None,
+            external_website_url, is_published, registered_mobile, delivery_conditions, store_country_code_val,
+            header_bg_val or "", page_bg_mode_val or "default", page_bg_preset_val or "default", page_bg_color_val or "", page_bg_image_val or "", 20 if page_bg_overlay_val is None else page_bg_overlay_val,
+            has_reg_mobile, has_deliv_cond, has_store_country,
+            has_header_bg, has_page_bg_mode, has_page_bg_preset, has_page_bg_color, has_page_bg_image, has_page_bg_overlay,
+        ))
         saved = cursor.fetchone()
         if has_store_country:
             try:
@@ -12900,6 +13064,7 @@ async def save_store_profile(request: Request, payload: dict):
             "store_country_code": resolve_country_code(saved.get("store_country_code")) or "",
             "store_country_name": get_country_name(saved.get("store_country_code")) if resolve_country_code(saved.get("store_country_code")) else "",
             "store_default_currency": get_country_default_currency(saved.get("store_country_code")) if resolve_country_code(saved.get("store_country_code")) else "USD",
+            **_resolve_storefront_appearance(dict(saved)),
         },
         "store_url": f"{base_url}/store/@{saved['handle']}",
     }
@@ -13864,7 +14029,9 @@ async def public_creator_storefront(request: Request, handle: str):
             "registered_mobile": store.get("registered_mobile") or "",
             "store_country_code": (_sf_allowed_countries[0]["code"] if _sf_allowed_countries else resolve_country_code(store.get("store_country_code"))),
             "store_country_name": (_sf_allowed_countries[0]["name"] if _sf_allowed_countries else (get_country_name(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "")),
+            **_resolve_storefront_appearance(store),
         },
+        "appearance": _resolve_storefront_appearance(store),
         "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
         "local_pickup_enabled": bool(_sf_local_pickup),
         "shipping_allowed_countries": _sf_allowed_countries,
@@ -16192,6 +16359,131 @@ def _save_creator_banner_video_ref(ident_keys: list, object_key: str) -> str:
 MAX_BANNER_VIDEO_MB = 200
 MAX_VIDEO_BANNER_BYTES = MAX_BANNER_VIDEO_MB * 1024 * 1024  # 200 MB hard cap
 BANNER_VIDEO_CHUNK_BYTES = 2 * 1024 * 1024  # 2 MB streaming chunks
+
+
+
+@app.post("/api/storefront/page-bg/init")
+async def init_storefront_page_bg_upload(request: Request, payload: dict):
+    """Issues a presigned direct-to-R2 PUT URL for .jpg/.jpeg/.png/.webp page background images up to 15 MB."""
+    user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
+    uid = str(user_dict["user_id"])
+
+    raw_name = str(payload.get("filename") or "bg.jpg").strip().lower()
+    ext = os.path.splitext(raw_name)[1]
+    ctype = str(payload.get("content_type") or "").split(";", 1)[0].strip().lower()
+    allowed_exts = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+    allowed_mimes = {"image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+    if ext not in allowed_exts and ctype not in allowed_mimes:
+        raise HTTPException(status_code=400, detail="Only .jpg, .jpeg, .png, and .webp images are allowed.")
+    final_ext = ext if ext in allowed_exts else allowed_mimes[ctype]
+    final_mime = allowed_exts.get(final_ext, "image/jpeg")
+
+    try:
+        size_bytes = int(payload.get("size_bytes") or 0)
+    except Exception:
+        size_bytes = 0
+    if size_bytes <= 0:
+        raise HTTPException(status_code=400, detail="Empty image file.")
+    if size_bytes > MAX_PAGE_BG_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail=f"Background image too large. Maximum allowed size is {MAX_PAGE_BG_IMAGE_MB} MB.")
+
+    safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
+    object_key = f"storefront-media/{safe_uid}/pagebg_{uuid.uuid4().hex}{final_ext}"
+    try:
+        upload_url = s3_client.generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": R2_BUCKET_NAME,
+                "Key": object_key,
+                "ContentType": final_mime,
+            },
+            ExpiresIn=3600,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not initialize R2 upload: {str(e)}")
+
+    public_url = f"/api/media/public/{object_key}"
+    return {
+        "upload_url": upload_url,
+        "object_key": object_key,
+        "content_type": final_mime,
+        "public_url": public_url,
+        "fallback_upload_url": "/api/storefront/upload-page-bg",
+        "max_bytes": MAX_PAGE_BG_IMAGE_BYTES,
+    }
+
+
+@app.post("/api/storefront/upload-page-bg")
+async def upload_storefront_page_bg(
+    request: Request,
+    file: UploadFile = File(...),
+    user_id: Optional[str] = Form(None),
+):
+    """Streams a .jpg/.jpeg/.png/.webp storefront page background image (<= 15 MB) to R2."""
+    user_dict = _resolve_authenticated_store_user(request, user_id)
+    uid = str(user_dict["user_id"])
+
+    raw_name = (file.filename or "bg.jpg").strip().lower()
+    ext = os.path.splitext(raw_name)[1]
+    ctype = (file.content_type or "").split(";", 1)[0].strip().lower()
+    allowed_exts = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+    allowed_mimes = {"image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+    if ext not in allowed_exts and ctype not in allowed_mimes:
+        raise HTTPException(status_code=400, detail="Only .jpg, .jpeg, .png, and .webp images are allowed.")
+    final_ext = ext if ext in allowed_exts else allowed_mimes[ctype]
+    final_mime = allowed_exts.get(final_ext, "image/jpeg")
+
+    safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
+    object_key = f"storefront-media/{safe_uid}/pagebg_{uuid.uuid4().hex}{final_ext}"
+    tmp_path = None
+    total_bytes = 0
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", suffix=final_ext, delete=False) as tmp_f:
+            tmp_path = tmp_f.name
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_PAGE_BG_IMAGE_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Background image too large. Maximum allowed size is {MAX_PAGE_BG_IMAGE_MB} MB.",
+                    )
+                tmp_f.write(chunk)
+        if total_bytes <= 0:
+            raise HTTPException(status_code=400, detail="Empty image file.")
+
+        def _stream_bg():
+            with open(tmp_path, "rb") as fh:
+                s3_client.upload_fileobj(
+                    fh,
+                    R2_BUCKET_NAME,
+                    object_key,
+                    ExtraArgs={"ContentType": final_mime, "CacheControl": "public, max-age=31536000"},
+                )
+
+        await asyncio.to_thread(_stream_bg)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"R2 background upload failed: {str(e)}")
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except Exception:
+                pass
+        try:
+            await file.close()
+        except Exception:
+            pass
+
+    return {
+        "url": f"/api/media/public/{object_key}",
+        "object_key": object_key,
+        "content_type": final_mime,
+    }
 
 
 @app.post("/api/storefront/banner-video/init")

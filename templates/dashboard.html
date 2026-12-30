@@ -3372,11 +3372,130 @@ body {
           </div>
         </div>
 
+        <!-- Storefront Appearance & Background Theme Card -->
+        <div id="sfAppearanceCard" class="rounded-2xl p-5 space-y-5" style="background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a;">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid #e2e8f0;">
+            <div>
+              <h4 class="text-sm font-black" style="color: #0f172a;">Storefront Appearance &amp; Background Theme</h4>
+              <p class="text-[11px] mt-0.5" style="color: #475569;">Customize your upper top navbar color and lower page background below the hero. Auto-contrast keeps text sharp automatically.</p>
+            </div>
+            <button type="button" onclick="openSfLivePreviewModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
+              👁 Live Preview
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Left Controls (7 cols) -->
+            <div class="lg:col-span-7 space-y-5 text-xs">
+              <!-- 1. Upper Panel (Top Navbar) Color -->
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="sfHeaderBgColor" class="font-bold" style="color: #0f172a;">Upper Panel (Top Navbar) Color</label>
+                  <button type="button" onclick="setSfHeaderBg('')" class="text-[11px] font-bold underline cursor-pointer" style="color: #4f46e5;">Reset Default</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="sfHeaderBgPicker" type="color" value="#0a0c16" oninput="setSfHeaderBg(this.value)" class="w-10 h-9 rounded-lg cursor-pointer p-0.5" style="background: #ffffff; border: 1px solid #cbd5e1;">
+                  <input id="sfHeaderBgColor" type="text" maxlength="7" placeholder="Default Glass (empty)" oninput="onSfHeaderHexInput(this.value)" class="w-40 rounded-xl px-3 py-2 font-mono text-xs" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="setSfHeaderBg('')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: rgba(10,12,22,0.75); color: #ffffff; border: 1px solid #475569;">Default Glass</button>
+                  <button type="button" onclick="setSfHeaderBg('#050507')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #050507; color: #ffffff; border: 1px solid #334155;">Pure Black</button>
+                  <button type="button" onclick="setSfHeaderBg('#1e1b4b')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #1e1b4b; color: #ffffff; border: 1px solid #4338ca;">Deep Indigo</button>
+                  <button type="button" onclick="setSfHeaderBg('#064e3b')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #064e3b; color: #ffffff; border: 1px solid #059669;">Emerald Night</button>
+                  <button type="button" onclick="setSfHeaderBg('#ffffff')" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer" style="background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;">Frosted White</button>
+                </div>
+              </div>
+
+              <!-- 2. Lower Page Background Theme -->
+              <div class="space-y-3 pt-3" style="border-top: 1px solid #e2e8f0;">
+                <label class="block font-bold" style="color: #0f172a;">Lower Page Background Theme (Below Hero)</label>
+                <input type="hidden" id="sfPageBgMode" value="default">
+                <input type="hidden" id="sfPageBgPreset" value="default">
+                <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl" style="background: #e2e8f0;">
+                  <button type="button" data-sf-bg-tab="default" onclick="setSfPageBgMode('default')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition" style="background: #ffffff; color: #0f172a;">Default</button>
+                  <button type="button" data-sf-bg-tab="color" onclick="setSfPageBgMode('color')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition" style="background: transparent; color: #334155;">Dark / Color Theme</button>
+                  <button type="button" data-sf-bg-tab="image" onclick="setSfPageBgMode('image')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition" style="background: transparent; color: #334155;">Custom Image Upload</button>
+                </div>
+
+                <!-- Color / Preset Panel -->
+                <div id="sfPageBgColorPanel" class="hidden space-y-3 rounded-xl p-3.5" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button type="button" onclick="selectSfBgPreset('obsidian')" class="p-2.5 rounded-xl text-left text-[10.5px] font-bold cursor-pointer" style="background: #090a0f; color: #f8fafc; border: 1px solid #334155;">Obsidian Dark</button>
+                    <button type="button" onclick="selectSfBgPreset('midnight')" class="p-2.5 rounded-xl text-left text-[10.5px] font-bold cursor-pointer" style="background: linear-gradient(135deg,#0b1224,#172554); color: #f8fafc; border: 1px solid #1e3a8a;">Midnight Navy</button>
+                    <button type="button" onclick="selectSfBgPreset('warm_sand')" class="p-2.5 rounded-xl text-left text-[10.5px] font-bold cursor-pointer" style="background: #f6f1e9; color: #1c1917; border: 1px solid #d6d3d1;">Warm Editorial</button>
+                    <button type="button" onclick="selectSfBgPreset('slate_mesh')" class="p-2.5 rounded-xl text-left text-[10.5px] font-bold cursor-pointer" style="background: #eef2f7; color: #0f172a; border: 1px solid #cbd5e1;">Soft Lavender</button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <span class="text-[11px] font-semibold" style="color: #475569;">Custom hex:</span>
+                    <input id="sfPageBgPicker" type="color" value="#0f172a" oninput="setSfPageBgCustomColor(this.value)" class="w-9 h-8 rounded-lg cursor-pointer p-0.5" style="background: #ffffff; border: 1px solid #cbd5e1;">
+                    <input id="sfPageBgColor" type="text" maxlength="7" placeholder="#0f172a" oninput="onSfPageBgHexInput(this.value)" class="w-32 rounded-xl px-3 py-1.5 font-mono text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                  </div>
+                </div>
+
+                <!-- Custom Image Upload Panel -->
+                <div id="sfPageBgImagePanel" class="hidden space-y-3 rounded-xl p-3.5" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                  <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <input id="sfPageBgImageUrl" type="text" oninput="updateSfAppearancePreview()" placeholder="Paste image URL or upload wallpaper (.jpg/.png/.webp, max 15 MB)" class="flex-1 rounded-xl px-3 py-2 text-xs" style="background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a;">
+                    <input id="sfPageBgFileInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="uploadSfPageBgImage(this)">
+                    <button type="button" id="sfPageBgUploadBtn" onclick="document.getElementById('sfPageBgFileInput').click()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">
+                      Upload Background Image
+                    </button>
+                  </div>
+                  <div id="sfPageBgThumbWrap" class="hidden flex items-center gap-3">
+                    <img id="sfPageBgThumb" src="" alt="Background preview" class="w-20 h-12 rounded-lg object-cover" style="border: 1px solid #cbd5e1;">
+                    <button type="button" onclick="resetSfPageBgImage()" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" style="background: #ffe4e6; border: 1px solid #fecdd3; color: #be123c;">Remove / Reset to Default</button>
+                  </div>
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="font-semibold" style="color: #334155;">Background Dimmer / Overlay</span>
+                      <span id="sfPageBgOverlayVal" class="font-mono font-bold" style="color: #4f46e5;">20%</span>
+                    </div>
+                    <input id="sfPageBgOverlay" type="range" min="0" max="80" step="5" value="20" oninput="document.getElementById('sfPageBgOverlayVal').textContent=this.value+'%'; updateSfAppearancePreview();" class="w-full accent-indigo-600">
+                  </div>
+                  <p id="sfPageBgStatus" class="hidden text-[11px] font-semibold"></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Compact Mini-Preview Card (5 cols) -->
+            <div class="lg:col-span-5">
+              <div class="text-[10px] font-mono uppercase font-bold mb-1.5" style="color: #64748b;">Compact Live Mini-Preview</div>
+              <div id="sfMiniPreviewWrap" class="rounded-2xl overflow-hidden shadow-md" style="border: 1px solid #cbd5e1; background: #f6f5ff;">
+                <div id="sfMiniPrevNav" class="px-3 py-2 flex items-center justify-between text-[10px] font-bold" style="background: rgba(10,12,22,0.78); color: #ffffff;">
+                  <span id="sfMiniPrevName" class="truncate">Your Store</span>
+                  <span class="opacity-80">Cart · INR</span>
+                </div>
+                <div id="sfMiniPrevHero" class="h-16 flex items-end px-3 pb-2 text-white" style="background: linear-gradient(135deg,#0f172a,#312e81);">
+                  <span id="sfMiniPrevTitle" class="text-xs font-black truncate">Hero Banner</span>
+                </div>
+                <div id="sfMiniPrevLower" class="relative p-3 space-y-2" style="background: #f6f5ff; min-height: 92px;">
+                  <div id="sfMiniPrevOverlay" class="hidden absolute inset-0 pointer-events-none" style="background: rgba(8,10,18,0.2);"></div>
+                  <div class="relative z-[1] grid grid-cols-2 gap-2">
+                    <div class="rounded-lg p-2 space-y-1 shadow-sm" style="background: rgba(255,255,255,0.92); border: 1px solid rgba(15,23,42,0.1);">
+                      <div class="h-6 rounded bg-slate-200"></div>
+                      <div class="h-2 w-3/4 rounded bg-slate-800/80"></div>
+                      <div class="h-1.5 w-1/2 rounded bg-indigo-500"></div>
+                    </div>
+                    <div class="rounded-lg p-2 space-y-1 shadow-sm" style="background: rgba(255,255,255,0.92); border: 1px solid rgba(15,23,42,0.1);">
+                      <div class="h-6 rounded bg-slate-200"></div>
+                      <div class="h-2 w-2/3 rounded bg-slate-800/80"></div>
+                      <div class="h-1.5 w-1/2 rounded bg-emerald-500"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
           <div id="sfProfileStatus" class="text-xs font-semibold text-emerald-400 hidden"></div>
           <div class="flex flex-wrap items-center gap-2 ml-auto">
             <button type="button" onclick="copyMainStoreLink()" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-bold transition cursor-pointer">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy Store Link
+            </button>
+            <button type="button" onclick="openSfLivePreviewModal()" class="px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;">
+              👁 Preview Store
             </button>
             <a id="sfOpenLiveLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold transition">
               View Live Store ↗
@@ -9812,6 +9931,9 @@ function renderStorefrontManager() {
     if (typeof window._sfSyncAllHomeCountryDropdowns === 'function') {
       window._sfSyncAllHomeCountryDropdowns(sfState.store.store_country_code || '');
     }
+    if (typeof window.hydrateSfAppearanceFields === 'function') {
+      window.hydrateSfAppearanceFields(sfState.store);
+    }
     document.getElementById('sfIsPublished').checked = Boolean(sfState.store.is_published);
 
     const bTypeEl = document.getElementById('sfBannerMediaType');
@@ -10824,6 +10946,12 @@ async function saveStorefrontProfile() {
         registered_mobile: (document.getElementById('sfRegisteredMobile')?.value || '').trim(),
         delivery_conditions: (document.getElementById('sfDeliveryConditions')?.value || '').trim(),
         store_country_code: (document.getElementById('sfStoreCountryCode')?.value || '').trim().toUpperCase(),
+        header_bg_color: (document.getElementById('sfHeaderBgColor')?.value || '').trim(),
+        page_bg_mode: (document.getElementById('sfPageBgMode')?.value || 'default').trim(),
+        page_bg_preset: (document.getElementById('sfPageBgPreset')?.value || 'default').trim(),
+        page_bg_color: (document.getElementById('sfPageBgColor')?.value || '').trim(),
+        page_bg_image_url: (document.getElementById('sfPageBgImageUrl')?.value || '').trim(),
+        page_bg_overlay: Number(document.getElementById('sfPageBgOverlay')?.value || 20),
         is_published: document.getElementById('sfIsPublished').checked
       })
     });
@@ -17073,6 +17201,303 @@ async function rotateSfWebhookSecret() {
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = orig; }
     }
+  };
+})();
+</script>
+<!-- Full-Size Live Storefront Preview Modal (Draft Preview with Desktop/Mobile Switcher) -->
+<div id="sfLivePreviewModal" class="hidden fixed inset-0 z-[80] items-center justify-center p-3 sm:p-6" style="background: rgba(8,10,18,0.72); backdrop-filter: blur(8px);">
+  <div class="w-full max-w-6xl max-h-[92vh] rounded-3xl overflow-hidden flex flex-col shadow-2xl" style="background: #ffffff; border: 1px solid #cbd5e1;">
+    <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0" style="background: #0f172a; color: #ffffff;">
+      <div class="flex items-center gap-2.5">
+        <span class="text-sm font-black">Live Storefront Preview</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background: rgba(99,102,241,0.3); color: #e0e7ff;">Unsaved Draft</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="inline-flex rounded-lg p-0.5 text-[11px] font-bold" style="background: rgba(255,255,255,0.1);">
+          <button type="button" id="sfPrevDeskBtn" onclick="setSfPreviewViewport('desktop')" class="px-3 py-1 rounded-md cursor-pointer" style="background: #ffffff; color: #0f172a;">Desktop</button>
+          <button type="button" id="sfPrevMobBtn" onclick="setSfPreviewViewport('mobile')" class="px-3 py-1 rounded-md cursor-pointer" style="background: transparent; color: #cbd5e1;">Mobile</button>
+        </div>
+        <button type="button" onclick="closeSfLivePreviewModal()" class="w-8 h-8 rounded-full font-bold cursor-pointer flex items-center justify-center" style="background: rgba(255,255,255,0.14); color: #ffffff;">✕</button>
+      </div>
+    </div>
+    <div class="flex-1 overflow-y-auto p-4 sm:p-6 flex justify-center" style="background: #e2e8f0;">
+      <div id="sfPrevFrame" class="w-full rounded-2xl overflow-hidden shadow-2xl transition-all duration-300" style="background: #f6f5ff; border: 1px solid #cbd5e1;">
+        <div id="sfPrevNav" class="px-5 h-14 flex items-center justify-between gap-3" style="background: rgba(10,12,22,0.72); color: #ffffff;">
+          <div class="font-extrabold text-sm truncate" id="sfPrevNavTitle">Your Store</div>
+          <div class="flex items-center gap-2 text-[11px] font-bold opacity-90">
+            <span>INR / USD</span><span>♡</span><span>Cart</span>
+          </div>
+        </div>
+        <div class="relative h-60 flex flex-col justify-end p-6 overflow-hidden" style="background: linear-gradient(135deg,#0f172a,#312e81);">
+          <video id="sfPrevHeroVideo" autoplay muted loop playsinline class="hidden absolute inset-0 w-full h-full object-cover"></video>
+          <img id="sfPrevHeroImg" src="" alt="" class="hidden absolute inset-0 w-full h-full object-cover">
+          <div class="absolute inset-0" style="background: linear-gradient(180deg, rgba(8,10,18,0.4) 0%, rgba(8,10,18,0.18) 38%, rgba(8,10,18,0.88) 100%);"></div>
+          <div class="relative z-10 text-white space-y-1.5">
+            <h2 id="sfPrevStoreName" class="text-2xl sm:text-3xl font-black tracking-tight">Your Store Name</h2>
+            <p id="sfPrevHeadline" class="text-xs sm:text-sm opacity-90">Your store tagline appears here</p>
+            <p id="sfPrevBio" class="text-[11px] opacity-75 max-w-xl line-clamp-2"></p>
+          </div>
+        </div>
+        <div id="sfPrevLower" class="relative p-6 space-y-5" style="background: #f6f5ff; min-height: 240px;">
+          <div id="sfPrevLowerOverlay" class="hidden absolute inset-0 pointer-events-none" style="background: rgba(8,10,18,0.2);"></div>
+          <div id="sfPrevCards" class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const _PRESET_STYLES = {
+    obsidian: { bg: '#090a0f', tone: 'dark' },
+    midnight: { bg: 'linear-gradient(180deg,#0b1224 0%,#070b18 100%)', tone: 'dark' },
+    warm_sand: { bg: 'linear-gradient(180deg,#f6f1e9 0%,#efe7da 100%)', tone: 'light' },
+    slate_mesh: { bg: '#eef2f7', tone: 'light' },
+  };
+  function _isLightHex(hex) {
+    const h = String(hex || '').replace('#', '');
+    const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+    if (full.length !== 6) return false;
+    const r = parseInt(full.slice(0, 2), 16) / 255;
+    const g = parseInt(full.slice(2, 4), 16) / 255;
+    const b = parseInt(full.slice(4, 6), 16) / 255;
+    const lin = c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    return (0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)) >= 0.45;
+  }
+  function _syncBgTabs(mode) {
+    document.querySelectorAll('[data-sf-bg-tab]').forEach(btn => {
+      const active = btn.getAttribute('data-sf-bg-tab') === mode;
+      btn.style.background = active ? '#ffffff' : 'transparent';
+      btn.style.color = active ? '#0f172a' : '#334155';
+    });
+    const cp = document.getElementById('sfPageBgColorPanel');
+    const ip = document.getElementById('sfPageBgImagePanel');
+    if (cp) cp.classList.toggle('hidden', mode !== 'color' && mode !== 'preset');
+    if (ip) ip.classList.toggle('hidden', mode !== 'image');
+  }
+  window.setSfHeaderBg = function(hex) {
+    const inp = document.getElementById('sfHeaderBgColor');
+    const pkr = document.getElementById('sfHeaderBgPicker');
+    if (inp) inp.value = hex || '';
+    if (pkr && /^#[0-9a-f]{6}$/i.test(hex || '')) pkr.value = hex;
+    window.updateSfAppearancePreview();
+  };
+  window.onSfHeaderHexInput = function(val) {
+    const v = String(val || '').trim();
+    const pkr = document.getElementById('sfHeaderBgPicker');
+    if (pkr && /^#[0-9a-f]{6}$/i.test(v)) pkr.value = v;
+    window.updateSfAppearancePreview();
+  };
+  window.setSfPageBgMode = function(mode) {
+    const el = document.getElementById('sfPageBgMode');
+    if (el) el.value = mode;
+    _syncBgTabs(mode === 'preset' ? 'color' : mode);
+    window.updateSfAppearancePreview();
+  };
+  window.selectSfBgPreset = function(preset) {
+    const m = document.getElementById('sfPageBgMode');
+    const pr = document.getElementById('sfPageBgPreset');
+    if (m) m.value = 'preset';
+    if (pr) pr.value = preset;
+    _syncBgTabs('color');
+    window.updateSfAppearancePreview();
+  };
+  window.setSfPageBgCustomColor = function(hex) {
+    const m = document.getElementById('sfPageBgMode');
+    const c = document.getElementById('sfPageBgColor');
+    if (m) m.value = 'color';
+    if (c) c.value = hex;
+    window.updateSfAppearancePreview();
+  };
+  window.onSfPageBgHexInput = function(val) {
+    const v = String(val || '').trim();
+    const pkr = document.getElementById('sfPageBgPicker');
+    const m = document.getElementById('sfPageBgMode');
+    if (/^#[0-9a-f]{6}$/i.test(v)) {
+      if (pkr) pkr.value = v;
+      if (m) m.value = 'color';
+    }
+    window.updateSfAppearancePreview();
+  };
+  window.resetSfPageBgImage = function() {
+    const u = document.getElementById('sfPageBgImageUrl');
+    const m = document.getElementById('sfPageBgMode');
+    const tw = document.getElementById('sfPageBgThumbWrap');
+    if (u) u.value = '';
+    if (m) m.value = 'default';
+    if (tw) tw.classList.add('hidden');
+    _syncBgTabs('default');
+    window.updateSfAppearancePreview();
+  };
+  window.hydrateSfAppearanceFields = function(st) {
+    if (!st) return;
+    const hbg = st.header_bg_color || '';
+    if (document.getElementById('sfHeaderBgColor')) document.getElementById('sfHeaderBgColor').value = hbg;
+    if (document.getElementById('sfHeaderBgPicker') && /^#[0-9a-f]{6}$/i.test(hbg)) document.getElementById('sfHeaderBgPicker').value = hbg;
+    const mode = st.page_bg_mode || 'default';
+    if (document.getElementById('sfPageBgMode')) document.getElementById('sfPageBgMode').value = mode;
+    if (document.getElementById('sfPageBgPreset')) document.getElementById('sfPageBgPreset').value = st.page_bg_preset || 'default';
+    if (document.getElementById('sfPageBgColor')) document.getElementById('sfPageBgColor').value = st.page_bg_color || '';
+    if (document.getElementById('sfPageBgPicker') && /^#[0-9a-f]{6}$/i.test(st.page_bg_color || '')) document.getElementById('sfPageBgPicker').value = st.page_bg_color;
+    if (document.getElementById('sfPageBgImageUrl')) document.getElementById('sfPageBgImageUrl').value = st.page_bg_image_url || '';
+    const ov = st.page_bg_overlay != null ? Number(st.page_bg_overlay) : 20;
+    if (document.getElementById('sfPageBgOverlay')) document.getElementById('sfPageBgOverlay').value = String(ov);
+    if (document.getElementById('sfPageBgOverlayVal')) document.getElementById('sfPageBgOverlayVal').textContent = `${ov}%`;
+    _syncBgTabs(mode === 'preset' ? 'color' : mode);
+    window.updateSfAppearancePreview();
+  };
+  window.updateSfAppearancePreview = function() {
+    const hbg = (document.getElementById('sfHeaderBgColor')?.value || '').trim();
+    const mode = (document.getElementById('sfPageBgMode')?.value || 'default').trim();
+    const preset = (document.getElementById('sfPageBgPreset')?.value || 'default').trim();
+    const pcol = (document.getElementById('sfPageBgColor')?.value || '').trim();
+    const pimg = (document.getElementById('sfPageBgImageUrl')?.value || '').trim();
+    const ov = Number(document.getElementById('sfPageBgOverlay')?.value || 20) / 100;
+    const tw = document.getElementById('sfPageBgThumbWrap');
+    const th = document.getElementById('sfPageBgThumb');
+    if (tw && th) {
+      if (pimg) { th.src = pimg; tw.classList.remove('hidden'); }
+      else { tw.classList.add('hidden'); }
+    }
+    const navPairs = [['sfMiniPrevNav', 'sfMiniPrevName'], ['sfPrevNav', 'sfPrevNavTitle']];
+    navPairs.forEach(([nid]) => {
+      const nav = document.getElementById(nid);
+      if (!nav) return;
+      if (hbg && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hbg)) {
+        nav.style.background = hbg;
+        nav.style.color = _isLightHex(hbg) ? '#0f172a' : '#ffffff';
+      } else {
+        nav.style.background = 'rgba(10,12,22,0.78)';
+        nav.style.color = '#ffffff';
+      }
+    });
+    const lowerPairs = [['sfMiniPrevLower', 'sfMiniPrevOverlay'], ['sfPrevLower', 'sfPrevLowerOverlay']];
+    lowerPairs.forEach(([lid, oid]) => {
+      const el = document.getElementById(lid);
+      const ovEl = document.getElementById(oid);
+      if (!el || !ovEl) return;
+      ovEl.classList.add('hidden');
+      if (mode === 'preset' && _PRESET_STYLES[preset]) {
+        el.style.background = _PRESET_STYLES[preset].bg;
+      } else if (mode === 'color' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(pcol)) {
+        el.style.background = pcol;
+      } else if (mode === 'image' && pimg) {
+        el.style.background = `url("${pimg.replace(/"/g, '%22')}") center/cover no-repeat`;
+        ovEl.style.background = `rgba(8,10,18,${ov})`;
+        ovEl.classList.remove('hidden');
+      } else {
+        el.style.background = '#f6f5ff';
+      }
+    });
+  };
+  window.uploadSfPageBgImage = async function(input) {
+    const file = input?.files?.[0];
+    const st = document.getElementById('sfPageBgStatus');
+    const btn = document.getElementById('sfPageBgUploadBtn');
+    if (!file) return;
+    const low = (file.name || '').toLowerCase();
+    if (!/\.(jpe?g|png|webp)$/.test(low) && !['image/jpeg','image/png','image/webp'].includes(file.type)) {
+      if (st) { st.style.color = '#be123c'; st.textContent = 'Only .jpg, .png, and .webp images are allowed.'; st.classList.remove('hidden'); }
+      input.value = ''; return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      if (st) { st.style.color = '#be123c'; st.textContent = 'Image exceeds 15 MB limit.'; st.classList.remove('hidden'); }
+      input.value = ''; return;
+    }
+    const uid = currentUserId || localStorage.getItem('user_email') || '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
+    if (st) { st.style.color = '#4338ca'; st.textContent = 'Uploading wallpaper...'; st.classList.remove('hidden'); }
+    try {
+      let outUrl = '';
+      try {
+        const ir = await fetch('/api/storefront/page-bg/init', {
+          method: 'POST', credentials: 'include',
+          headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ user_id: uid, filename: file.name, content_type: file.type || 'image/jpeg', size_bytes: file.size })
+        });
+        const idata = await _dashSafeJson(ir, 'Init failed');
+        const pr = await fetch(idata.upload_url, { method: 'PUT', body: file, headers: { 'Content-Type': idata.content_type || file.type || 'image/jpeg' } });
+        if (!pr.ok) throw new Error('R2 PUT failed');
+        outUrl = idata.public_url;
+      } catch (_) {
+        const fd = new FormData();
+        fd.append('file', file);
+        if (uid) fd.append('user_id', uid);
+        const fr = await fetch('/api/storefront/upload-page-bg', { method: 'POST', credentials: 'include', headers: _getDashAuthHeaders(), body: fd });
+        const fdata = await _dashSafeJson(fr, 'Background upload failed');
+        outUrl = fdata.url;
+      }
+      document.getElementById('sfPageBgImageUrl').value = outUrl;
+      document.getElementById('sfPageBgMode').value = 'image';
+      window.updateSfAppearancePreview();
+      if (st) { st.style.color = '#047857'; st.textContent = 'Wallpaper uploaded ✓ Click Save Storefront Settings to publish.'; }
+    } catch (err) {
+      if (st) { st.style.color = '#be123c'; st.textContent = err.message || 'Upload failed.'; }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Upload Background Image'; }
+      input.value = '';
+    }
+  };
+  window.setSfPreviewViewport = function(vp) {
+    const f = document.getElementById('sfPrevFrame');
+    const db = document.getElementById('sfPrevDeskBtn');
+    const mb = document.getElementById('sfPrevMobBtn');
+    if (f) f.style.maxWidth = vp === 'mobile' ? '390px' : '100%';
+    if (db && mb) {
+      db.style.background = vp === 'desktop' ? '#ffffff' : 'transparent';
+      db.style.color = vp === 'desktop' ? '#0f172a' : '#cbd5e1';
+      mb.style.background = vp === 'mobile' ? '#ffffff' : 'transparent';
+      mb.style.color = vp === 'mobile' ? '#0f172a' : '#cbd5e1';
+    }
+  };
+  window.openSfLivePreviewModal = function() {
+    const name = document.getElementById('sfDisplayName')?.value || 'Your Store Name';
+    const hl = document.getElementById('sfHeadline')?.value || 'Curated digital & physical drops';
+    const bio = document.getElementById('sfBio')?.value || '';
+    document.getElementById('sfPrevNavTitle').textContent = name;
+    document.getElementById('sfPrevStoreName').textContent = name;
+    document.getElementById('sfPrevHeadline').textContent = hl;
+    document.getElementById('sfPrevBio').textContent = bio;
+    const bType = document.getElementById('sfBannerMediaType')?.value || 'image';
+    const vUrl = (document.getElementById('sfBannerVideoUrl')?.value || '').trim();
+    const iUrl = (document.getElementById('sfBannerUrl')?.value || '').trim();
+    const pv = document.getElementById('sfPrevHeroVideo');
+    const pi = document.getElementById('sfPrevHeroImg');
+    if (pv && pi) {
+      if (bType === 'video' && vUrl) {
+        pv.src = vUrl; pv.classList.remove('hidden'); pi.classList.add('hidden');
+        pv.play().catch(() => {});
+      } else if (iUrl) {
+        pi.src = iUrl; pi.classList.remove('hidden'); pv.classList.add('hidden');
+      } else {
+        pv.classList.add('hidden'); pi.classList.add('hidden');
+      }
+    }
+    const cards = document.getElementById('sfPrevCards');
+    if (cards) {
+      const sample = (sfState && Array.isArray(sfState.products) && sfState.products.length)
+        ? sfState.products.slice(0, 3)
+        : [{ product_title: 'Sample Digital Pack', category: 'Templates', native_label: '$19.00' }, { product_title: 'Limited Edition Drop', category: 'Featured', native_label: '₹999' }, { product_title: 'Starter Bundle', category: 'Audio', native_label: 'Free' }];
+      cards.innerHTML = sample.map(p => `
+        <div class="rounded-2xl overflow-hidden shadow-md" style="background: rgba(255,255,255,0.94); border: 1px solid rgba(15,23,42,0.1); color: #0f172a;">
+          <div class="h-24 bg-slate-200 flex items-center justify-center text-xs font-mono text-slate-500">${sfEscape(p.category || 'Product')}</div>
+          <div class="p-3 space-y-1">
+            <div class="text-xs font-black truncate">${sfEscape(p.product_title || p.filename || 'Product')}</div>
+            <div class="text-xs font-mono font-bold text-indigo-700">${sfEscape(p.native_label || '$19')}</div>
+          </div>
+        </div>`).join('');
+    }
+    window.updateSfAppearancePreview();
+    window.setSfPreviewViewport('desktop');
+    const m = document.getElementById('sfLivePreviewModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+  };
+  window.closeSfLivePreviewModal = function() {
+    const m = document.getElementById('sfLivePreviewModal');
+    const pv = document.getElementById('sfPrevHeroVideo');
+    if (pv) try { pv.pause(); } catch (_) {}
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
   };
 })();
 </script>
