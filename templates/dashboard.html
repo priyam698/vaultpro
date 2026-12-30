@@ -12311,7 +12311,9 @@ window.addEventListener('DOMContentLoaded', async () => {
     const hash = (window.location.hash || '').toLowerCase();
     const viewParam = (params.get('view') || '').toLowerCase();
     if (window.__WORKSPACE_MODE__ === 'storefront_manager') {
-      if (viewParam) window._activeSfView = viewParam;
+      const _sfTabAliasMap = { affiliates: 'affiliates', affiliate: 'affiliates', referrals: 'referrals', referral: 'referrals', coupons: 'discounts', discounts: 'discounts' };
+      const _resolvedSfView = viewParam || _sfTabAliasMap[tab] || _sfTabAliasMap[hash.replace(/^#/, '')] || '';
+      if (_resolvedSfView) window._activeSfView = _resolvedSfView;
       loadStorefrontManager();
       if (typeof switchSfView === 'function') switchSfView(window._activeSfView || 'home');
       if (typeof loadStoreOnboarding === 'function') loadStoreOnboarding();

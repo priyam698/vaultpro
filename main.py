@@ -2888,7 +2888,8 @@ async def storefront_manager_page(request: Request):
         or (request.cookies.get("sb_access_token") or "").strip()
     )
     if not user_email and not auth_header.lower().startswith("bearer ") and not has_token_cookie:
-        return RedirectResponse(url="/auth?next=/storefront-manager", status_code=302)
+        _next_target = "/storefront-manager" + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(url=f"/auth?next={urllib.parse.quote(_next_target, safe='')}", status_code=302)
 
     plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, user_email)
     return render_template("dashboard.html", request, {
