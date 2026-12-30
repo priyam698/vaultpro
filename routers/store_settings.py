@@ -224,14 +224,13 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
     def _settings_flags(user_dict: dict) -> dict:
         base = dict(feature_flags_fn(user_dict) or {})
         is_plus = has_tier_fn(user_dict, "plus")
-        is_pro = has_tier_fn(user_dict, "pro")
         base.update({
             "taxes": is_plus,
             "shipping_profiles": is_plus,
             "pdf_stamping": is_plus,
             "custom_checkout_questions": is_plus,
             "post_checkout_redirect": is_plus,
-            "developer_api": is_pro,
+            "developer_api": is_plus,
         })
         return base
 
@@ -700,7 +699,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
             conn.close()
         return {"success": True, "deleted_id": profile_id}
 
-    # ----------------- Developer API Key & Webhook Secret (Pro Only) -----------------
+    # ----------------- Developer API Key & Webhook Secret (Plus & Pro) -----------------
     async def _read_optional_dev_payload(request: Request) -> dict:
         try:
             raw = await request.body()
@@ -726,7 +725,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         payload = await _read_optional_dev_payload(request)
         req_uid = payload.get("user_id") or user_id
         user_dict = resolve_user(request, req_uid)
-        require_tier_fn(user_dict, "pro", "Developer API Keys")
+        require_tier_fn(user_dict, "plus", "Developer API Keys")
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
@@ -769,7 +768,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         payload = await _read_optional_dev_payload(request)
         req_uid = user_id or payload.get("user_id")
         user_dict = resolve_user(request, req_uid)
-        require_tier_fn(user_dict, "pro", "Developer API Keys")
+        require_tier_fn(user_dict, "plus", "Developer API Keys")
         ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
         conn = get_db()
@@ -808,7 +807,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         payload = await _read_optional_dev_payload(request)
         req_uid = payload.get("user_id") or user_id
         user_dict = resolve_user(request, req_uid)
-        require_tier_fn(user_dict, "pro", "Webhook Signing Secrets")
+        require_tier_fn(user_dict, "plus", "Webhook Signing Secrets")
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
@@ -852,7 +851,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         payload = await _read_optional_dev_payload(request)
         req_uid = payload.get("user_id") or user_id
         user_dict = resolve_user(request, req_uid)
-        require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
+        require_tier_fn(user_dict, "plus", "Outgoing Webhooks")
         uid = str(user_dict["user_id"])
         ident_keys = ident_keys_fn(user_dict, str(req_uid or ""))
 
@@ -911,7 +910,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
     def list_developer_webhook_deliveries(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
         response.headers["Cache-Control"] = "private, no-store"
         user_dict = resolve_user(request, user_id)
-        require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
+        require_tier_fn(user_dict, "plus", "Outgoing Webhooks")
         ident_keys = ident_keys_fn(user_dict, user_id or "")
 
         conn = get_db()
@@ -955,7 +954,7 @@ def create_store_settings_router(deps: Dict[str, Any]) -> APIRouter:
         payload = await _read_optional_dev_payload(request)
         req_uid = payload.get("user_id") or user_id
         user_dict = resolve_user(request, req_uid)
-        require_tier_fn(user_dict, "pro", "Outgoing Webhooks")
+        require_tier_fn(user_dict, "plus", "Outgoing Webhooks")
         uid = str(user_dict["user_id"])
 
         test_data = {

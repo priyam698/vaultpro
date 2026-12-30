@@ -238,7 +238,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
         if require_feature_fn:
             require_feature_fn(user_dict["user_id"], "cart_abandonment", "Cart Abandonment Recovery")
         elif require_tier_fn:
-            require_tier_fn(user_dict, "pro", "Cart Abandonment Recovery")
+            require_tier_fn(user_dict, "plus", "Cart Abandonment Recovery")
     get_rates_fn = deps.get("get_currency_rates") or (lambda: {"USD": 1.0, "INR": 84.0})
 
     def _load_settings_and_store(cursor, ident_keys: List[str]):

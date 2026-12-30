@@ -156,7 +156,7 @@ def _resolve_api_key_creator(
     if ent_features and not ent_features.get("developer_api", False):
         raise HTTPException(
             status_code=403,
-            detail="Developer API & MCP Store Endpoint require Zephyr PRO.",
+            detail="Developer API & MCP Store Endpoint require Zephyr PLUS or PRO.",
         )
 
     return {

@@ -583,7 +583,7 @@ def create_email_marketing_router(deps: Dict[str, Any]) -> APIRouter:
         if require_feature_fn:
             require_feature_fn(user_dict["user_id"], "email_marketing", "Email Marketing & Broadcasts")
         elif require_tier_fn:
-            require_tier_fn(user_dict, "pro", "Email Marketing & Broadcasts")
+            require_tier_fn(user_dict, "plus", "Email Marketing & Broadcasts")
 
     def _store_ctx(cursor, ident_keys: List[str], user_dict: dict, base_url: str) -> Tuple[str, str, str]:
         cursor.execute(

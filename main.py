@@ -859,14 +859,14 @@ TIER_ENTITLEMENTS: Dict[str, dict] = {
             "pdf_stamping": True,
             "custom_checkout_questions": True,
             "post_checkout_redirect": True,
-            "upsells": False,
-            "cart_abandonment": False,
-            "email_marketing": False,
-            "commercial_esign": False,
-            "affiliates": False,
-            "custom_domain_pixels": False,
-            "white_label": False,
-            "developer_api": False,
+            "upsells": True,
+            "cart_abandonment": True,
+            "email_marketing": True,
+            "commercial_esign": True,
+            "affiliates": True,
+            "custom_domain_pixels": True,
+            "white_label": True,
+            "developer_api": True,
         },
         "limits": {
             "storage_gb": 80,
@@ -14054,9 +14054,9 @@ async def public_creator_storefront(request: Request, handle: str):
         "shipping_allowed_countries": _sf_allowed_countries,
         "shipping_registry": get_shipping_registry_payload(),
         "pixels": {
-            "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
-            "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
-            "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier == "pro" else "",
+            "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
+            "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier in ("plus", "pro") else "",
+            "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
         },
         "products": visible_products,
         "categories": categories,
@@ -14065,7 +14065,7 @@ async def public_creator_storefront(request: Request, handle: str):
         "affiliate_info": _sf_aff_info,
         "payout": payout,
         "accent_color": store.get("brand_accent_color") or "#6366f1",
-        "hide_zephyr_badge": tier == "pro",
+        "hide_zephyr_badge": tier in ("plus", "pro"),
         "is_india_default": is_india_default,
         "inr_rate": inr_rate,
         "unlocked_tx": unlocked_tx,
@@ -14139,7 +14139,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                     "logo_url": store.get("brand_logo_url") or "",
                 },
                 "accent_color": store.get("brand_accent_color") or "#6366f1",
-                "hide_zephyr_badge": tier == "pro",
+                "hide_zephyr_badge": tier in ("plus", "pro"),
             }
 
         siblings = [p for p in visible_products if str(p["id"]) != str(product_id)]
@@ -14297,9 +14297,9 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             "shipping_allowed_countries": _load_merchant_domestic_countries(cursor, ident_keys),
             "shipping_registry": get_shipping_registry_payload(),
             "pixels": {
-                "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier == "pro" else "",
-                "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier == "pro" else "",
-                "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier == "pro" else "",
+                "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
+                "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier in ("plus", "pro") else "",
+                "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
             },
             "product": target,
             "products": visible_products,
@@ -14310,7 +14310,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             "affiliate_info": get_public_affiliate_footer_info(cursor, ident_keys, str(store["user_id"])),
             "payout": payout,
             "accent_color": store.get("brand_accent_color") or "#6366f1",
-            "hide_zephyr_badge": tier == "pro",
+            "hide_zephyr_badge": tier in ("plus", "pro"),
             "unlocked_tx": unlocked_tx,
         }
     finally:
@@ -14442,7 +14442,7 @@ async def embed_store_product(request: Request, file_id: str):
             "logo_url": row_dict.get("brand_logo_url") or "",
             "accent_color": row_dict.get("brand_accent_color") or "#6366f1",
             "payout": payout,
-            "hide_zephyr_badge": tier == "pro",
+            "hide_zephyr_badge": tier in ("plus", "pro"),
             "is_india_default": is_india_default,
             "inr_rate": inr_rate,
         })
@@ -14458,7 +14458,7 @@ async def embed_store_product(request: Request, file_id: str):
         "registered_mobile": str(row_dict.get("store_registered_mobile") or "").strip(),
         "delivery_conditions": str(row_dict.get("store_delivery_conditions") or "").strip(),
         "google_maps_api_key": os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
-        "hide_zephyr_badge": tier == "pro",
+        "hide_zephyr_badge": tier in ("plus", "pro"),
         "is_india_default": is_india_default,
         "inr_rate": inr_rate,
     })
@@ -16790,7 +16790,7 @@ async def sign_store_commercial_license(request: Request, payload: dict):
 @app.get("/api/storefront/affiliates")
 async def list_storefront_affiliates(request: Request, user_id: Optional[str] = None):
     user_dict = _resolve_authenticated_store_user(request, user_id)
-    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    require_plan_tier(user_dict, "plus", "Affiliate & Referral Tracking")
     ident_keys = _user_ident_keys(user_dict, user_id or "")
 
     conn = get_db()
@@ -16832,7 +16832,7 @@ async def list_storefront_affiliates(request: Request, user_id: Optional[str] = 
 @app.post("/api/storefront/affiliates")
 async def create_storefront_affiliate(request: Request, payload: dict):
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
-    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    require_plan_tier(user_dict, "plus", "Affiliate & Referral Tracking")
     uid = str(user_dict["user_id"])
 
     aff_name = str(payload.get("affiliate_name") or "").strip()[:120]
@@ -16899,7 +16899,7 @@ async def mark_storefront_affiliate_paid(aff_id: int, request: Request):
         except Exception:
             explicit_uid = None
     user_dict = _resolve_authenticated_store_user(request, explicit_uid)
-    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    require_plan_tier(user_dict, "plus", "Affiliate & Referral Tracking")
     ident_keys = _user_ident_keys(user_dict, explicit_uid or "")
 
     conn = get_db()
@@ -16932,7 +16932,7 @@ async def mark_storefront_affiliate_paid(aff_id: int, request: Request):
 @app.delete("/api/storefront/affiliates/{aff_id}")
 async def delete_storefront_affiliate(aff_id: int, request: Request, user_id: Optional[str] = None):
     user_dict = _resolve_authenticated_store_user(request, user_id)
-    require_plan_tier(user_dict, "pro", "Affiliate & Referral Tracking")
+    require_plan_tier(user_dict, "plus", "Affiliate & Referral Tracking")
     ident_keys = _user_ident_keys(user_dict, user_id or "")
 
     conn = get_db()
@@ -17003,9 +17003,9 @@ async def track_storefront_ref_click(payload: dict):
 # ----------------- Custom Storefront Domain & Conversion Pixels (Pro Only) -----------------
 @app.post("/api/storefront/domain-pixels")
 async def save_storefront_domain_and_pixels(request: Request, payload: dict):
-    """Saves custom domain and Meta/GA4/TikTok conversion pixels. Strictly Pro-only with hijack protection."""
+    """Saves custom domain and Meta/GA4/TikTok conversion pixels. Plus & Pro with hijack protection."""
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
-    require_plan_tier(user_dict, "pro", "Custom Storefront Domain & Ad Pixels")
+    require_plan_tier(user_dict, "plus", "Custom Storefront Domain & Ad Pixels")
     uid = str(user_dict["user_id"])
     ident_keys = _user_ident_keys(user_dict, payload.get("user_id") or "")
 

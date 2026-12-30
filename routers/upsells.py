@@ -520,7 +520,7 @@ def create_upsells_router(deps: Dict[str, Any]) -> APIRouter:
         if require_feature_fn:
             require_feature_fn(user_dict["user_id"], "upsells", "Upsells & Order Bumps")
         elif require_tier_fn:
-            require_tier_fn(user_dict, "pro", "Upsells & Order Bumps")
+            require_tier_fn(user_dict, "plus", "Upsells & Order Bumps")
 
     def _expand_upsell_ident_keys(cur, base_keys: List[str]) -> List[str]:
         keys = []

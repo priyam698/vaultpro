@@ -912,7 +912,7 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
 
     def _require_pro(user_dict: dict) -> None:
         if require_plan_tier_fn:
-            require_plan_tier_fn(user_dict, "pro", "Affiliate Program")
+            require_plan_tier_fn(user_dict, "plus", "Affiliate Program")
 
     def _load_store_handle(cur, expanded_keys: List[str]) -> Tuple[str, str]:
         cur.execute(
