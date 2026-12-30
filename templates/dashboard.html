@@ -3335,7 +3335,7 @@ body {
                        oninput="updateVideoBannerPreview()"
                        onchange="updateVideoBannerPreview()"
                        onpaste="setTimeout(updateVideoBannerPreview, 30)"
-                       placeholder="Direct .mp4 / .webm video URL or upload below (max 50 MB)"
+                       placeholder="Direct .mp4 / .webm video URL or upload below (max 200 MB)"
                        class="flex-1 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
                 <input id="sfBannerVideoInput" type="file" accept="video/mp4,video/webm" class="hidden" onchange="uploadBannerVideoFile(this)">
                 <button type="button" id="sfBannerVideoUploadBtn" onclick="document.getElementById('sfBannerVideoInput').click()" class="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-bold keep-white cursor-pointer transition" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">
@@ -3348,7 +3348,7 @@ body {
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg> Muted
                 </button>
               </div>
-              <p id="sfBannerVideoStatus" class="text-[11px] font-medium" style="color: #475569;">Supports direct .mp4 / .webm videos up to 50 MB. Automatically plays muted and looped with image poster fallback.</p>
+              <p id="sfBannerVideoStatus" class="text-[11px] font-medium" style="color: #475569;">Supports direct .mp4 / .webm videos up to 200 MB. Automatically plays muted and looped with image poster fallback.</p>
             </div>
           </div>
           <div class="sm:col-span-2">
@@ -9989,7 +9989,7 @@ function updateVideoBannerPreview() {
     try { vid.load(); } catch (_) {}
     if (statusEl && !url) {
       statusEl.style.color = '#475569';
-      statusEl.textContent = 'Supports direct .mp4 / .webm videos up to 50 MB. Automatically plays muted and looped with image poster fallback.';
+      statusEl.textContent = 'Supports direct .mp4 / .webm videos up to 200 MB. Automatically plays muted and looped with image poster fallback.';
     }
     return;
   }
@@ -10035,7 +10035,7 @@ function _xhrUploadWithProgress(method, url, body, headers, onProgress) {
     };
     xhr.onerror = () => reject(new Error('Network error during video upload. Check connection or R2 CORS settings.'));
     xhr.ontimeout = () => reject(new Error('Video upload timed out. Try a smaller .mp4 file.'));
-    xhr.timeout = 180000;
+    xhr.timeout = 600000;
     xhr.send(body);
   });
 }
@@ -10058,8 +10058,8 @@ async function uploadBannerVideoFile(input) {
     input.value = '';
     return;
   }
-  if (file.size > 50 * 1024 * 1024) {
-    if (statusEl) { statusEl.style.color = '#be123c'; statusEl.textContent = 'Video exceeds 50 MB limit. Compress to .mp4 or .webm and try again.'; }
+  if (file.size > 200 * 1024 * 1024) {
+    if (statusEl) { statusEl.style.color = '#be123c'; statusEl.textContent = 'Video exceeds 200 MB limit. Compress to .mp4 or .webm and try again.'; }
     input.value = '';
     return;
   }

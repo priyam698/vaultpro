@@ -16091,9 +16091,14 @@ def _save_creator_banner_video_ref(ident_keys: list, object_key: str) -> str:
         conn.close()
 
 
+MAX_BANNER_VIDEO_MB = 200
+MAX_VIDEO_BANNER_BYTES = MAX_BANNER_VIDEO_MB * 1024 * 1024  # 200 MB hard cap
+BANNER_VIDEO_CHUNK_BYTES = 2 * 1024 * 1024  # 2 MB streaming chunks
+
+
 @app.post("/api/storefront/banner-video/init")
 async def init_storefront_banner_video_upload(request: Request, payload: dict):
-    """Issues a presigned direct-to-R2 PUT URL for .mp4/.webm banner videos up to 50 MB (Plus/Pro only)."""
+    """Issues a presigned direct-to-R2 PUT URL for .mp4/.webm banner videos up to 200 MB (Plus/Pro only)."""
     user_dict = _resolve_authenticated_store_user(request, payload.get("user_id"))
     require_plan_tier(user_dict, "plus", "Video Storefront Banners")
     uid = str(user_dict["user_id"])
@@ -16106,15 +16111,14 @@ async def init_storefront_banner_video_upload(request: Request, payload: dict):
     final_ext = ".webm" if (ext == ".webm" or ctype == "video/webm") else ".mp4"
     final_mime = "video/webm" if final_ext == ".webm" else "video/mp4"
 
-    max_bytes = 50 * 1024 * 1024
     try:
         size_bytes = int(payload.get("size_bytes") or 0)
     except Exception:
         size_bytes = 0
     if size_bytes <= 0:
         raise HTTPException(status_code=400, detail="Empty video file.")
-    if size_bytes > max_bytes:
-        raise HTTPException(status_code=413, detail="Banner video too large. Maximum allowed size is 50 MB.")
+    if size_bytes > MAX_VIDEO_BANNER_BYTES:
+        raise HTTPException(status_code=413, detail=f"Banner video too large. Maximum allowed size is {MAX_BANNER_VIDEO_MB} MB.")
 
     safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
     object_key = f"storefront-media/{safe_uid}/banner_{uuid.uuid4().hex}{final_ext}"
@@ -16159,12 +16163,12 @@ async def complete_storefront_banner_video_upload(request: Request, payload: dic
         content_len = int(head.get("ContentLength") or 0)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Uploaded video not found in storage: {str(e)}")
-    if content_len > 50 * 1024 * 1024:
+    if content_len > MAX_VIDEO_BANNER_BYTES:
         try:
             await asyncio.to_thread(s3_client.delete_object, Bucket=R2_BUCKET_NAME, Key=object_key)
         except Exception:
             pass
-        raise HTTPException(status_code=413, detail="Banner video exceeds 50 MB limit.")
+        raise HTTPException(status_code=413, detail=f"Banner video exceeds {MAX_BANNER_VIDEO_MB} MB limit.")
 
     perm_url = await asyncio.to_thread(_save_creator_banner_video_ref, ident_keys, object_key)
     return {
@@ -16180,7 +16184,7 @@ async def upload_storefront_banner_video(
     file: UploadFile = File(...),
     user_id: Optional[str] = Form(None),
 ):
-    """Uploads an MP4/WebM storefront banner video (<= 50 MB) to R2 and returns a permanent playback URL. Strictly Plus/Pro only."""
+    """Streams an MP4/WebM storefront banner video (<= 200 MB) in chunks to R2 and returns a permanent playback URL. Strictly Plus/Pro only."""
     user_dict = _resolve_authenticated_store_user(request, user_id)
     require_plan_tier(user_dict, "plus", "Video Storefront Banners")
     uid = str(user_dict["user_id"])
@@ -16194,26 +16198,55 @@ async def upload_storefront_banner_video(
     final_ext = ".webm" if (ext == ".webm" or ctype == "video/webm") else ".mp4"
     final_mime = "video/webm" if final_ext == ".webm" else "video/mp4"
 
-    max_bytes = 50 * 1024 * 1024  # 50 MB hard cap
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Empty video file.")
-    if len(content) > max_bytes:
-        raise HTTPException(status_code=413, detail="Banner video too large. Maximum allowed size is 50 MB.")
-
     safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", uid)[:80] or "creator"
     object_key = f"storefront-media/{safe_uid}/banner_{uuid.uuid4().hex}{final_ext}"
+    tmp_path = None
+    total_bytes = 0
     try:
-        await asyncio.to_thread(
-            s3_client.put_object,
-            Bucket=R2_BUCKET_NAME,
-            Key=object_key,
-            Body=content,
-            ContentType=final_mime,
-            CacheControl="public, max-age=31536000",
-        )
+        # Stream to a temporary file in 2 MB chunks to keep RAM flat on Render
+        with tempfile.NamedTemporaryFile(mode="wb", suffix=final_ext, delete=False) as tmp_f:
+            tmp_path = tmp_f.name
+            while True:
+                chunk = await file.read(BANNER_VIDEO_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_VIDEO_BANNER_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Banner video too large. Maximum allowed size is {MAX_BANNER_VIDEO_MB} MB.",
+                    )
+                tmp_f.write(chunk)
+        if total_bytes <= 0:
+            raise HTTPException(status_code=400, detail="Empty video file.")
+
+        def _stream_to_r2():
+            with open(tmp_path, "rb") as fh:
+                s3_client.upload_fileobj(
+                    fh,
+                    R2_BUCKET_NAME,
+                    object_key,
+                    ExtraArgs={
+                        "ContentType": final_mime,
+                        "CacheControl": "public, max-age=31536000",
+                    },
+                )
+
+        await asyncio.to_thread(_stream_to_r2)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"R2 video upload failed: {str(e)}")
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except Exception:
+                pass
+        try:
+            await file.close()
+        except Exception:
+            pass
 
     public_url = await asyncio.to_thread(_save_creator_banner_video_ref, ident_keys, object_key)
     return {"url": public_url, "object_key": object_key, "content_type": final_mime}
