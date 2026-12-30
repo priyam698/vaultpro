@@ -438,9 +438,6 @@
     </div>
   </header>
 
-  {% set has_physical_drop = products | selectattr('is_physical') | list | length > 0 %}
-  {% set has_digital_drop = products | rejectattr('is_physical') | list | length > 0 %}
-
   <!-- FULL-BLEED CINEMATIC UPPER HERO (EDGE-TO-EDGE VIDEO & BANNER) -->
   <section class="sf-flagship-hero" aria-label="{{ store.display_name }} Hero">
     <!-- Animated Dark Luxury Mesh Fallback (always underneath media for instant visual richness) -->
@@ -472,17 +469,13 @@
                 <span class="text-2xl font-black keep-white" style="color:#ffffff !important;">{{ store.display_name[:1]|upper }}</span>
               {% endif %}
             </div>
+            {% if store.store_country_name %}
             <div class="flex flex-wrap items-center gap-2">
-              <span class="sf-hero-glass-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wide">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                0% Fee Direct Store
-              </span>
-              {% if store.store_country_name %}
               <span class="sf-hero-glass-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-semibold">
                 {{ store.store_country_name }}
               </span>
-              {% endif %}
             </div>
+            {% endif %}
           </div>
 
           <h1 class="sf-hero-title keep-white">{{ store.display_name }}</h1>
@@ -527,9 +520,6 @@
             <button type="button" onclick="copyStoreLink()" class="sf-hero-glass-btn keep-white px-3.5 py-2 rounded-full text-[11.5px] font-semibold cursor-pointer">
               Share Store
             </button>
-            <span class="sf-hero-glass-pill px-3.5 py-2 rounded-full text-[11px] font-mono font-bold">
-              {{ products|length }} Drop{{ '' if products|length == 1 else 's' }}{% if has_physical_drop and has_digital_drop %} · Physical &amp; Digital{% elif has_physical_drop %} · Physical{% elif has_digital_drop %} · Digital{% endif %}
-            </span>
           </div>
           {% if social_links and social_links|length > 0 %}
           <div class="flex flex-wrap items-center lg:justify-end gap-2" aria-label="Creator social links">
