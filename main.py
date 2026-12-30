@@ -2995,6 +2995,18 @@ async def physical_product_policy_page(request: Request):
 async def shipping_policy_page(request: Request):
     return render_template("shipping_policy.html", request)
 
+@app.get("/affiliate-program", response_class=HTMLResponse)
+async def affiliate_program_page(request: Request):
+    return render_template("affiliate_program.html", request)
+
+@app.get("/referral-program", response_class=HTMLResponse)
+async def referral_program_page(request: Request):
+    return render_template("referral_program.html", request)
+
+@app.get("/discount-coupons", response_class=HTMLResponse)
+async def discount_coupons_page(request: Request):
+    return render_template("discount_coupons.html", request)
+
 @app.get("/sign", response_class=HTMLResponse)
 async def sign_page(request: Request):
     return render_template("sign.html", request)
