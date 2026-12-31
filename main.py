@@ -1651,12 +1651,17 @@ def init_db_schema():
         for m in migrations:
             try:
                 cursor.execute(m)
+                conn.commit()
             except Exception as ex:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
                 print(f"[MIGRATION WARNING]: {m} -> {ex}\n{traceback.format_exc()}", flush=True)
 
         # Ensure all auto-renew / lifecycle columns + backfill exist on user_subscriptions with explicit commit
         ensure_user_subscriptions_schema(conn, force=True)
-        ensure_trust_safety_schema(get_db, conn, force=True)
+        ensure_admin_control_schema(get_db, force=True)
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS signature_requests (
@@ -19004,6 +19009,7 @@ from routers.trust_safety import (
     FOUNDER_ADMIN_EMAIL,
     REQUIRE_APPROVED_KYC_FOR_PHYSICAL,
     create_trust_safety_router,
+    ensure_admin_control_schema,
     ensure_trust_safety_schema,
     generate_delivery_otp,
     is_identity_banned,
@@ -19171,6 +19177,7 @@ def _ensure_hot_perf_indexes():
 
 @app.on_event("startup")
 async def _start_background_cart_recovery():
+    await asyncio.to_thread(ensure_admin_control_schema, get_db, None, force=True)
     await asyncio.to_thread(_ensure_hot_perf_indexes)
     def _base_url_fn():
         return (

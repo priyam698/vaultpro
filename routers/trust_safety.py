@@ -70,7 +70,136 @@ _DISPUTE_STATES = {
 }
 
 _TRUST_SCHEMA_DDLS = [
-    # Merchant / Store safety columns on creator_stores
+    # Core supporting tables (created first so subsequent ALTERs/indexes never fail)
+    """
+    CREATE TABLE IF NOT EXISTS banned_identities (
+        id SERIAL PRIMARY KEY,
+        identity_type VARCHAR(32) NOT NULL,
+        identity_hash VARCHAR(64) NOT NULL UNIQUE,
+        reason TEXT DEFAULT '',
+        banned_by VARCHAR(120) DEFAULT 'admin',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "ALTER TABLE banned_identities ADD COLUMN IF NOT EXISTS identity_type VARCHAR(32) DEFAULT 'email';",
+    "ALTER TABLE banned_identities ADD COLUMN IF NOT EXISTS identity_hash VARCHAR(64) DEFAULT '';",
+    "ALTER TABLE banned_identities ADD COLUMN IF NOT EXISTS reason TEXT DEFAULT '';",
+    "ALTER TABLE banned_identities ADD COLUMN IF NOT EXISTS banned_by VARCHAR(120) DEFAULT 'admin';",
+    "ALTER TABLE banned_identities ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
+    """
+    CREATE TABLE IF NOT EXISTS buyer_risk_profiles (
+        id SERIAL PRIMARY KEY,
+        buyer_email_norm VARCHAR(255) NOT NULL UNIQUE,
+        phone_hash VARCHAR(64) DEFAULT '',
+        total_orders INTEGER NOT NULL DEFAULT 0,
+        disputes_filed INTEGER NOT NULL DEFAULT 0,
+        disputes_rejected_fraud INTEGER NOT NULL DEFAULT 0,
+        otp_contradictions INTEGER NOT NULL DEFAULT 0,
+        is_flagged_high_risk BOOLEAN NOT NULL DEFAULT FALSE,
+        is_restricted BOOLEAN NOT NULL DEFAULT FALSE,
+        admin_notes TEXT DEFAULT '',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS phone_hash VARCHAR(64) DEFAULT '';",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS total_orders INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS disputes_filed INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS disputes_rejected_fraud INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS otp_contradictions INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS is_flagged_high_risk BOOLEAN NOT NULL DEFAULT FALSE;",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS is_restricted BOOLEAN NOT NULL DEFAULT FALSE;",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS admin_notes TEXT DEFAULT '';",
+    "ALTER TABLE buyer_risk_profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
+    """
+    CREATE TABLE IF NOT EXISTS store_reports (
+        id SERIAL PRIMARY KEY,
+        store_handle VARCHAR(80) NOT NULL,
+        reporter_email VARCHAR(255) DEFAULT '',
+        order_ref VARCHAR(120) DEFAULT '',
+        reason VARCHAR(80) NOT NULL,
+        details TEXT DEFAULT '',
+        evidence_json TEXT DEFAULT '[]',
+        status VARCHAR(32) NOT NULL DEFAULT 'open',
+        reporter_ip VARCHAR(64) DEFAULT '',
+        admin_notes TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS reporter_email VARCHAR(255) DEFAULT '';",
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS order_ref VARCHAR(120) DEFAULT '';",
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS evidence_json TEXT DEFAULT '[]';",
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'open';",
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS reporter_ip VARCHAR(64) DEFAULT '';",
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS admin_notes TEXT DEFAULT '';",
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
+    """
+    CREATE TABLE IF NOT EXISTS dispute_events (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER,
+        actor_role VARCHAR(32) NOT NULL,
+        event_type VARCHAR(64) NOT NULL,
+        summary TEXT DEFAULT '',
+        metadata_json TEXT DEFAULT '{}',
+        ip_address VARCHAR(64) DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "ALTER TABLE dispute_events ADD COLUMN IF NOT EXISTS metadata_json TEXT DEFAULT '{}';",
+    "ALTER TABLE dispute_events ADD COLUMN IF NOT EXISTS ip_address VARCHAR(64) DEFAULT '';",
+    "ALTER TABLE dispute_events ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
+    """
+    CREATE TABLE IF NOT EXISTS admin_audit_logs (
+        id SERIAL PRIMARY KEY,
+        admin_email VARCHAR(255) NOT NULL,
+        action_type VARCHAR(64) NOT NULL,
+        target_type VARCHAR(32) NOT NULL,
+        target_id VARCHAR(160) NOT NULL,
+        reason TEXT DEFAULT '',
+        metadata_json TEXT DEFAULT '{}',
+        ip_address VARCHAR(64) DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS reason TEXT DEFAULT '';",
+    "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS metadata_json TEXT DEFAULT '{}';",
+    "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS ip_address VARCHAR(64) DEFAULT '';",
+    "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
+    # Ensure creator_stores & store_leads_orders base tables exist even on isolated boot
+    """
+    CREATE TABLE IF NOT EXISTS creator_stores (
+        user_id VARCHAR(120) PRIMARY KEY,
+        handle VARCHAR(60) UNIQUE NOT NULL,
+        display_name VARCHAR(120),
+        headline VARCHAR(180),
+        bio TEXT,
+        banner_url TEXT,
+        external_website_url TEXT,
+        is_published BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS store_leads_orders (
+        id SERIAL PRIMARY KEY,
+        creator_user_id VARCHAR(120) NOT NULL,
+        file_id VARCHAR(64),
+        buyer_email VARCHAR(255) NOT NULL,
+        gateway VARCHAR(30) NOT NULL,
+        amount NUMERIC(10, 2) DEFAULT 0.00,
+        currency VARCHAR(10) DEFAULT 'USD',
+        coupon_code VARCHAR(40),
+        tx_ref VARCHAR(64) UNIQUE,
+        unlock_token VARCHAR(80) UNIQUE,
+        status VARCHAR(30) DEFAULT 'pending',
+        coupon_counted BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    # Merchant / Store safety & freeze columns on creator_stores
+    "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS is_published BOOLEAN DEFAULT FALSE;",
+    "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS registered_mobile TEXT;",
+    "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_country_code VARCHAR(8);",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS seller_kyc_status TEXT NOT NULL DEFAULT 'unverified';",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS seller_phone_verified BOOLEAN NOT NULL DEFAULT FALSE;",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS seller_id_type TEXT DEFAULT '';",
@@ -82,7 +211,38 @@ _TRUST_SCHEMA_DDLS = [
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_frozen_at TIMESTAMP;",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_frozen_by TEXT DEFAULT '';",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS verified_deliveries_count INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
+    "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
+    # Merchant payout / tier columns on users queried by Founder Control
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS tier VARCHAR(30) DEFAULT 'free';",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS cashfree_active BOOLEAN DEFAULT FALSE;",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS paypal_active BOOLEAN DEFAULT FALSE;",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS cashfree_upi VARCHAR(255);",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS upi_id VARCHAR(100);",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS paypal_email VARCHAR(255);",
+    # Product columns on drive_files queried by Founder Control
+    "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_listed BOOLEAN DEFAULT FALSE;",
+    "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS product_title VARCHAR(180);",
+    "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_physical BOOLEAN DEFAULT FALSE;",
+    "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_currency VARCHAR(10) DEFAULT 'USD';",
+    "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS base_price NUMERIC(12, 2);",
+    "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_usd NUMERIC(10, 2) DEFAULT 0.00;",
+    "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS is_free_lead_magnet BOOLEAN DEFAULT TRUE;",
     # Order proof, Delivery Handover OTP & two-way dispute columns on store_leads_orders
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS seller_id VARCHAR(120);",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS seller_email VARCHAR(255);",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS store_handle VARCHAR(60);",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS store_name VARCHAR(120);",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS item_title VARCHAR(255);",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS is_physical BOOLEAN DEFAULT FALSE;",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS buyer_phone TEXT;",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(32) DEFAULT 'pending';",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivered_marked_at TIMESTAMP;",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at TIMESTAMP;",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_confirm_token VARCHAR(96);",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_issue_type VARCHAR(64);",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_issue_notes TEXT;",
+    "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_issue_media_json TEXT;",
     "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_otp_hash TEXT DEFAULT '';",
     "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_otp_verified_at TIMESTAMP;",
     "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_otp_attempts INTEGER NOT NULL DEFAULT 0;",
@@ -104,84 +264,24 @@ _TRUST_SCHEMA_DDLS = [
     "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS buyer_confirmed_ok_at TIMESTAMP;",
     "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS merchant_contest_token TEXT DEFAULT '';",
     "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS shipping_sla_notified_at TIMESTAMP;",
-    # Supporting anti-fraud & governance tables
-    """
-    CREATE TABLE IF NOT EXISTS banned_identities (
-        id SERIAL PRIMARY KEY,
-        identity_type VARCHAR(32) NOT NULL,
-        identity_hash VARCHAR(64) NOT NULL UNIQUE,
-        reason TEXT DEFAULT '',
-        banned_by VARCHAR(120) DEFAULT 'admin',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS buyer_risk_profiles (
-        id SERIAL PRIMARY KEY,
-        buyer_email_norm VARCHAR(255) NOT NULL UNIQUE,
-        phone_hash VARCHAR(64) DEFAULT '',
-        total_orders INTEGER NOT NULL DEFAULT 0,
-        disputes_filed INTEGER NOT NULL DEFAULT 0,
-        disputes_rejected_fraud INTEGER NOT NULL DEFAULT 0,
-        otp_contradictions INTEGER NOT NULL DEFAULT 0,
-        is_flagged_high_risk BOOLEAN NOT NULL DEFAULT FALSE,
-        is_restricted BOOLEAN NOT NULL DEFAULT FALSE,
-        admin_notes TEXT DEFAULT '',
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS store_reports (
-        id SERIAL PRIMARY KEY,
-        store_handle VARCHAR(80) NOT NULL,
-        reporter_email VARCHAR(255) DEFAULT '',
-        order_ref VARCHAR(120) DEFAULT '',
-        reason VARCHAR(80) NOT NULL,
-        details TEXT DEFAULT '',
-        evidence_json TEXT DEFAULT '[]',
-        status VARCHAR(32) NOT NULL DEFAULT 'open',
-        reporter_ip VARCHAR(64) DEFAULT '',
-        admin_notes TEXT DEFAULT '',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS dispute_events (
-        id SERIAL PRIMARY KEY,
-        order_id INTEGER,
-        actor_role VARCHAR(32) NOT NULL,
-        event_type VARCHAR(64) NOT NULL,
-        summary TEXT DEFAULT '',
-        metadata_json TEXT DEFAULT '{}',
-        ip_address VARCHAR(64) DEFAULT '',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-    """,
+    # Indexes
     "CREATE INDEX IF NOT EXISTS idx_dispute_events_order ON dispute_events (order_id, created_at ASC);",
     "CREATE INDEX IF NOT EXISTS idx_store_reports_handle ON store_reports (LOWER(store_handle), created_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_orders_dispute_state ON store_leads_orders (dispute_state, merchant_response_deadline);",
     "CREATE INDEX IF NOT EXISTS idx_orders_contest_tok ON store_leads_orders (merchant_contest_token) WHERE merchant_contest_token IS NOT NULL AND merchant_contest_token <> '';",
-    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS admin_notes TEXT DEFAULT '';",
-    """
-    CREATE TABLE IF NOT EXISTS admin_audit_logs (
-        id SERIAL PRIMARY KEY,
-        admin_email VARCHAR(255) NOT NULL,
-        action_type VARCHAR(64) NOT NULL,
-        target_type VARCHAR(32) NOT NULL,
-        target_id VARCHAR(160) NOT NULL,
-        reason TEXT DEFAULT '',
-        metadata_json TEXT DEFAULT '{}',
-        ip_address VARCHAR(64) DEFAULT '',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-    """,
     "CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created ON admin_audit_logs (created_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_target ON admin_audit_logs (target_type, target_id);",
 ]
 
+_ADMIN_SCHEMA_HEAL_LOCK = threading.Lock()
 
-def ensure_trust_safety_schema(get_db_fn: Callable, existing_conn=None, *, force: bool = False) -> bool:
-    """Thread-safe idempotent DDL migration for Trust & Safety columns & tables with explicit commits."""
+
+def ensure_admin_control_schema(get_db_fn: Callable, existing_conn=None, *, force: bool = False) -> bool:
+    """
+    Thread-safe, idempotent, statement-isolated DDL migration for Founder Control & Trust/Safety.
+    Each DDL statement runs and commits in its own isolated step so one failure NEVER aborts
+    or rolls back subsequent CREATE TABLE / ALTER TABLE statements.
+    """
     global _TRUST_SCHEMA_VERIFIED
     if _TRUST_SCHEMA_VERIFIED and not force:
         return True
@@ -190,28 +290,51 @@ def ensure_trust_safety_schema(get_db_fn: Callable, existing_conn=None, *, force
             return True
         owns_conn = existing_conn is None
         conn = existing_conn
+        applied = 0
+        failed: List[str] = []
         try:
             if conn is None:
                 conn = get_db_fn()
-            cur = conn.cursor()
-            for ddl in _TRUST_SCHEMA_DDLS:
-                cur.execute(ddl)
-                if not getattr(conn, "autocommit", False):
-                    conn.commit()
-            try:
-                cur.close()
-            except Exception:
-                pass
-            _TRUST_SCHEMA_VERIFIED = True
-            print("[TRUST & SAFETY DB OK]: Schema verified.", flush=True)
-            return True
-        except Exception as err:
-            if conn is not None and not getattr(conn, "autocommit", False):
+            # Clear any prior aborted transaction if caller passed an existing connection
+            if not getattr(conn, "autocommit", False):
                 try:
                     conn.rollback()
                 except Exception:
                     pass
-            print(f"[TRUST & SAFETY DB ERROR]: {err}\n{traceback.format_exc()}", flush=True)
+            cur = conn.cursor()
+            for ddl in _TRUST_SCHEMA_DDLS:
+                try:
+                    cur.execute(ddl)
+                    if not getattr(conn, "autocommit", False):
+                        conn.commit()
+                    applied += 1
+                except Exception as stmt_err:
+                    if not getattr(conn, "autocommit", False):
+                        try:
+                            conn.rollback()
+                        except Exception:
+                            pass
+                    short_ddl = " ".join(ddl.split())[:140]
+                    failed.append(f"{short_ddl}: {stmt_err}")
+                    print(
+                        f"[MIGRATION STATEMENT ERROR] {short_ddl} -> {stmt_err}\n{traceback.format_exc()}",
+                        flush=True,
+                    )
+            try:
+                cur.close()
+            except Exception:
+                pass
+            if not failed:
+                _TRUST_SCHEMA_VERIFIED = True
+                print(f"[MIGRATION] ensure_admin_control_schema: OK (applied={applied}, failed=0)", flush=True)
+                return True
+            print(
+                f"[MIGRATION] ensure_admin_control_schema: PARTIAL (applied={applied}, failed={len(failed)})",
+                flush=True,
+            )
+            return False
+        except Exception as err:
+            print(f"[MIGRATION] ensure_admin_control_schema: ERROR -> {err}\n{traceback.format_exc()}", flush=True)
             return False
         finally:
             if owns_conn and conn is not None:
@@ -219,6 +342,65 @@ def ensure_trust_safety_schema(get_db_fn: Callable, existing_conn=None, *, force
                     conn.close()
                 except Exception:
                     pass
+
+
+def ensure_trust_safety_schema(get_db_fn: Callable, existing_conn=None, *, force: bool = False) -> bool:
+    """Backward-compatible alias for ensure_admin_control_schema."""
+    return ensure_admin_control_schema(get_db_fn, existing_conn=existing_conn, force=force)
+
+
+def _is_missing_schema_error(err: Exception) -> bool:
+    pgcode = str(getattr(err, "pgcode", "") or "").strip()
+    if pgcode in ("42P01", "42703"):
+        return True
+    msg = str(err or "").lower()
+    return ("does not exist" in msg and ("relation " in msg or "column " in msg or "table " in msg)) or (
+        "undefined table" in msg or "undefined column" in msg
+    )
+
+
+def _run_admin_control_db(get_db_fn: Callable, op_name: str, fn: Callable[[Any], Any]) -> Any:
+    """
+    Executes a Founder Control DB operation with a self-healing guard:
+    if PostgreSQL raises UndefinedTable/UndefinedColumn (42P01/42703), runs
+    ensure_admin_control_schema(force=True) once under lock and retries cleanly.
+    """
+    conn = get_db_fn()
+    try:
+        return fn(conn)
+    except Exception as err:
+        if not _is_missing_schema_error(err):
+            raise
+        print(
+            f"[ADMIN CONTROL SELF-HEAL] {op_name} hit missing schema ({err}); running ensure_admin_control_schema(force=True)...",
+            flush=True,
+        )
+        try:
+            if not getattr(conn, "autocommit", False):
+                conn.rollback()
+        except Exception:
+            pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+        conn = None
+        with _ADMIN_SCHEMA_HEAL_LOCK:
+            ensure_admin_control_schema(get_db_fn, force=True)
+        retry_conn = get_db_fn()
+        try:
+            return fn(retry_conn)
+        finally:
+            try:
+                retry_conn.close()
+            except Exception:
+                pass
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def sha256_hex(raw: str) -> str:
@@ -1364,8 +1546,7 @@ def create_trust_safety_router(
     def _apply_dispute_ruling(order_id: int, decision: str, notes: str, admin_email: str, ip_addr: str) -> dict:
         if decision not in ("resolved_buyer", "rejected_buyer_fraud", "closed_resolved"):
             raise HTTPException(status_code=400, detail="Invalid ruling decision.")
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute("SELECT * FROM store_leads_orders WHERE id = %s LIMIT 1", (order_id,))
             row = cur.fetchone()
@@ -1414,8 +1595,7 @@ def create_trust_safety_router(
                 "buyer_risk": buyer_risk_out,
                 "store_freeze": {"store_frozen": False, "auto_freeze_disabled": True},
             }
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "dispute_ruling", _op)
 
     @router.post("/api/admin/safety/disputes/{order_id}/rule")
     def admin_rule_dispute(order_id: int, request: Request, payload: dict):
@@ -1444,8 +1624,7 @@ def create_trust_safety_router(
         clean_h = handle.strip().lstrip("@").lower()
         if frozen and not reason:
             raise HTTPException(status_code=400, detail="A freeze reason is required.")
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute(
                 """
@@ -1531,8 +1710,7 @@ def create_trust_safety_router(
                 "store_frozen_at": str(now_dt)[:19] if frozen else "",
                 "merchant_notified": emailed,
             }
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "manual_store_freeze", _op)
 
     @router.post("/api/admin/safety/stores/{handle}/freeze")
     def admin_toggle_store_freeze(handle: str, request: Request, payload: dict):
@@ -1636,8 +1814,7 @@ def create_trust_safety_router(
     @router.get("/api/admin/control/overview")
     def founder_control_overview(request: Request):
         require_founder_admin(request)
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute(
                 """
@@ -1683,8 +1860,7 @@ def create_trust_safety_router(
                     "flagged_buyers": int(b_r.get("flagged_buyers") or 0),
                 },
             }
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "overview", _op)
 
     @router.get("/api/admin/control/merchants")
     def founder_control_merchants(request: Request, q: str = "", filter: str = "all", limit: int = 100):
@@ -1692,8 +1868,7 @@ def create_trust_safety_router(
         search = str(q or "").strip().lower()
         flt = str(filter or "all").strip().lower()
         lim = max(1, min(int(limit or 100), 250))
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute("SELECT identity_hash FROM banned_identities")
             banned_hashes = {str((r.get("identity_hash") if isinstance(r, dict) else r[0]) or "").lower() for r in (cur.fetchall() or [])}
@@ -1793,14 +1968,12 @@ def create_trust_safety_router(
                 if len(rows) >= lim:
                     break
             return {"ok": True, "merchants": rows, "total": len(rows)}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "merchants", _op)
 
     @router.get("/api/admin/control/merchants/{user_id}")
     def founder_control_merchant_detail(user_id: str, request: Request):
         require_founder_admin(request)
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute(
                 """
@@ -1868,8 +2041,7 @@ def create_trust_safety_router(
             )
             audits = [{**_row_dict(a), "created_at": _safe_dt(_row_dict(a).get("created_at"))} for a in (cur.fetchall() or [])]
             return {"ok": True, "merchant": st_out, "products": products, "orders": orders, "audits": audits}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "merchant_detail", _op)
 
     @router.post("/api/admin/control/stores/{handle}/freeze")
     def founder_control_freeze_store(handle: str, request: Request, payload: dict):
@@ -1894,8 +2066,7 @@ def create_trust_safety_router(
         reason = str(payload.get("reason") or ("Manual merchant ban" if banned else "Manual merchant unban")).strip()[:500]
         freeze_store = bool(payload.get("freeze_store", banned))
         ip_addr = _client_ip(request)
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute(
                 """
@@ -1962,8 +2133,7 @@ def create_trust_safety_router(
             )
             conn.commit()
             return {"ok": True, "user_id": user_id, "handle": handle, "banned": banned, "identities_updated": len(entries)}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "ban_merchant", _op)
 
     @router.get("/api/admin/control/orders")
     def founder_control_orders(request: Request, q: str = "", filter: str = "all", limit: int = 120):
@@ -1971,8 +2141,7 @@ def create_trust_safety_router(
         search = str(q or "").strip().lower()
         flt = str(filter or "all").strip().lower()
         lim = max(1, min(int(limit or 120), 250))
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute(
                 """
@@ -2064,14 +2233,12 @@ def create_trust_safety_router(
                 if len(rows) >= lim:
                     break
             return {"ok": True, "orders": rows, "total": len(rows)}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "orders", _op)
 
     @router.get("/api/admin/control/orders/{order_id}/timeline")
     def founder_control_order_timeline(order_id: int, request: Request):
         require_founder_admin(request)
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute("SELECT * FROM store_leads_orders WHERE id = %s LIMIT 1", (order_id,))
             row = cur.fetchone()
@@ -2115,8 +2282,7 @@ def create_trust_safety_router(
                 },
                 "events": events,
             }
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "order_timeline", _op)
 
     @router.post("/api/admin/control/orders/{order_id}/rule")
     def founder_control_rule_order(order_id: int, request: Request, payload: dict):
@@ -2131,8 +2297,7 @@ def create_trust_safety_router(
         search = str(q or "").strip().lower()
         flt = str(filter or "all").strip().lower()
         lim = max(1, min(int(limit or 120), 250))
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute(
                 """
@@ -2190,8 +2355,7 @@ def create_trust_safety_router(
                 if len(buyers) >= lim:
                     break
             return {"ok": True, "buyers": buyers, "total": len(buyers)}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "buyers", _op)
 
     @router.post("/api/admin/control/buyers/{buyer_key}/update")
     def founder_control_update_buyer(buyer_key: str, request: Request, payload: dict):
@@ -2202,8 +2366,7 @@ def create_trust_safety_router(
         is_flagged = bool(payload.get("is_flagged_high_risk", False))
         is_rest = bool(payload.get("is_restricted", False))
         notes = str(payload.get("admin_notes") or "").strip()[:1000]
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute(
                 """
@@ -2229,8 +2392,7 @@ def create_trust_safety_router(
             )
             conn.commit()
             return {"ok": True, "buyer_email": em, "is_flagged_high_risk": is_flagged or is_rest, "is_restricted": is_rest, "admin_notes": notes}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "buyer_update", _op)
 
     @router.get("/api/admin/control/reports")
     def founder_control_reports(request: Request, q: str = "", status: str = "all", limit: int = 120):
@@ -2238,8 +2400,7 @@ def create_trust_safety_router(
         search = str(q or "").strip().lower()
         st_flt = str(status or "all").strip().lower()
         lim = max(1, min(int(limit or 120), 250))
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute("SELECT * FROM store_reports ORDER BY created_at DESC LIMIT 300")
             rows = []
@@ -2267,8 +2428,7 @@ def create_trust_safety_router(
                 if len(rows) >= lim:
                     break
             return {"ok": True, "reports": rows, "total": len(rows)}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "reports", _op)
 
     @router.post("/api/admin/control/reports/{report_id}/update")
     def founder_control_update_report(report_id: int, request: Request, payload: dict):
@@ -2277,8 +2437,7 @@ def create_trust_safety_router(
         if st not in ("open", "reviewed", "dismissed", "action_taken"):
             raise HTTPException(status_code=400, detail="Invalid report status.")
         notes = str(payload.get("admin_notes") or "").strip()[:1000]
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             cur.execute("UPDATE store_reports SET status = %s, admin_notes = %s WHERE id = %s RETURNING id", (st, notes, report_id))
             if not cur.fetchone():
@@ -2286,8 +2445,7 @@ def create_trust_safety_router(
             log_admin_audit(cur, admin_email, f"report_{st}", "report", str(report_id), notes or f"Status changed to {st}", {}, _client_ip(request))
             conn.commit()
             return {"ok": True, "report_id": report_id, "status": st, "admin_notes": notes}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "report_update", _op)
 
     @router.get("/api/admin/control/audit-logs")
     def founder_control_audit_logs(request: Request, q: str = "", page: int = 1, page_size: int = 50):
@@ -2296,8 +2454,7 @@ def create_trust_safety_router(
         p = max(1, int(page or 1))
         ps = max(1, min(int(page_size or 50), 200))
         offset = (p - 1) * ps
-        conn = get_db()
-        try:
+        def _op(conn):
             cur = conn.cursor()
             if search:
                 pat = f"%{search}%"
@@ -2336,7 +2493,6 @@ def create_trust_safety_router(
                     "created_at": _safe_dt(d.get("created_at")),
                 })
             return {"ok": True, "logs": logs, "page": p, "page_size": ps}
-        finally:
-            conn.close()
+        return _run_admin_control_db(get_db, "audit_logs", _op)
 
     return router
