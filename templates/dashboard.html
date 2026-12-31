@@ -1531,7 +1531,6 @@ body {
         <div>
           <div class="flex items-center justify-between text-xs font-bold">
             <span class="text-slate-400">Vault Capacity</span>
-            <span id="tierPill" data-badge-surface="light" data-plan-tier="{{ _pe_tier }}" class="{{ _pe_badge_class }} text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full">{{ _pe_pill_label }}</span>
           </div>
           <div class="mt-2 flex items-baseline justify-between gap-2 flex-wrap">
             <h2 id="quotaDisplay" class="text-2xl font-black font-mono">0.00 GB / 5.00 GB</h2>
@@ -4400,7 +4399,6 @@ if (document.readyState === 'loading') {
       };
       paintBadge('tierBadge', badgeLabel);
       paintBadge('sfmTierBadge', badgeLabel);
-      paintBadge('tierPill', pillLabel);
 
       const cta = document.getElementById('vaultPlanCtaBtn');
       if (cta) cta.textContent = ctaLabel;
@@ -8453,15 +8451,6 @@ async function triggerAppInstall() {
         window._applyQuotaProgressBar(usedBytes, effectiveBytes);
         const badgeEl = document.getElementById("stackedCapacityBadge");
         if (badgeEl) badgeEl.innerText = `Total: ${effectiveGb} GB`;
-        const _tpEl = document.getElementById("tierPill");
-        const _knownTier = _normalizeDashTier((window.currentPlanEntitlements && window.currentPlanEntitlements.tier) || (typeof currentAccountUserTier !== "undefined" ? currentAccountUserTier : "free"));
-        const _knownMeta = ZEPHYR_PLAN_META_CLIENT[_knownTier];
-        if (_tpEl && _knownMeta && _tpEl.textContent.trim() !== _knownMeta.pill_label) {
-            _tpEl.textContent = _knownMeta.pill_label;
-            _tpEl.dataset.planTier = _knownTier;
-            _ZP_PLAN_CLASSES.forEach(c => _tpEl.classList.remove(c));
-            _tpEl.classList.add(_knownMeta.badge_class);
-        }
     }
 
     function openPlansModal() {
