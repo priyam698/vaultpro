@@ -1427,6 +1427,148 @@ def send_buyer_password_email(buyer_email: str, filename: str, password: str, sh
         print(f"[BREVO EMAIL ERROR]: {str(e)}", flush=True)
         return False
 
+# ----------------- Subscription Schema Migration & Self-Healing Guard -----------------
+_SUB_SCHEMA_LOCK = threading.Lock()
+_SUB_SCHEMA_VERIFIED = False
+
+_USER_SUB_SCHEMA_DDLS = [
+    """
+    CREATE TABLE IF NOT EXISTS user_subscriptions (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(120) NOT NULL,
+        tier VARCHAR(30) NOT NULL,
+        quota_bytes BIGINT NOT NULL,
+        price NUMERIC(5,2) NOT NULL,
+        auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
+        subscription_end_at TIMESTAMP,
+        dodo_subscription_id VARCHAR(120),
+        status TEXT NOT NULL DEFAULT 'active',
+        cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
+        gateway_status TEXT DEFAULT '',
+        last_synced_at TIMESTAMP,
+        renewal_notified_at TIMESTAMP,
+        expired_notified_at TIMESTAMP,
+        last_renewed_cycle_key VARCHAR(160),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS dodo_subscription_id VARCHAR(120);",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS auto_renew BOOLEAN NOT NULL DEFAULT TRUE;",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE;",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS gateway_status TEXT DEFAULT '';",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS last_synced_at TIMESTAMP;",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS renewal_notified_at TIMESTAMP;",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS expired_notified_at TIMESTAMP;",
+    "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS last_renewed_cycle_key VARCHAR(160);",
+    """
+    CREATE TABLE IF NOT EXISTS subscription_renewal_logs (
+        id SERIAL PRIMARY KEY,
+        subscription_id INT,
+        user_id VARCHAR(120) NOT NULL,
+        dodo_subscription_id VARCHAR(120),
+        cycle_key VARCHAR(160) NOT NULL UNIQUE,
+        amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+        currency VARCHAR(12) DEFAULT 'USD',
+        period_end_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_user_subs_dodo_sub_id ON user_subscriptions (dodo_subscription_id);",
+    "CREATE INDEX IF NOT EXISTS idx_user_subs_user ON user_subscriptions (user_id);",
+]
+
+_USER_SUB_BACKFILL_DDLS = [
+    """
+    UPDATE user_subscriptions
+    SET status = 'expired'
+    WHERE subscription_end_at IS NOT NULL
+      AND subscription_end_at <= NOW()
+      AND COALESCE(auto_renew, TRUE) = FALSE
+      AND COALESCE(status, 'active') <> 'expired';
+    """,
+    """
+    UPDATE user_subscriptions
+    SET status = 'active'
+    WHERE status IS NULL OR status = '';
+    """,
+]
+
+
+def ensure_user_subscriptions_schema(existing_conn=None, *, force: bool = False) -> bool:
+    """
+    Thread-safe, idempotent PostgreSQL migration for user_subscriptions + subscription_renewal_logs.
+    Explicitly commits every DDL + backfill statement and logs full tracebacks on failure.
+    """
+    global _SUB_SCHEMA_VERIFIED
+    if _SUB_SCHEMA_VERIFIED and not force:
+        return True
+    with _SUB_SCHEMA_LOCK:
+        if _SUB_SCHEMA_VERIFIED and not force:
+            return True
+        owns_conn = existing_conn is None
+        conn = existing_conn
+        try:
+            if conn is None:
+                conn = get_db()
+            cur = conn.cursor()
+            for ddl in _USER_SUB_SCHEMA_DDLS:
+                cur.execute(ddl)
+                if not getattr(conn, "autocommit", False):
+                    conn.commit()
+            for bf_sql in _USER_SUB_BACKFILL_DDLS:
+                cur.execute(bf_sql)
+                if not getattr(conn, "autocommit", False):
+                    conn.commit()
+            try:
+                cur.close()
+            except Exception:
+                pass
+            _SUB_SCHEMA_VERIFIED = True
+            print("[DB MIGRATION OK]: user_subscriptions lifecycle schema + backfill verified.", flush=True)
+            return True
+        except Exception as mig_err:
+            if conn is not None and not getattr(conn, "autocommit", False):
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            print(f"[DB MIGRATION ERROR] user_subscriptions schema failed: {mig_err}\n{traceback.format_exc()}", flush=True)
+            return False
+        finally:
+            if owns_conn and conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+
+def _is_undefined_column_error(exc: Exception) -> bool:
+    pgcode = getattr(exc, "pgcode", None)
+    if pgcode == "42703":
+        return True
+    msg = str(exc or "").lower()
+    return ("does not exist" in msg and "column" in msg) or ("undefinedcolumn" in type(exc).__name__.lower())
+
+
+def _query_user_subscriptions_safe(conn, cursor, sql: str, params: tuple = ()):
+    """Executes a SELECT against user_subscriptions with one-shot self-healing migration retry on UndefinedColumn."""
+    try:
+        cursor.execute(sql, params)
+        return cursor.fetchall() or []
+    except Exception as exc:
+        if not _is_undefined_column_error(exc):
+            raise
+        print(f"[AUTO-HEAL DB] UndefinedColumn on user_subscriptions ({exc}); running idempotent migration & retrying once.", flush=True)
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        ensure_user_subscriptions_schema(force=True)
+        cursor.execute(sql, params)
+        return cursor.fetchall() or []
+
+
 # ----------------- DB Initialization & Migrations -----------------
 @app.on_event("startup")
 def init_db_schema():
@@ -1510,7 +1652,10 @@ def init_db_schema():
             try:
                 cursor.execute(m)
             except Exception as ex:
-                print(f"[MIGRATION WARNING]: {ex}", flush=True)
+                print(f"[MIGRATION WARNING]: {m} -> {ex}\n{traceback.format_exc()}", flush=True)
+
+        # Ensure all auto-renew / lifecycle columns + backfill exist on user_subscriptions with explicit commit
+        ensure_user_subscriptions_schema(conn, force=True)
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS signature_requests (
@@ -1624,7 +1769,7 @@ def init_db_schema():
         conn.close()
         print("[DB STARTUP]: Multi-file escrow database schema verified.", flush=True)
     except Exception as e:
-        print(f"[DB STARTUP ERROR]: {e}", flush=True)
+        print(f"[DB STARTUP ERROR]: {e}\n{traceback.format_exc()}", flush=True)
 
 # ----------------- Cloudflare R2 Client -----------------
 R2_ENDPOINT_URL = os.getenv("R2_ENDPOINT_URL", "").strip()
@@ -2570,7 +2715,9 @@ def get_user_subscriptions(user_id: str):
             }
 
         ident_keys = _resolve_user_ident_keys(cursor, str(user.get("user_id") or user_id))
-        cursor.execute(
+        subs = _query_user_subscriptions_safe(
+            conn,
+            cursor,
             """
             SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id,
                    COALESCE(NULLIF(status, ''), 'active') AS status,
@@ -2582,7 +2729,6 @@ def get_user_subscriptions(user_id: str):
             """,
             (ident_keys,),
         )
-        subs = cursor.fetchall() or []
 
         user_quota_bytes = user.get("storage_quota_bytes") or 5368709120
         sub_end = user.get("subscription_end_at") or (datetime.utcnow() + timedelta(days=30))
@@ -6275,11 +6421,12 @@ async def get_drive_quota(response: Response, user_id: str, refresh: Optional[st
                 }
 
             ident_keys = _resolve_user_ident_keys(cursor, str(user.get("user_id") or uid))
-            cursor.execute(
+            sub_rows = _query_user_subscriptions_safe(
+                conn,
+                cursor,
                 "SELECT tier, quota_bytes, price, subscription_end_at, status FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
                 (ident_keys,),
             )
-            sub_rows = cursor.fetchall() or []
             ent = compute_user_entitlements(dict(user), sub_rows)
             resolved_tier = ent["tier"]
             resolved_quota = ent["quota_bytes"]
@@ -6430,11 +6577,12 @@ async def upload_drive_file(request: Request, filename: str, user_id: str):
     else:
         used = user.get("storage_used_bytes") or 0
         ident_keys = _resolve_user_ident_keys(cursor, user_id)
-        cursor.execute(
+        sub_rows = _query_user_subscriptions_safe(
+            conn,
+            cursor,
             "SELECT tier, quota_bytes, price, subscription_end_at, status FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
             (ident_keys,),
         )
-        sub_rows = cursor.fetchall() or []
         ent = compute_user_entitlements(dict(user), sub_rows)
         quota = ent["quota_bytes"]
         max_single_mb = ent["limits"]["max_single_file_mb"]
@@ -6545,11 +6693,12 @@ def _check_vault_quota_for_upload(conn, user_id: str, file_size: int):
     else:
         used = int(user.get("storage_used_bytes") or 0)
         ident_keys = _resolve_user_ident_keys(cursor, user_id)
-        cursor.execute(
+        sub_rows = _query_user_subscriptions_safe(
+            conn,
+            cursor,
             "SELECT tier, quota_bytes, price, subscription_end_at, status FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
             (ident_keys,),
         )
-        sub_rows = cursor.fetchall() or []
         ent = compute_user_entitlements(dict(user), sub_rows)
         quota = ent["quota_bytes"]
         max_single_mb = ent["limits"]["max_single_file_mb"]
@@ -18813,7 +18962,9 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
             user_alias_cache.set(f"alias:{str(user_dict['email']).strip().lower()}", list(ident_keys), ttl_seconds=300.0)
 
         # Query 2: All subscriptions (reused for quota, user_subscriptions, AND storage_alert!)
-        cursor.execute(
+        _boot_sub_rows = _query_user_subscriptions_safe(
+            conn,
+            cursor,
             """
             SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id,
                    COALESCE(NULLIF(status, ''), 'active') AS status,
@@ -18825,7 +18976,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
             """,
             (ident_keys,),
         )
-        subs = [dict(r) for r in (cursor.fetchall() or [])]
+        subs = [dict(r) for r in _boot_sub_rows]
 
         # Query 3: All drive_files (reused for files list AND storage_alert used_bytes!)
         try:

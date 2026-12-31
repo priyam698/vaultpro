@@ -5,6 +5,16 @@ on:
     types: [ labeled ]
   issue_comment:
     types: [ created ]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "GitHub Issue number to retry fixing"
+        required: true
+        type: string
+      error_summary:
+        description: "Latest recurring error summary"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -12,12 +22,15 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: auto-fix-issue-${{ github.event.issue.number }}
+  group: auto-fix-issue-${{ github.event.issue.number || github.event.inputs.issue_number || 'dispatch' }}
   cancel-in-progress: false
 
 jobs:
   auto-fix:
     if: >-
+      (
+        github.event_name == 'workflow_dispatch'
+      ) ||
       (
         (github.event_name == 'issues') &&
         contains(github.event.issue.labels.*.name, 'auto-bug') &&
@@ -35,9 +48,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GITHUB_TOKEN: ${{ github.token }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
-      ISSUE_TITLE: ${{ github.event.issue.title }}
-      ISSUE_BODY: ${{ github.event.issue.body }}
+      ISSUE_NUMBER: ${{ github.event.issue.number || github.event.inputs.issue_number }}
+      ISSUE_TITLE: ${{ github.event.issue.title || github.event.inputs.error_summary || 'Recurring auto-bug' }}
+      ISSUE_BODY: ${{ github.event.issue.body || '' }}
       COMMENT_BODY: ${{ github.event.comment.body || '' }}
     steps:
       - name: Checkout repository
@@ -66,33 +79,34 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          gemini_model: 'gemini-3.5-flash-lite'
+          gemini_model: 'gemini-2.5-flash'
           gemini_debug: 'false'
-          settings: '{"maxSessionTurns": 15, "security": {"environmentVariableRedaction": {"enabled": true, "allowed": ["GH_TOKEN", "GITHUB_TOKEN"]}}}'
+          settings: '{"maxSessionTurns": 30, "security": {"environmentVariableRedaction": {"enabled": true, "allowed": ["GH_TOKEN", "GITHUB_TOKEN"]}}}'
           prompt: |
             You are Zephyr's autonomous bug-fixing engineer.
 
             Context:
-            - Event: ${{ github.event_name }} (${{ github.event.action }})
+            - Event: ${{ github.event_name }} (${{ github.event.action || 'dispatch' }})
             - Repository: ${{ github.repository }}
-            - Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}
-            - Issue Body:
-            ${{ github.event.issue.body }}
+            - Issue #${{ env.ISSUE_NUMBER }}: ${{ env.ISSUE_TITLE }}
+            - Issue Body (if event didn't include it, fetch via `gh issue view ${{ env.ISSUE_NUMBER }} --comments`):
+            ${{ env.ISSUE_BODY }}
             - Triggering Comment (if any):
-            ${{ github.event.comment.body || 'N/A' }}
+            ${{ github.event.comment.body || github.event.inputs.error_summary || 'N/A' }}
 
             Required Workflow (follow strictly):
             0. If the triggering comment asks for a read-only check or says 'without editing any files', skip branch creation, edits, and PR creation—just read GEMINI.md and post a short confirmation comment using `gh issue comment`.
             1. Read `GEMINI.md` first and obey every constraint in it (zero logic trimming, never drop DB columns, protected payment core untouched, Wise permanently removed, locked Aurora Indigo light theme, never push directly to `main`).
-            2. Investigate the root cause in the codebase using minimal, targeted searches and reads.
-            3. Create and switch to a new branch from `main`: `git checkout -b auto-fix/issue-${{ github.event.issue.number }}`. (If that branch already exists locally or on origin, append a short suffix like `-v2`.)
-            4. Apply the minimal surgical fix needed to resolve the issue or instruction. Do NOT trim, remove, or simplify unrelated existing logic.
-            5. Verify your change before committing:
+            2. If the issue body above is empty, run `gh issue view ${{ env.ISSUE_NUMBER }} --comments` to inspect the full SQL error, failing route, and traceback.
+            3. Investigate the root cause in the codebase using minimal, targeted searches and reads. For PostgreSQL `UndefinedColumn` / `column "..." does not exist` errors, add idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migrations with explicit `conn.commit()` and safe backfill—never drop existing columns.
+            4. Create and switch to a new branch from `main`: `git checkout -b auto-fix/issue-${{ env.ISSUE_NUMBER }}`. (If that branch already exists locally or on origin, append a short suffix like `-v2`.)
+            5. Apply the minimal surgical fix needed to resolve the issue or instruction. Do NOT trim, remove, or simplify unrelated existing logic.
+            6. Verify your change before committing:
                - Run `python -m py_compile main.py zephyr_knowledge.py`
                - If any file in `templates/` was edited, run a Jinja2 AST parse check on `templates/*.html` (if `jinja2` is installed; otherwise install it or note it).
                - Check `git diff` to confirm the patch is minimal and clean.
-            6. Commit your changes, push the branch (`git push -u origin HEAD`), and open a Pull Request against `main` using `gh pr create` whose body includes `Fixes #${{ github.event.issue.number }}` and summarizes the root cause, exact files changed, and verification output.
-            7. Post a concise summary comment on Issue #${{ github.event.issue.number }} using `gh issue comment ${{ github.event.issue.number }} --body ...` linking the PR (or clearly explaining why no safe automatic patch was applied).
+            7. Commit your changes, push the branch (`git push -u origin HEAD`), and open a Pull Request against `main` using `gh pr create` whose body includes `Fixes #${{ env.ISSUE_NUMBER }}` and summarizes the root cause, exact files changed, and verification output.
+            8. Post a concise summary comment on Issue #${{ env.ISSUE_NUMBER }} using `gh issue comment ${{ env.ISSUE_NUMBER }} --body ...` linking the PR (or clearly explaining why no safe automatic patch was applied).
 
       - name: Run Gemini CLI Auto-Fix Agent (Fallback)
         if: steps.gemini_primary.outcome != 'success'
@@ -105,28 +119,29 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           gemini_model: 'gemini-2.5-flash-lite'
           gemini_debug: 'false'
-          settings: '{"maxSessionTurns": 15, "security": {"environmentVariableRedaction": {"enabled": true, "allowed": ["GH_TOKEN", "GITHUB_TOKEN"]}}}'
+          settings: '{"maxSessionTurns": 30, "security": {"environmentVariableRedaction": {"enabled": true, "allowed": ["GH_TOKEN", "GITHUB_TOKEN"]}}}'
           prompt: |
             You are Zephyr's autonomous bug-fixing engineer.
 
             Context:
-            - Event: ${{ github.event_name }} (${{ github.event.action }})
+            - Event: ${{ github.event_name }} (${{ github.event.action || 'dispatch' }})
             - Repository: ${{ github.repository }}
-            - Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}
-            - Issue Body:
-            ${{ github.event.issue.body }}
+            - Issue #${{ env.ISSUE_NUMBER }}: ${{ env.ISSUE_TITLE }}
+            - Issue Body (if empty, fetch via `gh issue view ${{ env.ISSUE_NUMBER }} --comments`):
+            ${{ env.ISSUE_BODY }}
             - Triggering Comment (if any):
-            ${{ github.event.comment.body || 'N/A' }}
+            ${{ github.event.comment.body || github.event.inputs.error_summary || 'N/A' }}
 
             Required Workflow (follow strictly):
             0. If the triggering comment asks for a read-only check or says 'without editing any files', skip branch creation, edits, and PR creation—just read GEMINI.md and post a short confirmation comment using `gh issue comment`.
             1. Read `GEMINI.md` first and obey every constraint in it (zero logic trimming, never drop DB columns, protected payment core untouched, Wise permanently removed, locked Aurora Indigo light theme, never push directly to `main`).
-            2. Investigate the root cause in the codebase using minimal, targeted searches and reads.
-            3. Create and switch to a new branch from `main`: `git checkout -b auto-fix/issue-${{ github.event.issue.number }}`. (If that branch already exists locally or on origin, append a short suffix like `-v2`.)
-            4. Apply the minimal surgical fix needed to resolve the issue or instruction. Do NOT trim, remove, or simplify unrelated existing logic.
-            5. Verify your change before committing:
+            2. If the issue body above is empty, run `gh issue view ${{ env.ISSUE_NUMBER }} --comments` to inspect the full SQL error, failing route, and traceback.
+            3. Investigate the root cause in the codebase using minimal, targeted searches and reads. For PostgreSQL `UndefinedColumn` / `column "..." does not exist` errors, add idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migrations with explicit `conn.commit()` and safe backfill—never drop existing columns.
+            4. Create and switch to a new branch from `main`: `git checkout -b auto-fix/issue-${{ env.ISSUE_NUMBER }}`. (If that branch already exists locally or on origin, append a short suffix like `-v2`.)
+            5. Apply the minimal surgical fix needed to resolve the issue or instruction. Do NOT trim, remove, or simplify unrelated existing logic.
+            6. Verify your change before committing:
                - Run `python -m py_compile main.py zephyr_knowledge.py`
                - If any file in `templates/` was edited, run a Jinja2 AST parse check on `templates/*.html` (if `jinja2` is installed; otherwise install it or note it).
                - Check `git diff` to confirm the patch is minimal and clean.
-            6. Commit your changes, push the branch (`git push -u origin HEAD`), and open a Pull Request against `main` using `gh pr create` whose body includes `Fixes #${{ github.event.issue.number }}` and summarizes the root cause, exact files changed, and verification output.
-            7. Post a concise summary comment on Issue #${{ github.event.issue.number }} using `gh issue comment ${{ github.event.issue.number }} --body ...` linking the PR (or clearly explaining why no safe automatic patch was applied).
+            7. Commit your changes, push the branch (`git push -u origin HEAD`), and open a Pull Request against `main` using `gh pr create` whose body includes `Fixes #${{ env.ISSUE_NUMBER }}` and summarizes the root cause, exact files changed, and verification output.
+            8. Post a concise summary comment on Issue #${{ env.ISSUE_NUMBER }} using `gh issue comment ${{ env.ISSUE_NUMBER }} --body ...` linking the PR (or clearly explaining why no safe automatic patch was applied).

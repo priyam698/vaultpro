@@ -24,19 +24,31 @@ except ImportError:
 logger = logging.getLogger("zephyr.auto_heal")
 
 # Deduplication & rate-limiting configuration
-FINGERPRINT_COOLDOWN_SECONDS = 3600  # 1 hour per unique bug fingerprint
+FINGERPRINT_COOLDOWN_SECONDS = 1800  # 30 min cooldown for triggered unfixed bugs
+FAILED_RETRY_COOLDOWN_SECONDS = 300  # 5 min backoff when GitHub dispatch failed
 IP_WINDOW_SECONDS = 600              # 10-minute rate-limit window
 IP_MAX_REPORTS = 30                  # Max telemetry reports per IP per window
 HOURLY_ISSUE_WINDOW_SECONDS = 3600   # 1-hour global sliding window for new issues
 MAX_NEW_ISSUES_PER_HOUR = 3          # Cap new auto-bug issues/hr to protect AI quota
-MAX_ERROR_BODY_BYTES = 2048          # Cap error body inspection; never buffer 200 streams
+MAX_ERROR_BODY_BYTES = 4096          # Cap error body inspection; never buffer 200 streams
 
-# Routes skipped to prevent recursion or noise
+# Routes & hosts skipped to prevent recursion or harmless analytics noise
 IGNORED_PATHS = (
     "/api/telemetry/report",
     "/api/health",
     "/favicon.ico",
     "/static/",
+)
+IGNORED_ANALYTICS_SUBSTRINGS = (
+    "google-analytics.com",
+    "analytics.google.com",
+    "googletagmanager.com",
+    "stats.g.doubleclick.net",
+    "connect.facebook.net",
+    "analytics.tiktok.com",
+    "bat.bing.com",
+    "/g/collect",
+    "gtag/js",
 )
 
 # Regexes to scrub customer PII & secrets before anything reaches GitHub Issues
@@ -96,9 +108,15 @@ class ClientTelemetryPayload(BaseModel):
     source: Optional[str] = Field(default="browser_watchdog", max_length=64)
 
 
+def is_ignored_analytics_noise(text: str) -> bool:
+    low = str(text or "").lower()
+    return any(tok in low for tok in IGNORED_ANALYTICS_SUBSTRINGS)
+
+
 class AutoHealReporter:
     def __init__(self) -> None:
-        self._recent_fingerprints: Dict[str, float] = {}
+        # Maps fingerprint -> (monotonic_timestamp, status: "pending"|"triggered"|"failed")
+        self._recent_fingerprints: Dict[str, Tuple[float, str]] = {}
         self._ip_hits: Dict[str, List[float]] = {}
         self._created_issue_timestamps: List[float] = []
         self._issue_cap_lock = threading.Lock()
@@ -142,15 +160,31 @@ class AutoHealReporter:
     async def should_report(self, fingerprint: str) -> bool:
         now = time.monotonic()
         async with self._lock:
-            # Prune stale entries
-            expired = [k for k, ts in self._recent_fingerprints.items() if now - ts > FINGERPRINT_COOLDOWN_SECONDS]
+            # Prune expired entries based on their outcome state
+            expired = []
+            for k, entry in self._recent_fingerprints.items():
+                ts, state = entry if isinstance(entry, tuple) else (float(entry), "triggered")
+                ttl = FAILED_RETRY_COOLDOWN_SECONDS if state == "failed" else FINGERPRINT_COOLDOWN_SECONDS
+                if now - ts > ttl:
+                    expired.append(k)
             for k in expired:
                 del self._recent_fingerprints[k]
 
             if fingerprint in self._recent_fingerprints:
+                ts, state = self._recent_fingerprints[fingerprint]
+                ttl = FAILED_RETRY_COOLDOWN_SECONDS if state == "failed" else FINGERPRINT_COOLDOWN_SECONDS
+                retry_in = max(0, int(ttl - (now - ts)))
+                print(
+                    f"[AUTO-HEAL] skipped: cooldown (fp={fingerprint}, state={state}, retry_in={retry_in}s)",
+                    flush=True,
+                )
                 return False
-            self._recent_fingerprints[fingerprint] = now
+            self._recent_fingerprints[fingerprint] = (now, "pending")
             return True
+
+    async def _mark_report_outcome(self, fingerprint: str, succeeded: bool) -> None:
+        async with self._lock:
+            self._recent_fingerprints[fingerprint] = (time.monotonic(), "triggered" if succeeded else "failed")
 
     def _github_request(self, method: str, url: str, token: str, payload: Optional[Dict[str, Any]] = None) -> Tuple[int, Any]:
         headers = {
@@ -177,61 +211,7 @@ class AutoHealReporter:
             logger.warning("GitHub API network error on %s: %s", url, exc)
             return 0, str(exc)
 
-    def _create_or_update_github_issue_sync(
-        self,
-        fingerprint: str,
-        title: str,
-        body: str,
-        comment_text: str,
-    ) -> None:
-        token, repo = self._github_config()
-        if not token or not repo:
-            logger.warning("Auto-heal skipped: GITHUB_AGENT_TOKEN or GITHUB_REPO is not set.")
-            return
-
-        # Check open auto-bug issues for existing fingerprint
-        list_url = f"https://api.github.com/repos/{repo}/issues?state=open&labels=auto-bug&per_page=100"
-        status, issues = self._github_request("GET", list_url, token)
-        marker = f"Fingerprint: `{fingerprint}`"
-
-        if status == 200 and isinstance(issues, list):
-            for issue in issues:
-                if marker in (issue.get("body") or ""):
-                    issue_num = issue.get("number")
-                    comment_url = f"https://api.github.com/repos/{repo}/issues/{issue_num}/comments"
-                    self._github_request("POST", comment_url, token, {"body": comment_text})
-                    logger.info("Auto-heal updated existing issue #%s for fingerprint %s", issue_num, fingerprint)
-                    return
-
-        slot_ts = self._reserve_hourly_issue_slot()
-        if slot_ts is None:
-            logger.warning(
-                "Auto-heal hourly cap reached (%s/%s new issues in last %ss); skipping new issue for %s (Sentry already captured).",
-                MAX_NEW_ISSUES_PER_HOUR,
-                MAX_NEW_ISSUES_PER_HOUR,
-                HOURLY_ISSUE_WINDOW_SECONDS,
-                fingerprint,
-            )
-            return
-
-        create_url = f"https://api.github.com/repos/{repo}/issues"
-        c_status, created = self._github_request(
-            "POST",
-            create_url,
-            token,
-            {
-                "title": title[:120],
-                "body": body,
-                "labels": ["auto-bug"],
-            },
-        )
-        if c_status in (200, 201) and isinstance(created, dict):
-            logger.info("Auto-heal opened GitHub issue #%s (%s)", created.get("number"), fingerprint)
-        else:
-            self._release_hourly_issue_slot(slot_ts)
-            logger.warning("Auto-heal failed to open GitHub issue (%s): %s", c_status, str(created)[:300])
-
-    async def report(
+    def build_issue_payload(
         self,
         *,
         category: str,
@@ -241,28 +221,11 @@ class AutoHealReporter:
         details: str = "",
         source: str = "backend_middleware",
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> bool:
+    ) -> Dict[str, Any]:
         norm_route = normalize_route(route)
-        safe_message = scrub_pii(message, max_len=500)
-        safe_details = scrub_pii(details, max_len=2000)
+        safe_message = scrub_pii(message, max_len=600)
+        safe_details = scrub_pii(details, max_len=4000)
         fingerprint = make_fingerprint(category, norm_route, status_code, safe_message)
-
-        if not await self.should_report(fingerprint):
-            return False
-
-        if sentry_sdk is not None:
-            try:
-                with sentry_sdk.push_scope() as scope:
-                    scope.set_tag("auto_heal_category", category)
-                    scope.set_tag("auto_heal_source", source)
-                    scope.set_extra("route", norm_route)
-                    scope.set_extra("fingerprint", fingerprint)
-                    if metadata:
-                        scope.set_extra("metadata", {k: scrub_pii(str(v), 200) for k, v in metadata.items()})
-                    sentry_sdk.capture_message(f"[{category}] {norm_route}: {safe_message}", level="error")
-            except Exception as exc:
-                logger.warning("Sentry capture failed inside AutoHealReporter: %s", exc)
-
         title = f"[auto-bug] [{category}] {norm_route}: {safe_message[:65]}"
         meta_lines = ""
         if metadata:
@@ -271,7 +234,6 @@ class AutoHealReporter:
                 for k, v in metadata.items()
                 if v is not None and str(v).strip() != ""
             )
-
         body = (
             f"### Automated Customer Failure Report\n\n"
             f"- **Source:** `{source}`\n"
@@ -286,24 +248,168 @@ class AutoHealReporter:
             f"```\n{safe_details or 'No additional trace captured.'}\n```\n\n"
             f"### Fix Requirements for `@gemini-cli`\n"
             f"1. Fix the root cause **universally for all customers**—never hardcode any single user ID, email, or store slug.\n"
-            f"2. Follow every rule in `GEMINI.md` (zero logic trimming, never drop DB columns, keep protected payment/payout core intact).\n"
-            f"3. Run syntax/template checks before opening the PR.\n"
+            f"2. If this is a PostgreSQL `UndefinedColumn` / `column \"...\" does not exist` error, add idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migrations with explicit `conn.commit()` and a safe backfill.\n"
+            f"3. Follow every rule in `GEMINI.md` (zero logic trimming, never drop DB columns, keep protected payment/payout core intact).\n"
+            f"4. Run syntax/template checks before opening the PR.\n"
         )
-
         comment_text = (
             f"Recurrence detected from `{source}` on `{norm_route}` "
             f"(HTTP `{status_code if status_code is not None else 'N/A'}`):\n"
-            f"```\n{safe_message}\n```"
+            f"```\n{safe_message}\n```\n"
+            f"Diagnostic details:\n```\n{safe_details[:1200] or 'N/A'}\n```"
         )
+        return {
+            "fingerprint": fingerprint,
+            "norm_route": norm_route,
+            "safe_message": safe_message,
+            "safe_details": safe_details,
+            "title": title[:120],
+            "body": body,
+            "comment_text": comment_text,
+            "labels": ["auto-bug"],
+        }
 
-        await asyncio.to_thread(
+    def _create_or_update_github_issue_sync(
+        self,
+        fingerprint: str,
+        title: str,
+        body: str,
+        comment_text: str,
+    ) -> bool:
+        token, repo = self._github_config()
+        if not token or not repo:
+            print(
+                f"[AUTO-HEAL] dispatch failed: missing env GITHUB_AGENT_TOKEN or GITHUB_REPO (fp={fingerprint})",
+                flush=True,
+            )
+            logger.warning("Auto-heal skipped: GITHUB_AGENT_TOKEN or GITHUB_REPO is not set.")
+            return False
+
+        # Check open auto-bug issues for existing fingerprint
+        list_url = f"https://api.github.com/repos/{repo}/issues?state=open&labels=auto-bug&per_page=100"
+        status, issues = self._github_request("GET", list_url, token)
+        marker = f"Fingerprint: `{fingerprint}`"
+
+        if status == 200 and isinstance(issues, list):
+            for issue in issues:
+                if marker in (issue.get("body") or ""):
+                    issue_num = issue.get("number")
+                    comment_url = f"https://api.github.com/repos/{repo}/issues/{issue_num}/comments"
+                    cm_status, _ = self._github_request("POST", comment_url, token, {"body": comment_text})
+                    # Explicitly dispatch workflow_dispatch retry so recurring unfixed 500s re-run the fixer!
+                    disp_url = f"https://api.github.com/repos/{repo}/actions/workflows/auto-fix-agent.yml/dispatches"
+                    d_status, d_body = self._github_request(
+                        "POST",
+                        disp_url,
+                        token,
+                        {
+                            "ref": os.getenv("AUTO_HEAL_BRANCH", "main").strip() or "main",
+                            "inputs": {
+                                "issue_number": str(issue_num),
+                                "error_summary": title[:180],
+                            },
+                        },
+                    )
+                    if d_status in (200, 201, 204):
+                        print(
+                            f"[AUTO-HEAL] triggered: updated issue #{issue_num} & dispatched auto-fix retry (fp={fingerprint})",
+                            flush=True,
+                        )
+                        return True
+                    print(
+                        f"[AUTO-HEAL] updated issue #{issue_num} (comment HTTP {cm_status}), workflow_dispatch HTTP {d_status}: {str(d_body)[:180]}",
+                        flush=True,
+                    )
+                    return cm_status in (200, 201)
+
+        slot_ts = self._reserve_hourly_issue_slot()
+        if slot_ts is None:
+            print(
+                f"[AUTO-HEAL] skipped: hourly cap reached ({MAX_NEW_ISSUES_PER_HOUR}/{MAX_NEW_ISSUES_PER_HOUR}, fp={fingerprint})",
+                flush=True,
+            )
+            return False
+
+        create_url = f"https://api.github.com/repos/{repo}/issues"
+        c_status, created = self._github_request(
+            "POST",
+            create_url,
+            token,
+            {
+                "title": title[:120],
+                "body": body,
+                "labels": ["auto-bug"],
+            },
+        )
+        if c_status in (200, 201) and isinstance(created, dict):
+            print(
+                f"[AUTO-HEAL] triggered: opened GitHub issue #{created.get('number')} (fp={fingerprint})",
+                flush=True,
+            )
+            logger.info("Auto-heal opened GitHub issue #%s (%s)", created.get("number"), fingerprint)
+            return True
+        else:
+            self._release_hourly_issue_slot(slot_ts)
+            print(
+                f"[AUTO-HEAL] dispatch failed: HTTP {c_status} {str(created)[:240]} (fp={fingerprint})",
+                flush=True,
+            )
+            logger.warning("Auto-heal failed to open GitHub issue (%s): %s", c_status, str(created)[:300])
+            return False
+
+    async def report(
+        self,
+        *,
+        category: str,
+        route: str,
+        message: str,
+        status_code: Optional[int] = None,
+        details: str = "",
+        source: str = "backend_middleware",
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> bool:
+        if is_ignored_analytics_noise(message) or is_ignored_analytics_noise(route) or is_ignored_analytics_noise(details):
+            return False
+
+        built = self.build_issue_payload(
+            category=category,
+            route=route,
+            message=message,
+            status_code=status_code,
+            details=details,
+            source=source,
+            metadata=metadata,
+        )
+        fingerprint = built["fingerprint"]
+        norm_route = built["norm_route"]
+        safe_message = built["safe_message"]
+
+        if not await self.should_report(fingerprint):
+            return False
+
+        if sentry_sdk is not None:
+            try:
+                scope_ctx = sentry_sdk.new_scope() if hasattr(sentry_sdk, "new_scope") else sentry_sdk.push_scope()
+                with scope_ctx as scope:
+                    scope.set_tag("auto_heal_category", category)
+                    scope.set_tag("auto_heal_source", source)
+                    scope.set_extra("route", norm_route)
+                    scope.set_extra("fingerprint", fingerprint)
+                    if metadata:
+                        scope.set_extra("metadata", {k: scrub_pii(str(v), 200) for k, v in metadata.items()})
+                    sentry_sdk.capture_message(f"[{category}] {norm_route}: {safe_message}", level="error")
+            except Exception as exc:
+                logger.warning("Sentry capture failed inside AutoHealReporter: %s", exc)
+
+        dispatched = await asyncio.to_thread(
             self._create_or_update_github_issue_sync,
             fingerprint,
-            title,
-            body,
-            comment_text,
+            built["title"],
+            built["body"],
+            built["comment_text"],
         )
-        return True
+        await self._mark_report_outcome(fingerprint, bool(dispatched))
+        return bool(dispatched)
 
 
 class UniversalAutoHealMiddleware:
