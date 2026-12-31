@@ -834,6 +834,112 @@ body {
       overflow-y: auto;
     }
   </style>
+  <style id="vaultActionMenuStyles">
+    .vault-kebab-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .vault-kebab-btn:hover {
+      background: #eef2ff;
+      border-color: #a5b4fc;
+      color: #4338ca;
+    }
+    .vault-kebab-btn[aria-expanded="true"] {
+      background: #eef2ff;
+      border-color: #6366f1;
+      color: #4338ca;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+    }
+    .vault-kebab-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+    }
+    #vaultActionFloatingMenu {
+      position: fixed;
+      z-index: 9999;
+      min-width: 196px;
+      max-width: calc(100vw - 24px);
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(15, 23, 42, 0.08);
+      padding: 6px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #vaultActionFloatingMenu .vault-menu-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: #0f172a;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.13s ease, color 0.13s ease;
+    }
+    #vaultActionFloatingMenu .vault-menu-item:hover,
+    #vaultActionFloatingMenu .vault-menu-item:focus-visible {
+      background: #f1f5f9;
+      color: #0f172a;
+      outline: none;
+    }
+    #vaultActionFloatingMenu .vault-menu-item svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      color: #475569;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-store-listed {
+      color: #047857;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-store-listed svg {
+      color: #059669;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-store-listed:hover {
+      background: #ecfdf5;
+      color: #065f46;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-unpublish {
+      color: #b45309;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-unpublish svg {
+      color: #d97706;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-unpublish:hover {
+      background: #fffbeb;
+      color: #92400e;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-danger {
+      color: #dc2626;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-danger svg {
+      color: #dc2626;
+    }
+    #vaultActionFloatingMenu .vault-menu-item.is-danger:hover,
+    #vaultActionFloatingMenu .vault-menu-item.is-danger:focus-visible {
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+    #vaultActionFloatingMenu .vault-menu-divider {
+      height: 1px;
+      background: #e2e8f0;
+      margin: 5px 4px;
+    }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme{% if workspace_mode == 'storefront_manager' %} sfm-workspace-mode{% endif %}">
   {% set _pe = plan_entitlements if plan_entitlements is defined and plan_entitlements else {'tier': 'free', 'display_name': 'FREE', 'pill_label': 'FREE Plan', 'badge_label': 'FREE', 'badge_icon': '', 'logo_glyph': 'Z', 'badge_class': 'zp-plan-free', 'cta_label': 'Upgrade Plan', 'effective_gb': 5, 'quota_bytes': 5368709120, 'is_paid_plan': False, 'features': {}, 'limits': {}} %}
@@ -4704,7 +4810,145 @@ if (document.readyState === 'loading') {
       if (forceRefresh) throw new Error(errMsg);
     }
 
+    window._vaultFileActionMap = {};
+    window._activeVaultMenuBtn = null;
+    window._activeVaultMenuFileId = null;
+
+    window.closeVaultActionMenu = function () {
+      const existing = document.getElementById('vaultActionFloatingMenu');
+      if (existing) existing.remove();
+      if (window._activeVaultMenuBtn) {
+        window._activeVaultMenuBtn.setAttribute('aria-expanded', 'false');
+        window._activeVaultMenuBtn = null;
+      }
+      window._activeVaultMenuFileId = null;
+    };
+
+    window._bindVaultActionMenuListeners = function () {
+      if (window.__vaultActionMenuListenersBound) return;
+      window.__vaultActionMenuListenersBound = true;
+      document.addEventListener('click', function (e) {
+        const menu = document.getElementById('vaultActionFloatingMenu');
+        if (!menu) return;
+        const btn = window._activeVaultMenuBtn;
+        if (menu.contains(e.target) || (btn && btn.contains(e.target))) return;
+        window.closeVaultActionMenu();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') window.closeVaultActionMenu();
+      });
+      window.addEventListener('resize', function () {
+        window.closeVaultActionMenu();
+      });
+      window.addEventListener('scroll', function () {
+        window.closeVaultActionMenu();
+      }, true);
+    };
+
+    window.toggleVaultActionMenu = function (btnEl, fileId, ev) {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      const key = String(fileId || '');
+      if (window._activeVaultMenuFileId === key && document.getElementById('vaultActionFloatingMenu')) {
+        window.closeVaultActionMenu();
+        return;
+      }
+      window.closeVaultActionMenu();
+      window._bindVaultActionMenuListeners();
+
+      const meta = (window._vaultFileActionMap && window._vaultFileActionMap[key]) || null;
+      if (!meta || !btnEl) return;
+
+      const menu = document.createElement('div');
+      menu.id = 'vaultActionFloatingMenu';
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', 'File Actions');
+
+      const icons = {
+        open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+        download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+        share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+        rename: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+        store: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+        unpublish: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+        del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
+      };
+
+      const addItem = (label, iconSvg, cls, onClickFn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.className = 'vault-menu-item' + (cls ? ' ' + cls : '');
+        b.innerHTML = iconSvg + '<span>' + _dashEscapeHtml(label) + '</span>';
+        b.addEventListener('click', function (clickEv) {
+          clickEv.stopPropagation();
+          window.closeVaultActionMenu();
+          onClickFn();
+        });
+        menu.appendChild(b);
+      };
+
+      const addDivider = () => {
+        const d = document.createElement('div');
+        d.className = 'vault-menu-divider';
+        d.setAttribute('role', 'separator');
+        menu.appendChild(d);
+      };
+
+      // File Actions
+      addItem('Open', icons.open, '', () => openDriveStudio(meta.id));
+      addItem('Download', icons.download, '', () => downloadFile(meta.id));
+      addItem('Share', icons.share, '', () => shareFile(meta.id, meta.filename));
+      addItem('Rename', icons.rename, '', () => openRenameModal(meta.id, meta.filename));
+
+      // Storefront Actions
+      addDivider();
+      if (meta.listed) {
+        addItem('Store ✓ · Edit Listing', icons.store, 'is-store-listed', () => openStoreProductModal(meta.id));
+        addItem('Unpublish', icons.unpublish, 'is-unpublish', () => unpublishStoreProduct(meta.id, false, null));
+      } else {
+        addItem('Publish to Store', icons.store, '', () => openStoreProductModal(meta.id));
+      }
+
+      // Danger Action
+      addDivider();
+      addItem('Delete', icons.del, 'is-danger', () => deleteFile(meta.id));
+
+      // Measure off-screen then position viewport-safely
+      menu.style.visibility = 'hidden';
+      menu.style.top = '0px';
+      menu.style.left = '0px';
+      document.body.appendChild(menu);
+
+      const rect = btnEl.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const margin = 12;
+      const gap = 6;
+
+      let left = rect.right - menuRect.width;
+      if (left < margin) left = margin;
+      if (left + menuRect.width > window.innerWidth - margin) {
+        left = Math.max(margin, window.innerWidth - menuRect.width - margin);
+      }
+
+      let top = rect.bottom + gap;
+      if (top + menuRect.height > window.innerHeight - margin && (rect.top - menuRect.height - gap) >= margin) {
+        top = rect.top - menuRect.height - gap;
+      } else if (top + menuRect.height > window.innerHeight - margin) {
+        top = Math.max(margin, window.innerHeight - menuRect.height - margin);
+      }
+
+      menu.style.left = Math.round(left) + 'px';
+      menu.style.top = Math.round(top) + 'px';
+      menu.style.visibility = 'visible';
+
+      btnEl.setAttribute('aria-expanded', 'true');
+      window._activeVaultMenuBtn = btnEl;
+      window._activeVaultMenuFileId = key;
+    };
+
     function renderFiles(files) {
+      window.closeVaultActionMenu();
+      window._vaultFileActionMap = {};
       const tbody = document.getElementById("filesTableBody");
       if (!tbody) return;
       if (!files || !files.length) {
@@ -4715,9 +4959,13 @@ if (document.readyState === 'loading') {
       tbody.innerHTML = files.map(f => {
         const rawFilename = String(f.filename || 'Untitled');
         const safeFilename = _dashEscapeHtml(rawFilename);
-        const jsFilename = rawFilename.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const safeId = _dashEscapeHtml(f.id);
         const listed = Boolean(f.is_listed);
+        window._vaultFileActionMap[String(f.id)] = {
+          id: String(f.id),
+          filename: rawFilename,
+          listed: listed
+        };
         const isFree = Boolean(f.is_free_lead_magnet) || Number(f.base_price ?? f.price_usd ?? 0) <= 0;
         const fCurr = String(f.price_currency || 'USD').toUpperCase();
         const fAmt = Number(f.base_price ?? f.price_usd ?? 0);
@@ -4734,14 +4982,20 @@ if (document.readyState === 'loading') {
           </td>
           <td class="py-3 px-4 font-mono opacity-80">${Number(f.size_mb || 0)} MB</td>
           <td class="py-3 px-4 font-mono opacity-60">${_dashEscapeHtml(f.created_at || '')}</td>
-          <td class="py-3 px-4 text-right space-x-1.5 shrink-0 whitespace-nowrap">
-            <button onclick="openDriveStudio('${safeId}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer">Open</button>
-            <button onclick="openStoreProductModal('${safeId}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 font-bold text-xs transition cursor-pointer" title="Publish or edit storefront listing">${listed ? 'Store ✓' : 'Publish'}</button>
-            ${listed ? `<button type="button" onclick="unpublishStoreProduct('${safeId}', false, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-300/70 font-bold text-xs transition cursor-pointer" title="Remove from public store (keeps file in Vault)">Unpublish</button>` : ''}
-            <button onclick="openRenameModal('${safeId}', '${jsFilename}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Rename</button>
-            <button onclick="downloadFile('${safeId}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 font-semibold transition cursor-pointer">Download</button>
-            <button onclick="deleteFile('${safeId}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold transition cursor-pointer">Delete</button>
-            <button onclick="shareFile('${safeId}', '${jsFilename}')" class="btn-share-file px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-semibold border border-sky-400/30 transition cursor-pointer" title="Direct Share to Apps / Copy Link">Share</button>
+          <td class="py-3 px-4 text-right shrink-0 whitespace-nowrap">
+            <button type="button"
+                    class="vault-kebab-btn"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-label="File actions for ${safeFilename}"
+                    title="File Actions"
+                    onclick="window.toggleVaultActionMenu(this, '${safeId}', event)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="5" r="2"/>
+                <circle cx="12" cy="12" r="2"/>
+                <circle cx="12" cy="19" r="2"/>
+              </svg>
+            </button>
           </td>
         </tr>`;
       }).join('');
