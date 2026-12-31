@@ -943,6 +943,12 @@ body {
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative light-theme{% if workspace_mode == 'storefront_manager' %} sfm-workspace-mode{% endif %}">
   {% set _pe = plan_entitlements if plan_entitlements is defined and plan_entitlements else {'tier': 'free', 'display_name': 'FREE', 'pill_label': 'FREE Plan', 'badge_label': 'FREE', 'badge_icon': '', 'logo_glyph': 'Z', 'badge_class': 'zp-plan-free', 'cta_label': 'Upgrade Plan', 'effective_gb': 5, 'quota_bytes': 5368709120, 'is_paid_plan': False, 'features': {}, 'limits': {}} %}
+  {% set _pe_tier_raw = (_pe.tier if _pe.tier is defined and _pe.tier else (_pe.display_name if _pe.display_name is defined else 'free')) | string | lower | trim %}
+  {% set _pe_tier = 'pro' if 'pro' in _pe_tier_raw else ('plus' if 'plus' in _pe_tier_raw else ('lite' if 'lite' in _pe_tier_raw else ('micro' if 'micro' in _pe_tier_raw else 'free'))) %}
+  {% set _pe_pill_map = {'free': 'FREE Plan', 'micro': 'MICRO Plan', 'lite': 'LITE Plan', 'plus': 'PLUS Plan', 'pro': 'PRO Plan'} %}
+  {% set _pe_class_map = {'free': 'zp-plan-free', 'micro': 'zp-plan-micro', 'lite': 'zp-plan-lite', 'plus': 'zp-plan-plus', 'pro': 'zp-plan-pro'} %}
+  {% set _pe_pill_label = _pe_pill_map.get(_pe_tier, _pe.pill_label or 'FREE Plan') %}
+  {% set _pe_badge_class = _pe_class_map.get(_pe_tier, _pe.badge_class or 'zp-plan-free') %}
   <script>window.__WORKSPACE_MODE__ = "{{ workspace_mode or 'vault' }}"; window.__INITIAL_PLAN_ENTITLEMENTS__ = {{ _pe | tojson }};</script>
   {% include '_aurora_bg.html' %}
 
@@ -1525,7 +1531,7 @@ body {
         <div>
           <div class="flex items-center justify-between text-xs font-bold">
             <span class="text-slate-400">Vault Capacity</span>
-            <span id="tierPill" data-badge-surface="light" class="{{ _pe.badge_class }} text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full">{{ _pe.pill_label }}</span>
+            <span id="tierPill" data-badge-surface="light" data-plan-tier="{{ _pe_tier }}" class="{{ _pe_badge_class }} text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full">{{ _pe_pill_label }}</span>
           </div>
           <div class="mt-2 flex items-baseline justify-between gap-2 flex-wrap">
             <h2 id="quotaDisplay" class="text-2xl font-black font-mono">0.00 GB / 5.00 GB</h2>
@@ -4366,14 +4372,14 @@ if (document.readyState === 'loading') {
       const rawTier = typeof ent === 'string' ? ent : (ent.tier || 'free');
       const tier = _normalizeDashTier(rawTier);
       const meta = ZEPHYR_PLAN_META_CLIENT[tier] || ZEPHYR_PLAN_META_CLIENT.free;
-      const badgeLabel = (ent && typeof ent === 'object' && ent.badge_label) ? ent.badge_label : meta.badge_label;
-      const pillLabel = (ent && typeof ent === 'object' && ent.pill_label) ? ent.pill_label : meta.pill_label;
-      const dispName = (ent && typeof ent === 'object' && ent.display_name) ? ent.display_name : meta.display_name;
-      const badgeCls = (ent && typeof ent === 'object' && ent.badge_class) ? ent.badge_class : meta.badge_class;
-      const ctaLabel = (ent && typeof ent === 'object' && ent.cta_label) ? ent.cta_label : meta.cta_label;
+      const badgeLabel = meta.badge_label;
+      const pillLabel = meta.pill_label;
+      const dispName = meta.display_name;
+      const badgeCls = meta.badge_class;
+      const ctaLabel = (ent && typeof ent === 'object' && ent.cta_label && tier === _normalizeDashTier(ent.tier)) ? ent.cta_label : meta.cta_label;
 
       currentAccountUserTier = tier;
-      window.currentPlanEntitlements = Object.assign({}, meta, (typeof ent === 'object' && ent) ? ent : {}, { tier });
+      window.currentPlanEntitlements = Object.assign({}, (typeof ent === 'object' && ent) ? ent : {}, meta, { tier });
 
       const paintBadge = (id, text) => {
         const el = document.getElementById(id);
@@ -4382,8 +4388,9 @@ if (document.readyState === 'loading') {
         if (isDarkSurface && tier === 'pro') {
           el.innerHTML = '<span class="zp-plan-star">★</span><span>PRO</span>';
         } else {
-          el.innerText = text;
+          el.textContent = text;
         }
+        if (el.dataset) el.dataset.planTier = tier;
         _ZP_PLAN_CLASSES.forEach(c => el.classList.remove(c));
         el.classList.remove('badge-pro');
         if (isDarkSurface) {
@@ -4774,10 +4781,17 @@ if (document.readyState === 'loading') {
         window._latestEffectiveGb = Math.min(3000, Math.max(5, serverEffGb));
         window.currentUsedBytes = Number(data.used_bytes || 0);
 
+        const _qCands = [apiTier, data.plan?.tier, data.entitlements?.tier].map(_normalizeDashTier);
+        const _qBestTier = _qCands.reduce((best, t) => ((DASH_TIER_RANK[t] || 0) > (DASH_TIER_RANK[best] || 0) ? t : best), 'free');
+        const _qObj = (data.plan && _normalizeDashTier(data.plan.tier) === _qBestTier)
+          ? data.plan
+          : ((data.entitlements && _normalizeDashTier(data.entitlements.tier) === _qBestTier)
+            ? data.entitlements
+            : Object.assign({}, data.plan || data.entitlements || data, { tier: _qBestTier }));
         if (typeof window.applyPlanEntitlementsUI === 'function') {
-          window.applyPlanEntitlementsUI(data.plan || data.entitlements || data);
+          window.applyPlanEntitlementsUI(_qObj);
         } else {
-          _syncDashboardTierBadges(apiTier);
+          _syncDashboardTierBadges(_qBestTier);
         }
 
         if (typeof updateDashboardVaultDisplay === 'function') {
@@ -8254,10 +8268,32 @@ async function saveBrandingPreferences() {
           currentAccountQuotaBytes = serverQuotaBytes > 0 ? serverQuotaBytes : (serverEffGb * 1024**3);
           window._latestEffectiveGb = Math.min(3000, Math.max(5, serverEffGb));
           window.currentUsedBytes = Number(data.used_bytes || 0);
+          const _bCands = [
+            apiTier,
+            boot.tier,
+            boot.plan?.tier,
+            boot.entitlements?.tier,
+            data.plan?.tier,
+            data.entitlements?.tier,
+            boot.user_subscriptions?.tier
+          ].map(_normalizeDashTier);
+          if (Array.isArray(boot.user_subscriptions?.subscriptions)) {
+            boot.user_subscriptions.subscriptions.forEach(s => {
+              if (s && s.is_active && String(s.status || 'active').toLowerCase() !== 'expired') {
+                _bCands.push(_normalizeDashTier(s.tier));
+              }
+            });
+          }
+          const _bBestTier = _bCands.reduce((best, t) => ((DASH_TIER_RANK[t] || 0) > (DASH_TIER_RANK[best] || 0) ? t : best), 'free');
+          const _bObj = (boot.plan && _normalizeDashTier(boot.plan.tier) === _bBestTier)
+            ? boot.plan
+            : ((boot.entitlements && _normalizeDashTier(boot.entitlements.tier) === _bBestTier)
+              ? boot.entitlements
+              : Object.assign({}, boot.plan || boot.entitlements || data.plan || data, { tier: _bBestTier }));
           if (typeof window.applyPlanEntitlementsUI === "function") {
-            window.applyPlanEntitlementsUI(boot.plan || boot.entitlements || data.plan || data);
+            window.applyPlanEntitlementsUI(_bObj);
           } else if (typeof _syncDashboardTierBadges === "function") {
-            _syncDashboardTierBadges(apiTier);
+            _syncDashboardTierBadges(_bBestTier);
           }
           if (typeof updateDashboardVaultDisplay === "function") updateDashboardVaultDisplay(window._latestEffectiveGb);
         }
@@ -8417,6 +8453,15 @@ async function triggerAppInstall() {
         window._applyQuotaProgressBar(usedBytes, effectiveBytes);
         const badgeEl = document.getElementById("stackedCapacityBadge");
         if (badgeEl) badgeEl.innerText = `Total: ${effectiveGb} GB`;
+        const _tpEl = document.getElementById("tierPill");
+        const _knownTier = _normalizeDashTier((window.currentPlanEntitlements && window.currentPlanEntitlements.tier) || (typeof currentAccountUserTier !== "undefined" ? currentAccountUserTier : "free"));
+        const _knownMeta = ZEPHYR_PLAN_META_CLIENT[_knownTier];
+        if (_tpEl && _knownMeta && _tpEl.textContent.trim() !== _knownMeta.pill_label) {
+            _tpEl.textContent = _knownMeta.pill_label;
+            _tpEl.dataset.planTier = _knownTier;
+            _ZP_PLAN_CLASSES.forEach(c => _tpEl.classList.remove(c));
+            _tpEl.classList.add(_knownMeta.badge_class);
+        }
     }
 
     function openPlansModal() {
