@@ -1468,6 +1468,11 @@ body {
         <button type="button" onclick="copyMainStoreLink()" class="px-3 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer whitespace-nowrap" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #f8fafc;">
           Copy Store Link
         </button>
+        {% if is_founder_admin %}
+        <a href="/admin/control" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-bold transition whitespace-nowrap" style="background: rgba(245,158,11,0.18); border: 1px solid rgba(251,191,36,0.45); color: #fde68a;">
+          Founder Control
+        </a>
+        {% endif %}
         <a href="/dashboard" class="keep-white inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[11px] font-bold transition whitespace-nowrap" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff !important;">
           &larr; Back to Vault Drive
         </a>
@@ -1504,6 +1509,11 @@ body {
             <a href="/storefront-manager" class="btn-storefront text-xs font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/25 hover:border-emerald-500/40 cursor-pointer">
                 <span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span> <span>Storefront</span>
             </a>
+            {% if is_founder_admin %}
+            <a href="/admin/control" class="text-xs font-bold px-3 py-1.5 rounded-full transition flex items-center gap-1.5 whitespace-nowrap" style="background: rgba(245,158,11,0.18); border: 1px solid rgba(251,191,36,0.45); color: #fde68a;">
+                <span>Founder Control</span>
+            </a>
+            {% endif %}
 <button onclick="signOut()" class="btn-signout text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/20 px-3.5 py-1.5 rounded-full transition font-bold">
                 Sign Out
             </button>
@@ -4535,6 +4545,9 @@ if (document.readyState === 'loading') {
           const sess = data && data.session;
           if (sess && sess.access_token) {
             tok = sess.access_token;
+            try {
+              document.cookie = `auth_token=${encodeURIComponent(tok)}; path=/; max-age=2592000; SameSite=Lax`;
+            } catch (_) {}
             if (sess.user) {
               window._dashSessionUser = sess.user;
               try {

@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Founder Control Center | Zephyr</title>
+  <link rel="icon" href="/static/icon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root { --fc-navy: #0e0b2b; --fc-bg: #f6f5ff; --fc-card: #ffffff; --fc-border: #e2e8f0; --fc-ink: #0f172a; --fc-muted: #475569; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--fc-bg); color: var(--fc-ink); min-height: 100vh; }
+    .fc-nav { background: linear-gradient(135deg, #0e0b2b 0%, #171340 100%); border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .fc-card { background: var(--fc-card); border: 1px solid var(--fc-border); border-radius: 16px; box-shadow: 0 8px 24px -18px rgba(14,11,43,0.18); }
+    .fc-kpi { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; }
+    .fc-tab { padding: 9px 16px; border-radius: 10px; font-size: 12px; font-weight: 800; color: #475569; background: transparent; border: 1px solid transparent; cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .fc-tab:hover { background: #eef2ff; color: #312e81; }
+    .fc-tab.active { background: #0e0b2b; color: #ffffff; box-shadow: 0 4px 12px -4px rgba(14,11,43,0.45); }
+    .fc-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
+    .fc-btn { padding: 6px 11px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; transition: all 0.12s ease; white-space: nowrap; }
+    .fc-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .fc-btn-danger { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+    .fc-btn-danger:hover { background: #b91c1c; }
+    .fc-btn-success { background: #059669; border-color: #059669; color: #ffffff; }
+    .fc-btn-success:hover { background: #047857; }
+    .fc-btn-indigo { background: #4f46e5; border-color: #4f46e5; color: #ffffff; }
+    .fc-btn-indigo:hover { background: #4338ca; }
+    .fc-input { padding: 8px 12px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 12px; outline: none; }
+    .fc-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.14); }
+    .fc-table th { text-align: left; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; padding: 11px 12px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; white-space: nowrap; }
+    .fc-table td { padding: 12px; font-size: 12px; color: #0f172a; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+    .fc-table tr:hover td { background: #faf9ff; }
+    .fc-drawer-backdrop { position: fixed; inset: 0; background: rgba(14,11,43,0.52); backdrop-filter: blur(2px); z-index: 60; display: flex; justify-content: flex-end; }
+    .fc-drawer { width: 100%; max-width: 680px; background: #ffffff; height: 100%; overflow-y: auto; box-shadow: -20px 0 60px -20px rgba(14,11,43,0.4); display: flex; flex-direction: column; }
+    .fc-modal-backdrop { position: fixed; inset: 0; background: rgba(14,11,43,0.55); backdrop-filter: blur(2px); z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .fc-modal { width: 100%; max-width: 480px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; box-shadow: 0 24px 64px -20px rgba(14,11,43,0.45); overflow: hidden; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="fc-nav sticky top-0 z-40">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <img src="/static/icon-192.png" alt="Zephyr" class="w-8 h-8 object-contain shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-sm sm:text-base font-black text-white tracking-tight truncate">Founder Control Center</span>
+            <span class="fc-pill" style="background:rgba(245,158,11,0.22);color:#fde68a;border:1px solid rgba(251,191,36,0.45);">MANUAL ONLY</span>
+          </div>
+          <div class="text-[10.5px] font-medium truncate" style="color:#c7d2fe;">Auto-freeze disabled &bull; Every action logged to Audit Log</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="hidden md:inline-flex fc-pill font-mono" style="background:rgba(255,255,255,0.08);color:#e0e7ff;border:1px solid rgba(255,255,255,0.16);">{{ founder_email }}</span>
+        <button type="button" id="btnRefreshAll" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white cursor-pointer" style="background:rgba(99,102,241,0.35);border:1px solid rgba(165,180,252,0.45);">Refresh</button>
+        <a href="/dashboard" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);">Back to Dashboard</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
+    <div id="fcToast" class="hidden rounded-xl px-4 py-3 text-xs font-bold border"></div>
+
+    <!-- Top Overview KPI Strip -->
+    <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" id="kpiStrip">
+      <div class="fc-kpi">
+        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Merchants / Stores</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="kpiTotalMerchants" class="text-2xl font-black text-slate-900">&mdash;</span>
+          <span class="text-xs font-semibold text-slate-500">/ <span id="kpiTotalStores">&mdash;</span> stores</span>
+        </div>
+      </div>
+      <div class="fc-kpi">
+        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Active vs. Frozen</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="kpiActiveStores" class="text-2xl font-black text-emerald-700">&mdash;</span>
+          <span class="text-xs font-semibold text-rose-700">/ <span id="kpiFrozenStores">&mdash;</span> frozen</span>
+        </div>
+      </div>
+      <div class="fc-kpi">
+        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Total Orders</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="kpiTotalOrders" class="text-2xl font-black text-slate-900">&mdash;</span>
+          <span class="text-[11px] font-semibold text-slate-500"><span id="kpiDigitalOrders">&mdash;</span>D &bull; <span id="kpiPhysicalOrders">&mdash;</span>P</span>
+        </div>
+      </div>
+      <div class="fc-kpi">
+        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Open Disputes</div>
+        <div class="mt-1.5 text-2xl font-black text-amber-600" id="kpiOpenDisputes">&mdash;</div>
+      </div>
+      <div class="fc-kpi">
+        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Pending Reports</div>
+        <div class="mt-1.5 text-2xl font-black text-rose-600" id="kpiPendingReports">&mdash;</div>
+      </div>
+      <div class="fc-kpi">
+        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Flagged Buyers</div>
+        <div class="mt-1.5 text-2xl font-black text-indigo-700" id="kpiFlaggedBuyers">&mdash;</div>
+      </div>
+    </section>
+
+    <!-- Tab Bar -->
+    <div class="fc-card p-2 flex items-center gap-1.5 overflow-x-auto">
+      <button type="button" class="fc-tab active" data-tab="merchants">Merchants &amp; Stores</button>
+      <button type="button" class="fc-tab" data-tab="orders">All Orders &amp; Activity</button>
+      <button type="button" class="fc-tab" data-tab="buyers">Buyers &amp; Risk</button>
+      <button type="button" class="fc-tab" data-tab="reports">Store Reports</button>
+      <button type="button" class="fc-tab" data-tab="audit">Audit Log</button>
+    </div>
+
+    <!-- Tab 1: Merchants & Stores -->
+    <section id="tab-merchants" class="fc-card overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="search" id="merchantSearch" class="fc-input w-64" placeholder="Search handle, email, name, user ID...">
+          <select id="merchantFilter" class="fc-input">
+            <option value="all">All Merchants</option>
+            <option value="active">Active</option>
+            <option value="frozen">Manually Frozen</option>
+            <option value="physical">Physical Sellers</option>
+            <option value="disputes">Has Disputes / Reports</option>
+            <option value="banned">Banned</option>
+          </select>
+          <button type="button" id="btnMerchantSearch" class="fc-btn fc-btn-indigo">Search</button>
+        </div>
+        <div id="merchantCount" class="text-xs font-bold text-slate-500">0 stores</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="fc-table w-full">
+          <thead>
+            <tr>
+              <th>Store / Merchant</th>
+              <th>Plan &amp; Payouts</th>
+              <th>Catalog &amp; Activity</th>
+              <th>Status</th>
+              <th style="text-align:right;">Controls</th>
+            </tr>
+          </thead>
+          <tbody id="merchantsTbody"><tr><td colspan="5" class="text-center text-slate-500 py-8">Loading merchants...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 2: All Orders & Activity -->
+    <section id="tab-orders" class="fc-card overflow-hidden hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="search" id="orderSearch" class="fc-input w-64" placeholder="Search order ID, buyer, @handle, item...">
+          <select id="orderFilter" class="fc-input">
+            <option value="all">All Orders</option>
+            <option value="physical">Physical</option>
+            <option value="digital">Digital</option>
+            <option value="paid">Paid / Completed</option>
+            <option value="pending">Pending</option>
+            <option value="delivered_ok">Delivered OK</option>
+            <option value="issue_reported">Issue Reported</option>
+            <option value="under_review">Under Review</option>
+            <option value="sla_missed">SLA Missed (48h)</option>
+          </select>
+          <button type="button" id="btnOrderSearch" class="fc-btn fc-btn-indigo">Search</button>
+        </div>
+        <div id="orderCount" class="text-xs font-bold text-slate-500">0 orders</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="fc-table w-full">
+          <thead>
+            <tr>
+              <th>Order &amp; Amount</th>
+              <th>Merchant &amp; Buyer</th>
+              <th>Merchant Actions</th>
+              <th>Buyer Actions &amp; Flags</th>
+              <th style="text-align:right;">Timeline &amp; Ruling</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTbody"><tr><td colspan="5" class="text-center text-slate-500 py-8">Loading orders...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: Buyers & Risk -->
+    <section id="tab-buyers" class="fc-card overflow-hidden hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="search" id="buyerSearch" class="fc-input w-64" placeholder="Search buyer email...">
+          <select id="buyerFilter" class="fc-input">
+            <option value="all">All Buyers</option>
+            <option value="flagged">Flagged High-Risk</option>
+            <option value="restricted">Restricted</option>
+            <option value="disputes">Has Disputes</option>
+          </select>
+          <button type="button" id="btnBuyerSearch" class="fc-btn fc-btn-indigo">Search</button>
+        </div>
+        <div id="buyerCount" class="text-xs font-bold text-slate-500">0 buyers</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="fc-table w-full">
+          <thead>
+            <tr>
+              <th>Buyer Email</th>
+              <th>Orders / Disputes</th>
+              <th>Fraud Signals</th>
+              <th>Risk Status &amp; Note</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="buyersTbody"><tr><td colspan="5" class="text-center text-slate-500 py-8">Loading buyers...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 4: Store Reports -->
+    <section id="tab-reports" class="fc-card overflow-hidden hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="search" id="reportSearch" class="fc-input w-64" placeholder="Search @handle, reason, reporter, ref...">
+          <select id="reportFilter" class="fc-input">
+            <option value="all">All Statuses</option>
+            <option value="open">Open</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="dismissed">Dismissed</option>
+            <option value="action_taken">Action Taken</option>
+          </select>
+          <button type="button" id="btnReportSearch" class="fc-btn fc-btn-indigo">Search</button>
+        </div>
+        <div id="reportCount" class="text-xs font-bold text-slate-500">0 reports</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="fc-table w-full">
+          <thead>
+            <tr>
+              <th>Report &amp; Store</th>
+              <th>Reason &amp; Details</th>
+              <th>Reporter / Ref</th>
+              <th>Status &amp; Note</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="reportsTbody"><tr><td colspan="5" class="text-center text-slate-500 py-8">Loading reports...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 5: Audit Log -->
+    <section id="tab-audit" class="fc-card overflow-hidden hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="search" id="auditSearch" class="fc-input w-64" placeholder="Search action, target, reason, email...">
+          <button type="button" id="btnAuditSearch" class="fc-btn fc-btn-indigo">Search</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btnAuditPrev" class="fc-btn">Prev</button>
+          <span id="auditPageLabel" class="text-xs font-bold text-slate-600">Page 1</span>
+          <button type="button" id="btnAuditNext" class="fc-btn">Next</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="fc-table w-full">
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th>
+              <th>Admin</th>
+              <th>Action</th>
+              <th>Target</th>
+              <th>Reason / Details</th>
+              <th>IP</th>
+            </tr>
+          </thead>
+          <tbody id="auditTbody"><tr><td colspan="6" class="text-center text-slate-500 py-8">Loading audit log...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Slide-over Drawer -->
+  <div id="fcDrawerBackdrop" class="fc-drawer-backdrop hidden">
+    <div class="fc-drawer">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 sticky top-0 z-10">
+        <div>
+          <h2 id="fcDrawerTitle" class="text-base font-black text-slate-900">Details</h2>
+          <p id="fcDrawerSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" id="fcDrawerClose" class="fc-btn">Close</button>
+      </div>
+      <div id="fcDrawerBody" class="p-5 space-y-5 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation / Action Modal -->
+  <div id="fcModalBackdrop" class="fc-modal-backdrop hidden">
+    <div class="fc-modal">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 id="fcModalTitle" class="text-sm font-black text-slate-900">Action</h3>
+        <button type="button" id="fcModalClose" class="fc-btn">Cancel</button>
+      </div>
+      <form id="fcModalForm" class="p-5 space-y-4">
+        <div id="fcModalBody" class="space-y-3 text-xs text-slate-700"></div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" id="fcModalCancel" class="fc-btn">Cancel</button>
+          <button type="submit" id="fcModalSubmit" class="fc-btn fc-btn-indigo">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var state = {
+      activeTab: 'merchants',
+      auditPage: 1,
+      modalHandler: null,
+      cache: { merchants: [], orders: [], buyers: [], reports: [] }
+    };
+
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeHref(raw) {
+      var u = String(raw || '').trim();
+      if (!u) return '#';
+      if (/^https?:\/\//i.test(u)) return u;
+      if (/^\/(?!\/)/.test(u)) return u;
+      return '#';
+    }
+
+    function getAuthToken() {
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i) || '';
+          if ((k.indexOf('sb-') === 0 || k.indexOf('supabase') !== -1) && k.indexOf('-auth-token') !== -1) {
+            var parsed = JSON.parse(localStorage.getItem(k) || 'null');
+            if (parsed && parsed.access_token) return String(parsed.access_token);
+          }
+        }
+      } catch (_) {}
+      var cm = document.cookie.match(/(?:^|;\s*)auth_token=([^;]+)/);
+      return cm ? decodeURIComponent(cm[1]) : '';
+    }
+
+    function authHeaders(extra) {
+      var h = Object.assign({}, extra || {});
+      var tok = getAuthToken();
+      if (tok) h['Authorization'] = 'Bearer ' + tok;
+      return h;
+    }
+
+    async function apiGet(url) {
+      var r = await fetch(url, { credentials: 'include', headers: authHeaders() });
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+      return d;
+    }
+
+    async function apiPost(url, body) {
+      var r = await fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body || {})
+      });
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+      return d;
+    }
+
+    function toast(msg, isErr) {
+      var el = document.getElementById('fcToast');
+      if (!el) return;
+      el.textContent = String(msg || '');
+      el.className = 'rounded-xl px-4 py-3 text-xs font-bold border';
+      el.style.background = isErr ? '#fef2f2' : '#ecfdf5';
+      el.style.borderColor = isErr ? '#fecaca' : '#86efac';
+      el.style.color = isErr ? '#991b1b' : '#065f46';
+      el.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(function () { el.classList.add('hidden'); }, 4500);
+    }
+
+    function openDrawer(title, subtitle, htmlContent) {
+      document.getElementById('fcDrawerTitle').textContent = String(title || '');
+      document.getElementById('fcDrawerSubtitle').textContent = String(subtitle || '');
+      document.getElementById('fcDrawerBody').innerHTML = htmlContent;
+      document.getElementById('fcDrawerBackdrop').classList.remove('hidden');
+    }
+
+    function closeDrawer() {
+      document.getElementById('fcDrawerBackdrop').classList.add('hidden');
+    }
+
+    function openModal(title, bodyHtml, submitLabel, submitClass, onSubmit) {
+      document.getElementById('fcModalTitle').textContent = String(title || '');
+      document.getElementById('fcModalBody').innerHTML = bodyHtml;
+      var btn = document.getElementById('fcModalSubmit');
+      btn.textContent = String(submitLabel || 'Confirm');
+      btn.className = 'fc-btn ' + (submitClass || 'fc-btn-indigo');
+      state.modalHandler = onSubmit;
+      document.getElementById('fcModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('fcModalBackdrop').classList.add('hidden');
+      state.modalHandler = null;
+    }
+
+    function pill(text, bg, color, border) {
+      return '<span class="fc-pill" style="background:' + bg + ';color:' + color + ';border:1px solid ' + (border || bg) + ';">' + esc(text) + '</span>';
+    }
+
+    async function loadOverview() {
+      try {
+        var d = await apiGet('/api/admin/control/overview');
+        var k = d.kpis || {};
+        document.getElementById('kpiTotalMerchants').textContent = String(k.total_merchants != null ? k.total_merchants : 0);
+        document.getElementById('kpiTotalStores').textContent = String(k.total_stores != null ? k.total_stores : 0);
+        document.getElementById('kpiActiveStores').textContent = String(k.active_stores != null ? k.active_stores : 0);
+        document.getElementById('kpiFrozenStores').textContent = String(k.frozen_stores != null ? k.frozen_stores : 0);
+        document.getElementById('kpiTotalOrders').textContent = String(k.total_orders != null ? k.total_orders : 0);
+        document.getElementById('kpiDigitalOrders').textContent = String(k.digital_orders != null ? k.digital_orders : 0);
+        document.getElementById('kpiPhysicalOrders').textContent = String(k.physical_orders != null ? k.physical_orders : 0);
+        document.getElementById('kpiOpenDisputes').textContent = String(k.open_disputes != null ? k.open_disputes : 0);
+        document.getElementById('kpiPendingReports').textContent = String(k.pending_reports != null ? k.pending_reports : 0);
+        document.getElementById('kpiFlaggedBuyers').textContent = String(k.flagged_buyers != null ? k.flagged_buyers : 0);
+      } catch (e) { toast('Overview error: ' + e.message, true); }
+    }
+
+    async function loadMerchants() {
+      var q = encodeURIComponent(document.getElementById('merchantSearch').value.trim());
+      var flt = encodeURIComponent(document.getElementById('merchantFilter').value);
+      var tbody = document.getElementById('merchantsTbody');
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">Loading merchants...</td></tr>';
+      try {
+        var d = await apiGet('/api/admin/control/merchants?q=' + q + '&filter=' + flt);
+        var list = d.merchants || [];
+        state.cache.merchants = list;
+        document.getElementById('merchantCount').textContent = list.length + ' store' + (list.length === 1 ? '' : 's');
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">No matching merchants found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(function (m) {
+          var statusPills = [];
+          if (m.store_frozen) statusPills.push(pill('FROZEN', '#fef2f2', '#b91c1c', '#fecaca'));
+          else statusPills.push(pill('ACTIVE', '#ecfdf5', '#065f46', '#a7f3d0'));
+          if (m.is_banned) statusPills.push(pill('BANNED', '#0f172a', '#ffffff', '#0f172a'));
+          if (m.seller_kyc_status === 'verified') statusPills.push(pill('KYC Verified', '#eef2ff', '#3730a3', '#c7d2fe'));
+          else if (m.seller_kyc_status === 'pending') statusPills.push(pill('KYC Pending', '#fffbeb', '#92400e', '#fde68a'));
+          var rails = [];
+          if (m.cashfree_active) rails.push('Cashfree');
+          if (m.paypal_active) rails.push('PayPal');
+          return '<tr>'
+            + '<td><div class="font-extrabold text-slate-900">@' + esc(m.handle) + ' <span class="font-medium text-slate-500">' + esc(m.display_name ? '· ' + m.display_name : '') + '</span></div>'
+            + '<div class="text-[11px] text-slate-600 mt-0.5">' + esc(m.merchant_email || 'No email') + (m.registered_mobile ? ' · ' + esc(m.registered_mobile) : '') + '</div>'
+            + '<div class="text-[10px] font-mono text-slate-400 mt-0.5">' + esc(m.user_id) + '</div></td>'
+            + '<td><div class="font-bold text-indigo-700">' + esc(m.plan_tier) + '</div><div class="text-[11px] text-slate-600 mt-0.5">' + esc(rails.length ? rails.join(' + ') : 'No payout rail') + '</div></td>'
+            + '<td><div class="text-[11.5px]"><strong>' + m.listed_products + '</strong> listed (' + m.physical_products + ' physical)</div>'
+            + '<div class="text-[11px] text-slate-600 mt-0.5"><strong>' + m.total_orders + '</strong> orders · <span class="' + (m.open_disputes ? 'text-amber-700 font-bold' : '') + '">' + m.open_disputes + ' disputes</span> · <span class="' + (m.open_reports ? 'text-rose-700 font-bold' : '') + '">' + m.open_reports + ' reports</span></div></td>'
+            + '<td><div class="flex flex-wrap gap-1">' + statusPills.join('') + '</div>'
+            + (m.store_frozen && m.store_frozen_reason ? '<div class="text-[11px] text-rose-700 mt-1 max-w-xs">' + esc(m.store_frozen_reason) + '</div>' : '')
+            + (m.store_frozen && m.store_frozen_by ? '<div class="text-[10px] text-slate-400 mt-0.5">by ' + esc(m.store_frozen_by) + ' · ' + esc(m.store_frozen_at) + '</div>' : '')
+            + '</td>'
+            + '<td style="text-align:right;"><div class="flex flex-wrap justify-end gap-1.5">'
+            + '<button type="button" class="fc-btn" data-action="inspect-merchant" data-uid="' + esc(m.user_id) + '">Inspect</button>'
+            + (m.store_frozen
+                ? '<button type="button" class="fc-btn fc-btn-success" data-action="unfreeze-store" data-handle="' + esc(m.handle) + '">Unfreeze</button>'
+                : '<button type="button" class="fc-btn fc-btn-danger" data-action="freeze-store" data-handle="' + esc(m.handle) + '">Freeze</button>')
+            + '<button type="button" class="fc-btn" data-action="ban-merchant" data-uid="' + esc(m.user_id) + '" data-handle="' + esc(m.handle) + '" data-banned="' + (m.is_banned ? '1' : '0') + '">' + (m.is_banned ? 'Unban' : 'Ban') + '</button>'
+            + '</div></td></tr>';
+        }).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-rose-600 py-8">' + esc(e.message) + '</td></tr>';
+      }
+    }
+
+    async function inspectMerchant(uid) {
+      openDrawer('Inspecting Merchant...', uid, '<div class="text-xs text-slate-500">Loading merchant profile...</div>');
+      try {
+        var d = await apiGet('/api/admin/control/merchants/' + encodeURIComponent(uid));
+        var m = d.merchant || {};
+        var products = d.products || [];
+        var orders = d.orders || [];
+        var audits = d.audits || [];
+        var html = ''
+          + '<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">'
+          + '<div class="flex flex-wrap justify-between gap-2"><strong class="text-sm">@' + esc(m.handle) + ' (' + esc(m.display_name || '') + ')</strong>' + (m.store_frozen ? pill('FROZEN', '#fef2f2', '#b91c1c', '#fecaca') : pill('ACTIVE', '#ecfdf5', '#065f46', '#a7f3d0')) + '</div>'
+          + '<div><strong>Email:</strong> ' + esc(m.merchant_email || 'N/A') + ' &bull; <strong>Mobile:</strong> ' + esc(m.registered_mobile || 'N/A') + '</div>'
+          + '<div><strong>Plan:</strong> ' + esc(String(m.plan_tier || 'free').toUpperCase()) + ' &bull; <strong>KYC:</strong> ' + esc(m.seller_kyc_status || 'unverified') + (m.seller_id_last4 ? ' (••••' + esc(m.seller_id_last4) + ')' : '') + '</div>'
+          + (m.store_frozen_reason ? '<div class="text-rose-700"><strong>Freeze Reason:</strong> ' + esc(m.store_frozen_reason) + '</div>' : '')
+          + '</div>'
+          + '<div><h3 class="text-xs font-black uppercase tracking-wider text-slate-500 mb-2">Products (' + products.length + ')</h3>'
+          + (products.length ? '<div class="space-y-1.5">' + products.map(function (p) {
+              return '<div class="p-2.5 rounded-lg border border-slate-200 flex justify-between items-center text-xs"><div><strong>' + esc(p.title) + '</strong> <span class="text-slate-500">' + (p.is_physical ? '· Physical' : '· Digital') + '</span></div><div>' + (p.is_free ? 'FREE' : esc(p.price_currency + ' ' + Number(p.price || 0).toFixed(2))) + ' ' + (p.is_listed ? pill('LIVE', '#ecfdf5', '#065f46') : pill('HIDDEN', '#f1f5f9', '#475569')) + '</div></div>';
+            }).join('') + '</div>' : '<div class="text-xs text-slate-500">No products yet.</div>')
+          + '</div>'
+          + '<div><h3 class="text-xs font-black uppercase tracking-wider text-slate-500 mb-2">Recent Orders (' + orders.length + ')</h3>'
+          + (orders.length ? '<div class="space-y-1.5">' + orders.map(function (o) {
+              return '<div class="p-2.5 rounded-lg border border-slate-200 flex flex-wrap justify-between items-center gap-2 text-xs"><div><strong>#' + esc(o.id) + '</strong> ' + esc(o.item_title) + ' · ' + esc(o.buyer_email) + '</div><div class="flex items-center gap-1.5">' + esc(o.currency + ' ' + Number(o.amount || 0).toFixed(2)) + ' ' + pill(o.dispute_state !== 'none' ? o.dispute_state : o.status, '#eef2ff', '#3730a3') + '</div></div>';
+            }).join('') + '</div>' : '<div class="text-xs text-slate-500">No orders yet.</div>')
+          + '</div>'
+          + '<div><h3 class="text-xs font-black uppercase tracking-wider text-slate-500 mb-2">Founder Audit Events (' + audits.length + ')</h3>'
+          + (audits.length ? '<div class="space-y-1.5">' + audits.map(function (a) {
+              return '<div class="p-2.5 rounded-lg border border-slate-200 text-[11px]"><div><strong>' + esc(a.action_type) + '</strong> · <span class="font-mono text-slate-500">' + esc(a.created_at) + '</span></div><div class="text-slate-600">' + esc(a.reason) + '</div></div>';
+            }).join('') + '</div>' : '<div class="text-xs text-slate-500">No audit entries for this merchant.</div>')
+          + '</div>';
+        openDrawer('@' + (m.handle || uid), m.merchant_email || uid, html);
+      } catch (e) {
+        openDrawer('Merchant Error', uid, '<div class="text-xs text-rose-600">' + esc(e.message) + '</div>');
+      }
+    }
+
+    async function loadOrders() {
+      var q = encodeURIComponent(document.getElementById('orderSearch').value.trim());
+      var flt = encodeURIComponent(document.getElementById('orderFilter').value);
+      var tbody = document.getElementById('ordersTbody');
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">Loading orders...</td></tr>';
+      try {
+        var d = await apiGet('/api/admin/control/orders?q=' + q + '&filter=' + flt);
+        var list = d.orders || [];
+        state.cache.orders = list;
+        document.getElementById('orderCount').textContent = list.length + ' order' + (list.length === 1 ? '' : 's');
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">No matching orders found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(function (o) {
+          var flags = [];
+          if (o.otp_contradiction) flags.push(pill('OTP Contradiction', '#fef2f2', '#b91c1c', '#fecaca'));
+          if (o.ok_contradiction) flags.push(pill('Prior OK Contradiction', '#fffbeb', '#92400e', '#fde68a'));
+          if (o.dispute_state === 'escalated_sla_missed') flags.push(pill('48h SLA Missed', '#fef2f2', '#b91c1c', '#fecaca'));
+          else if (o.dispute_state === 'under_admin_review') flags.push(pill('Under Review', '#eef2ff', '#3730a3', '#c7d2fe'));
+          else if (o.dispute_state !== 'none') flags.push(pill(o.dispute_state, '#f1f5f9', '#334155', '#cbd5e1'));
+          return '<tr>'
+            + '<td><div class="font-extrabold">#' + esc(o.id) + ' ' + pill(o.is_physical ? 'Physical' : 'Digital', o.is_physical ? '#fef3c7' : '#e0e7ff', o.is_physical ? '#92400e' : '#3730a3') + '</div>'
+            + '<div class="text-[11.5px] font-semibold mt-0.5">' + esc(o.item_title || 'Order') + '</div>'
+            + '<div class="text-[11px] text-slate-600">' + esc(o.currency + ' ' + Number(o.amount || 0).toFixed(2)) + ' · ' + esc(o.status.toUpperCase()) + '</div>'
+            + '<div class="text-[10px] font-mono text-slate-400">' + esc(o.created_at) + '</div></td>'
+            + '<td><div class="font-bold">@' + esc(o.store_handle || '—') + '</div><div class="text-[11px] text-slate-600">' + esc(o.buyer_email) + '</div></td>'
+            + '<td class="text-[11px] text-slate-700">'
+            + '<div>Delivered: <strong>' + (o.delivered_marked_at ? esc(o.delivered_marked_at) : 'No') + '</strong></div>'
+            + '<div>OTP Verified: <strong>' + (o.delivery_otp_verified_at ? 'Yes' : 'No') + '</strong></div>'
+            + '<div>Dispatch proof: ' + o.merchant_dispatch_media_count + ' · Counter: ' + o.merchant_counter_media_count + '</div>'
+            + (o.courier_name ? '<div>Courier: ' + esc(o.courier_name) + '</div>' : '')
+            + '</td>'
+            + '<td class="text-[11px] text-slate-700">'
+            + '<div>Confirmed OK: <strong>' + (o.buyer_confirmed_ok_at ? 'Yes' : 'No') + '</strong></div>'
+            + (o.delivery_issue_type ? '<div>Issue: <strong>' + esc(o.delivery_issue_type) + '</strong> (' + o.buyer_media_count + ' media)</div>' : '')
+            + (flags.length ? '<div class="flex flex-wrap gap-1 mt-1">' + flags.join('') + '</div>' : '')
+            + '</td>'
+            + '<td style="text-align:right;"><div class="flex flex-wrap justify-end gap-1.5">'
+            + '<button type="button" class="fc-btn fc-btn-indigo" data-action="order-timeline" data-oid="' + esc(o.id) + '">Timeline &amp; Rule</button>'
+            + '</div></td></tr>';
+        }).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-rose-600 py-8">' + esc(e.message) + '</td></tr>';
+      }
+    }
+
+    async function openOrderTimeline(oid) {
+      openDrawer('Order #' + oid + ' Timeline', 'Loading timeline...', '<div class="text-xs text-slate-500">Fetching order details &amp; audit events...</div>');
+      try {
+        var d = await apiGet('/api/admin/control/orders/' + encodeURIComponent(oid) + '/timeline');
+        var o = d.order || {};
+        var events = d.events || [];
+        var mediaSection = function (title, arr) {
+          if (!arr || !arr.length) return '';
+          return '<div class="mt-2"><div class="text-[10.5px] font-bold text-slate-500 uppercase">' + esc(title) + '</div><div class="flex flex-wrap gap-2 mt-1">'
+            + arr.map(function (m) {
+                return '<a href="' + esc(safeHref(m.url)) + '" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-indigo-700 underline">' + esc(m.filename || 'Attachment') + '</a>';
+              }).join('') + '</div></div>';
+        };
+        var evHtml = events.length ? events.map(function (e) {
+          return '<div class="p-2.5 rounded-lg border border-slate-200 text-[11px]"><div class="flex justify-between gap-2"><strong class="uppercase text-indigo-900">' + esc(e.actor_role) + ' · ' + esc(e.event_type) + '</strong><span class="font-mono text-slate-400">' + esc(e.created_at) + '</span></div><div class="text-slate-700 mt-0.5">' + esc(e.summary) + '</div></div>';
+        }).join('') : '<div class="text-xs text-slate-500">No dispute events recorded for this order.</div>';
+
+        var html = ''
+          + '<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">'
+          + '<div class="flex flex-wrap justify-between gap-2"><strong>' + esc(o.item_title || 'Order') + '</strong>' + pill(o.dispute_state || 'none', '#eef2ff', '#3730a3') + '</div>'
+          + '<div><strong>Store:</strong> @' + esc(o.store_handle || '—') + ' &bull; <strong>Buyer:</strong> ' + esc(o.buyer_email) + '</div>'
+          + '<div><strong>Amount:</strong> ' + esc(o.currency + ' ' + Number(o.amount || 0).toFixed(2)) + ' &bull; <strong>Ref:</strong> <span class="font-mono">' + esc(o.tx_ref || '—') + '</span></div>'
+          + '<div class="flex flex-wrap gap-2 pt-2">'
+          + (o.evidence_pack_url ? '<a href="' + esc(safeHref(o.evidence_pack_url)) + '" target="_blank" rel="noopener noreferrer" class="fc-btn">Buyer Evidence Pack ↗</a>' : '')
+          + '<a href="' + esc(safeHref(o.defense_pack_url)) + '" target="_blank" rel="noopener noreferrer" class="fc-btn">Merchant Defense Pack ↗</a>'
+          + (o.tracking_url ? '<a href="' + esc(safeHref(o.tracking_url)) + '" target="_blank" rel="noopener noreferrer" class="fc-btn">Tracking Link ↗</a>' : '')
+          + '</div></div>'
+          + '<div class="grid sm:grid-cols-2 gap-3 text-xs">'
+          + '<div class="p-3 rounded-xl border border-slate-200"><div class="font-black text-slate-700 uppercase text-[10.5px]">Buyer Claim</div><div class="mt-1"><strong>Type:</strong> ' + esc(o.delivery_issue_type || 'None') + '</div><div class="mt-1 text-slate-600">' + esc(o.delivery_issue_notes || 'No remarks') + '</div>' + mediaSection('Buyer Media', o.buyer_media) + '</div>'
+          + '<div class="p-3 rounded-xl border border-slate-200"><div class="font-black text-slate-700 uppercase text-[10.5px]">Merchant Response / Proof</div><div class="mt-1"><strong>OTP:</strong> ' + esc(o.delivery_otp_verified_at || 'Not verified') + '</div><div class="mt-1"><strong>Delivered OK:</strong> ' + esc(o.buyer_confirmed_ok_at || 'No') + '</div><div class="mt-1 text-slate-600">' + esc(o.merchant_counter_notes || 'No response yet') + '</div>' + mediaSection('Dispatch Proof', o.dispatch_media) + mediaSection('Counter Evidence', o.counter_media) + '</div>'
+          + '</div>'
+          + '<div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-2 text-xs">'
+          + '<div class="font-black text-indigo-900">Manual Founder Ruling (Never Auto-Freezes Store)</div>'
+          + '<textarea id="ruleNotesInput" class="fc-input w-full" rows="2" placeholder="Optional internal resolution note...">' + esc(o.dispute_resolution_notes || '') + '</textarea>'
+          + '<div class="flex flex-wrap gap-2">'
+          + '<button type="button" class="fc-btn" data-action="rule-order" data-oid="' + esc(o.id) + '" data-decision="closed_resolved">Dismiss / Mark Reviewed</button>'
+          + '<button type="button" class="fc-btn fc-btn-success" data-action="rule-order" data-oid="' + esc(o.id) + '" data-decision="rejected_buyer_fraud">Rule for Merchant (Fake Buyer Claim)</button>'
+          + '<button type="button" class="fc-btn fc-btn-danger" data-action="rule-order" data-oid="' + esc(o.id) + '" data-decision="resolved_buyer">Record Merchant Warning (Buyer-Favored)</button>'
+          + '</div></div>'
+          + '<div><h3 class="text-xs font-black uppercase tracking-wider text-slate-500 mb-2">Dispute Events Timeline (' + events.length + ')</h3><div class="space-y-1.5">' + evHtml + '</div></div>';
+
+        openDrawer('Order #' + o.id + ' Timeline', '@' + (o.store_handle || '') + ' · ' + (o.buyer_email || ''), html);
+      } catch (e) {
+        openDrawer('Order Timeline Error', '#' + oid, '<div class="text-xs text-rose-600">' + esc(e.message) + '</div>');
+      }
+    }
+
+    async function loadBuyers() {
+      var q = encodeURIComponent(document.getElementById('buyerSearch').value.trim());
+      var flt = encodeURIComponent(document.getElementById('buyerFilter').value);
+      var tbody = document.getElementById('buyersTbody');
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">Loading buyers...</td></tr>';
+      try {
+        var d = await apiGet('/api/admin/control/buyers?q=' + q + '&filter=' + flt);
+        var list = d.buyers || [];
+        state.cache.buyers = list;
+        document.getElementById('buyerCount').textContent = list.length + ' buyer' + (list.length === 1 ? '' : 's');
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">No matching buyers found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(function (b) {
+          var badges = [];
+          if (b.is_restricted) badges.push(pill('RESTRICTED', '#fef2f2', '#b91c1c', '#fecaca'));
+          if (b.is_flagged_high_risk) badges.push(pill('HIGH RISK', '#fffbeb', '#92400e', '#fde68a'));
+          if (!badges.length) badges.push(pill('NORMAL', '#ecfdf5', '#065f46', '#a7f3d0'));
+          return '<tr>'
+            + '<td><div class="font-bold">' + esc(b.buyer_email) + '</div><div class="text-[10px] text-slate-400">' + esc(b.updated_at) + '</div></td>'
+            + '<td><strong>' + b.total_orders + '</strong> orders · <strong>' + b.disputes_filed + '</strong> disputes</td>'
+            + '<td class="text-[11px]">Rejected fake claims: <strong>' + b.disputes_rejected_fraud + '</strong><br>OTP contradictions: <strong>' + b.otp_contradictions + '</strong></td>'
+            + '<td><div class="flex flex-wrap gap-1">' + badges.join('') + '</div>' + (b.admin_notes ? '<div class="text-[11px] text-slate-600 mt-1 max-w-xs">' + esc(b.admin_notes) + '</div>' : '') + '</td>'
+            + '<td style="text-align:right;"><button type="button" class="fc-btn" data-action="edit-buyer" data-email="' + esc(b.buyer_email) + '">Manage Risk</button></td>'
+            + '</tr>';
+        }).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-rose-600 py-8">' + esc(e.message) + '</td></tr>';
+      }
+    }
+
+    async function loadReports() {
+      var q = encodeURIComponent(document.getElementById('reportSearch').value.trim());
+      var st = encodeURIComponent(document.getElementById('reportFilter').value);
+      var tbody = document.getElementById('reportsTbody');
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">Loading reports...</td></tr>';
+      try {
+        var d = await apiGet('/api/admin/control/reports?q=' + q + '&status=' + st);
+        var list = d.reports || [];
+        state.cache.reports = list;
+        document.getElementById('reportCount').textContent = list.length + ' report' + (list.length === 1 ? '' : 's');
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">No store reports found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(function (rp) {
+          var bg = rp.status === 'open' ? '#fef2f2' : (rp.status === 'action_taken' ? '#eef2ff' : '#f1f5f9');
+          var col = rp.status === 'open' ? '#b91c1c' : (rp.status === 'action_taken' ? '#3730a3' : '#334155');
+          return '<tr>'
+            + '<td><div class="font-extrabold">#' + esc(rp.id) + ' · @' + esc(rp.store_handle) + '</div><div class="text-[10px] text-slate-400">' + esc(rp.created_at) + '</div></td>'
+            + '<td><div class="font-bold text-slate-800">' + esc(rp.reason) + '</div><div class="text-[11.5px] text-slate-600 mt-0.5 max-w-sm">' + esc(rp.details) + '</div></td>'
+            + '<td class="text-[11px]">' + esc(rp.reporter_email || 'Anonymous') + (rp.order_ref ? '<div class="font-mono text-slate-500">Ref: ' + esc(rp.order_ref) + '</div>' : '') + '</td>'
+            + '<td>' + pill(rp.status.toUpperCase(), bg, col) + (rp.admin_notes ? '<div class="text-[11px] text-slate-600 mt-1 max-w-xs">' + esc(rp.admin_notes) + '</div>' : '') + '</td>'
+            + '<td style="text-align:right;"><div class="flex flex-wrap justify-end gap-1.5">'
+            + '<button type="button" class="fc-btn" data-action="edit-report" data-rid="' + esc(rp.id) + '">Update Status</button>'
+            + '<button type="button" class="fc-btn fc-btn-danger" data-action="freeze-store" data-handle="' + esc(rp.store_handle) + '">Freeze Store</button>'
+            + '</div></td></tr>';
+        }).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-rose-600 py-8">' + esc(e.message) + '</td></tr>';
+      }
+    }
+
+    async function loadAuditLogs() {
+      var q = encodeURIComponent(document.getElementById('auditSearch').value.trim());
+      var tbody = document.getElementById('auditTbody');
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-slate-500 py-8">Loading audit log...</td></tr>';
+      try {
+        var d = await apiGet('/api/admin/control/audit-logs?q=' + q + '&page=' + state.auditPage + '&page_size=50');
+        var list = d.logs || [];
+        document.getElementById('auditPageLabel').textContent = 'Page ' + state.auditPage;
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="text-center text-slate-500 py-8">No audit logs found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(function (a) {
+          return '<tr>'
+            + '<td class="font-mono text-[11px] text-slate-500 whitespace-nowrap">' + esc(a.created_at) + '</td>'
+            + '<td class="text-[11px] font-semibold">' + esc(a.admin_email) + '</td>'
+            + '<td>' + pill(a.action_type, '#eef2ff', '#3730a3') + '</td>'
+            + '<td class="text-[11px] font-mono">' + esc(a.target_type) + ':' + esc(a.target_id) + '</td>'
+            + '<td class="text-[11.5px] text-slate-700 max-w-md">' + esc(a.reason) + '</td>'
+            + '<td class="font-mono text-[10.5px] text-slate-400">' + esc(a.ip_address || '—') + '</td>'
+            + '</tr>';
+        }).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-rose-600 py-8">' + esc(e.message) + '</td></tr>';
+      }
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.fc-tab').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+      });
+      ['merchants', 'orders', 'buyers', 'reports', 'audit'].forEach(function (t) {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      if (tab === 'merchants') loadMerchants();
+      else if (tab === 'orders') loadOrders();
+      else if (tab === 'buyers') loadBuyers();
+      else if (tab === 'reports') loadReports();
+      else if (tab === 'audit') loadAuditLogs();
+    }
+
+    function refreshAll() {
+      loadOverview();
+      switchTab(state.activeTab);
+    }
+
+    // Delegated click handlers (zero inline JS string interpolation of DB data)
+    document.addEventListener('click', function (ev) {
+      var tabBtn = ev.target.closest('.fc-tab');
+      if (tabBtn) { switchTab(tabBtn.getAttribute('data-tab')); return; }
+
+      var actBtn = ev.target.closest('[data-action]');
+      if (!actBtn) return;
+      var action = actBtn.getAttribute('data-action');
+
+      if (action === 'inspect-merchant') {
+        inspectMerchant(actBtn.getAttribute('data-uid'));
+      } else if (action === 'freeze-store') {
+        var fh = actBtn.getAttribute('data-handle');
+        openModal(
+          'Manually Freeze Store @' + fh,
+          '<p>This immediately pauses new checkouts and listing updates for <strong>@' + esc(fh) + '</strong>. Prior paying buyers keep access to already-purchased digital downloads.</p>'
+          + '<div><label class="block font-bold mb-1">Reason (required)</label><textarea id="mFreezeReason" class="fc-input w-full" rows="3" required placeholder="Explain why this store is being manually paused..."></textarea></div>'
+          + '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="mFreezeNotify"><span>Email the merchant about this store pause</span></label>',
+          'Freeze Store',
+          'fc-btn-danger',
+          async function () {
+            var reason = document.getElementById('mFreezeReason').value.trim();
+            if (!reason) throw new Error('Freeze reason is required.');
+            var notify = document.getElementById('mFreezeNotify').checked;
+            await apiPost('/api/admin/control/stores/' + encodeURIComponent(fh) + '/freeze', { reason: reason, notify_email: notify });
+            toast('Store @' + fh + ' manually frozen.', false);
+            refreshAll();
+          }
+        );
+      } else if (action === 'unfreeze-store') {
+        var uh = actBtn.getAttribute('data-handle');
+        openModal(
+          'Unfreeze Store @' + uh,
+          '<p>Restore storefront <strong>@' + esc(uh) + '</strong> so buyers can place new orders again.</p>'
+          + '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="mUnfreezeNotify"><span>Email the merchant that the store is restored</span></label>',
+          'Unfreeze Store',
+          'fc-btn-success',
+          async function () {
+            var notify = document.getElementById('mUnfreezeNotify').checked;
+            await apiPost('/api/admin/control/stores/' + encodeURIComponent(uh) + '/unfreeze', { notify_email: notify });
+            toast('Store @' + uh + ' unfrozen.', false);
+            refreshAll();
+          }
+        );
+      } else if (action === 'ban-merchant') {
+        var uid = actBtn.getAttribute('data-uid');
+        var bh = actBtn.getAttribute('data-handle');
+        var isBanned = actBtn.getAttribute('data-banned') === '1';
+        openModal(
+          (isBanned ? 'Unban' : 'Ban') + ' Merchant @' + bh,
+          '<p>' + (isBanned ? 'Remove hashed identity bans for this merchant.' : 'Add SHA-256 hashes of this merchant\'s email, phone, UPI, PayPal, and ID hash to banned_identities (never stored in plaintext).') + '</p>'
+          + '<div><label class="block font-bold mb-1">Reason</label><input type="text" id="mBanReason" class="fc-input w-full" value="' + esc(isBanned ? 'Manual unban by founder' : 'Policy violation / fraud review') + '"></div>'
+          + (!isBanned ? '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="mBanFreeze" checked><span>Also manually freeze @' + esc(bh) + '</span></label>' : ''),
+          isBanned ? 'Unban Merchant' : 'Ban Merchant',
+          isBanned ? 'fc-btn-success' : 'fc-btn-danger',
+          async function () {
+            var reason = document.getElementById('mBanReason').value.trim();
+            var fzEl = document.getElementById('mBanFreeze');
+            await apiPost('/api/admin/control/merchants/' + encodeURIComponent(uid) + '/ban', {
+              banned: !isBanned,
+              reason: reason,
+              freeze_store: fzEl ? fzEl.checked : false
+            });
+            toast('Merchant @' + bh + (isBanned ? ' unbanned.' : ' banned.'), false);
+            refreshAll();
+          }
+        );
+      } else if (action === 'order-timeline') {
+        openOrderTimeline(actBtn.getAttribute('data-oid'));
+      } else if (action === 'rule-order') {
+        var roid = actBtn.getAttribute('data-oid');
+        var decision = actBtn.getAttribute('data-decision');
+        var notesEl = document.getElementById('ruleNotesInput');
+        var notes = notesEl ? notesEl.value.trim() : '';
+        apiPost('/api/admin/control/orders/' + encodeURIComponent(roid) + '/rule', { decision: decision, notes: notes })
+          .then(function () {
+            toast('Order #' + roid + ' updated to ' + decision + ' (no auto-freeze).', false);
+            openOrderTimeline(roid);
+            loadOverview();
+            loadOrders();
+          })
+          .catch(function (e) { toast(e.message, true); });
+      } else if (action === 'edit-buyer') {
+        var bem = actBtn.getAttribute('data-email');
+        var buyer = state.cache.buyers.find(function (x) { return x.buyer_email === bem; }) || { buyer_email: bem };
+        openModal(
+          'Manage Buyer Risk',
+          '<div class="font-bold text-slate-900">' + esc(bem) + '</div>'
+          + '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="mBuyerFlag"' + (buyer.is_flagged_high_risk ? ' checked' : '') + '><span>Flag High-Risk</span></label>'
+          + '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="mBuyerRest"' + (buyer.is_restricted ? ' checked' : '') + '><span>Restrict Buyer Account</span></label>'
+          + '<div><label class="block font-bold mb-1">Internal Note</label><textarea id="mBuyerNote" class="fc-input w-full" rows="3">' + esc(buyer.admin_notes || '') + '</textarea></div>',
+          'Save Buyer Profile',
+          'fc-btn-indigo',
+          async function () {
+            await apiPost('/api/admin/control/buyers/' + encodeURIComponent(bem) + '/update', {
+              is_flagged_high_risk: document.getElementById('mBuyerFlag').checked,
+              is_restricted: document.getElementById('mBuyerRest').checked,
+              admin_notes: document.getElementById('mBuyerNote').value.trim()
+            });
+            toast('Buyer profile updated.', false);
+            loadOverview();
+            loadBuyers();
+          }
+        );
+      } else if (action === 'edit-report') {
+        var rid = actBtn.getAttribute('data-rid');
+        var rep = state.cache.reports.find(function (x) { return String(x.id) === String(rid); }) || { id: rid, status: 'open', admin_notes: '' };
+        openModal(
+          'Update Report #' + rid,
+          '<div class="font-bold">@' + esc(rep.store_handle || '') + ' · ' + esc(rep.reason || '') + '</div>'
+          + '<div><label class="block font-bold mb-1">Status</label><select id="mRepStatus" class="fc-input w-full">'
+          + ['open', 'reviewed', 'dismissed', 'action_taken'].map(function (s) {
+              return '<option value="' + s + '"' + (rep.status === s ? ' selected' : '') + '>' + s + '</option>';
+            }).join('')
+          + '</select></div>'
+          + '<div><label class="block font-bold mb-1">Admin Note</label><textarea id="mRepNote" class="fc-input w-full" rows="3">' + esc(rep.admin_notes || '') + '</textarea></div>',
+          'Save Report',
+          'fc-btn-indigo',
+          async function () {
+            await apiPost('/api/admin/control/reports/' + encodeURIComponent(rid) + '/update', {
+              status: document.getElementById('mRepStatus').value,
+              admin_notes: document.getElementById('mRepNote').value.trim()
+            });
+            toast('Report #' + rid + ' updated.', false);
+            loadOverview();
+            loadReports();
+          }
+        );
+      }
+    });
+
+    document.getElementById('btnRefreshAll').addEventListener('click', refreshAll);
+    document.getElementById('btnMerchantSearch').addEventListener('click', loadMerchants);
+    document.getElementById('merchantFilter').addEventListener('change', loadMerchants);
+    document.getElementById('btnOrderSearch').addEventListener('click', loadOrders);
+    document.getElementById('orderFilter').addEventListener('change', loadOrders);
+    document.getElementById('btnBuyerSearch').addEventListener('click', loadBuyers);
+    document.getElementById('buyerFilter').addEventListener('change', loadBuyers);
+    document.getElementById('btnReportSearch').addEventListener('click', loadReports);
+    document.getElementById('reportFilter').addEventListener('change', loadReports);
+    document.getElementById('btnAuditSearch').addEventListener('click', function () { state.auditPage = 1; loadAuditLogs(); });
+    document.getElementById('btnAuditPrev').addEventListener('click', function () { if (state.auditPage > 1) { state.auditPage--; loadAuditLogs(); } });
+    document.getElementById('btnAuditNext').addEventListener('click', function () { state.auditPage++; loadAuditLogs(); });
+
+    document.getElementById('fcDrawerClose').addEventListener('click', closeDrawer);
+    document.getElementById('fcDrawerBackdrop').addEventListener('click', function (e) { if (e.target === this) closeDrawer(); });
+    document.getElementById('fcModalClose').addEventListener('click', closeModal);
+    document.getElementById('fcModalCancel').addEventListener('click', closeModal);
+    document.getElementById('fcModalBackdrop').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
+    document.getElementById('fcModalForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!state.modalHandler) return;
+      var btn = document.getElementById('fcModalSubmit');
+      btn.disabled = true;
+      try {
+        await state.modalHandler();
+        closeModal();
+      } catch (err) {
+        toast(err.message || 'Action failed', true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    loadOverview();
+    loadMerchants();
+  })();
+  </script>
+</body>
+</html>

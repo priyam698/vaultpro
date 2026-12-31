@@ -3671,6 +3671,7 @@ async def dashboard_page(request: Request):
         "workspace_mode": "vault",
         "plan_entitlements": plan_ent,
         "plan": plan_ent,
+        "is_founder_admin": bool(_verify_founder_session_strict(request)),
     })
 
 @app.get("/storefront-manager", response_class=HTMLResponse)
@@ -3706,6 +3707,7 @@ async def storefront_manager_page(request: Request):
         "workspace_mode": "storefront_manager",
         "plan_entitlements": plan_ent,
         "plan": plan_ent,
+        "is_founder_admin": bool(_verify_founder_session_strict(request)),
     })
 
 @app.get("/auth", response_class=HTMLResponse)
@@ -11984,6 +11986,37 @@ def clear_auth_token_cache(request: Request):
     return {"ok": True}
 
 
+def _verify_founder_session_strict(request: Request) -> Optional[str]:
+    """
+    Strictly verifies whether the currently logged-in user is the founder admin
+    (priyamrana069@gmail.com) using ONLY verified server-side credentials:
+      1. Authorization: Bearer <jwt> or auth_token cookie verified by Supabase JWT/API.
+         If a token is present and fails verification or belongs to any other email,
+         returns None immediately (NEVER falls back to unsigned cookies).
+      2. Server-signed Starlette request.session['user_email'].
+    NEVER trusts query params (?user_id=, ?email=), request body fields, unsigned
+    user_email cookies, or custom headers such as X-Admin-Secret.
+    """
+    try:
+        tok = _extract_bearer_token(request)
+        if tok:
+            sb_user = _verify_supabase_access_token(tok)
+            if not sb_user:
+                return None
+            em = str(sb_user.get("email") or "").strip().lower()
+            return FOUNDER_ADMIN_EMAIL if em == FOUNDER_ADMIN_EMAIL else None
+    except Exception:
+        return None
+    if "session" in getattr(request, "scope", {}):
+        try:
+            sess_em = str(request.session.get("user_email") or "").strip().lower()
+            if sess_em == FOUNDER_ADMIN_EMAIL:
+                return FOUNDER_ADMIN_EMAIL
+        except Exception:
+            pass
+    return None
+
+
 def _resolve_authenticated_store_user(request: Request, explicit_user_id: Optional[str] = None) -> dict:
     """
     Resolves the authenticated user from BOTH:
@@ -18968,6 +19001,7 @@ import shutil as _shutil_mod
 import subprocess as _subprocess_mod
 from services.email_helpers import render_buyer_store_owner_support_footer
 from routers.trust_safety import (
+    FOUNDER_ADMIN_EMAIL,
     REQUIRE_APPROVED_KYC_FOR_PHYSICAL,
     create_trust_safety_router,
     ensure_trust_safety_schema,
@@ -19442,6 +19476,7 @@ app.include_router(
         send_email_fn=_send_brevo_email_raw,
         templates=templates,
         public_base_url_fn=_get_public_base_url,
+        verify_founder_fn=_verify_founder_session_strict,
     )
 )
 

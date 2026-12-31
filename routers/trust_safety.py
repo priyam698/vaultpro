@@ -3,16 +3,17 @@ Two-Way Trust & Safety, Dispute Resolution, and Anti-Fraud System for Zephyr.
 
 Protects:
   1. Buyers from scammer/non-shipping merchants (Seller Verification gate, 48h SLA escalation,
-     rolling 30-day auto-freeze circuit breaker, Report Store modal, Buyer Dispute Evidence Pack).
+     Report Store modal, Buyer Dispute Evidence Pack).
   2. Genuine merchants from fake buyer claims / friendly fraud (6-digit Delivery Handover OTP
      with SHA-256 hash, mandatory photo/video evidence for wrong/defective claims, dispatch proof
      hashes & timestamps, buyer contradiction & risk scoring, Merchant Chargeback Defense Pack).
 
-Strict Multi-Tenancy & Privacy Rules:
+Strict Governance & Privacy Rules:
   - Raw Delivery Handover OTP is NEVER stored in DB or exposed in merchant APIs.
   - Full government ID/PAN numbers are NEVER stored in plain text or logged — only SHA-256 hash + last 4 chars.
-  - Orders in 'under_admin_review' (contested with evidence) or 'rejected_buyer_fraud' are STRICTLY
-    EXCLUDED from store auto-freeze strikes.
+  - NO automatic store freezing exists anywhere. ONLY explicit manual actions by the verified founder
+    account (priyamrana069@gmail.com) may freeze or unfreeze a storefront, and every action is logged
+    to admin_audit_logs.
 """
 
 from __future__ import annotations
@@ -27,11 +28,12 @@ import secrets
 import threading
 import time
 import traceback
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from services.email_helpers import render_buyer_store_owner_support_footer
@@ -42,8 +44,7 @@ REQUIRE_APPROVED_KYC_FOR_PHYSICAL = os.getenv("REQUIRE_APPROVED_KYC_FOR_PHYSICAL
     "yes",
     "on",
 )
-AUTO_FREEZE_STRIKE_LIMIT = max(1, int(os.getenv("AUTO_FREEZE_STRIKE_LIMIT", "2") or "2"))
-AUTO_FREEZE_WINDOW_DAYS = 30
+FOUNDER_ADMIN_EMAIL = "priyamrana069@gmail.com"
 SHIPPING_SLA_DAYS = max(1, int(os.getenv("SHIPPING_SLA_DAYS", "5") or "5"))
 DISPUTE_RESPONSE_HOURS = 48
 MAX_OTP_ATTEMPTS = 5
@@ -68,8 +69,6 @@ _DISPUTE_STATES = {
     "closed_resolved",
 }
 
-_STRIKE_STATES = ("escalated_sla_missed", "resolved_buyer")
-
 _TRUST_SCHEMA_DDLS = [
     # Merchant / Store safety columns on creator_stores
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS seller_kyc_status TEXT NOT NULL DEFAULT 'unverified';",
@@ -81,6 +80,7 @@ _TRUST_SCHEMA_DDLS = [
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_frozen BOOLEAN NOT NULL DEFAULT FALSE;",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_frozen_reason TEXT DEFAULT '';",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_frozen_at TIMESTAMP;",
+    "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS store_frozen_by TEXT DEFAULT '';",
     "ALTER TABLE creator_stores ADD COLUMN IF NOT EXISTS verified_deliveries_count INTEGER NOT NULL DEFAULT 0;",
     # Order proof, Delivery Handover OTP & two-way dispute columns on store_leads_orders
     "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_otp_hash TEXT DEFAULT '';",
@@ -141,6 +141,7 @@ _TRUST_SCHEMA_DDLS = [
         evidence_json TEXT DEFAULT '[]',
         status VARCHAR(32) NOT NULL DEFAULT 'open',
         reporter_ip VARCHAR(64) DEFAULT '',
+        admin_notes TEXT DEFAULT '',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
     """,
@@ -160,6 +161,22 @@ _TRUST_SCHEMA_DDLS = [
     "CREATE INDEX IF NOT EXISTS idx_store_reports_handle ON store_reports (LOWER(store_handle), created_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_orders_dispute_state ON store_leads_orders (dispute_state, merchant_response_deadline);",
     "CREATE INDEX IF NOT EXISTS idx_orders_contest_tok ON store_leads_orders (merchant_contest_token) WHERE merchant_contest_token IS NOT NULL AND merchant_contest_token <> '';",
+    "ALTER TABLE store_reports ADD COLUMN IF NOT EXISTS admin_notes TEXT DEFAULT '';",
+    """
+    CREATE TABLE IF NOT EXISTS admin_audit_logs (
+        id SERIAL PRIMARY KEY,
+        admin_email VARCHAR(255) NOT NULL,
+        action_type VARCHAR(64) NOT NULL,
+        target_type VARCHAR(32) NOT NULL,
+        target_id VARCHAR(160) NOT NULL,
+        reason TEXT DEFAULT '',
+        metadata_json TEXT DEFAULT '{}',
+        ip_address VARCHAR(64) DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created ON admin_audit_logs (created_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_target ON admin_audit_logs (target_type, target_id);",
 ]
 
 
@@ -307,6 +324,37 @@ def log_dispute_event(
         print(f"[DISPUTE EVENT LOG NOTICE]: {err}", flush=True)
 
 
+def log_admin_audit(
+    cursor,
+    admin_email: str,
+    action_type: str,
+    target_type: str,
+    target_id: str,
+    reason: str = "",
+    metadata: Optional[dict] = None,
+    ip_address: str = "",
+) -> None:
+    """Appends an immutable founder governance entry into admin_audit_logs."""
+    try:
+        cursor.execute(
+            """
+            INSERT INTO admin_audit_logs (admin_email, action_type, target_type, target_id, reason, metadata_json, ip_address)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                str(admin_email or FOUNDER_ADMIN_EMAIL).strip().lower()[:255],
+                str(action_type or "action")[:64],
+                str(target_type or "store")[:32],
+                str(target_id or "")[:160],
+                str(reason or "")[:2000],
+                json.dumps(metadata or {})[:4000],
+                str(ip_address or "")[:64],
+            ),
+        )
+    except Exception as err:
+        print(f"[ADMIN AUDIT LOG NOTICE]: {err}", flush=True)
+
+
 def is_identity_banned(
     cursor,
     *,
@@ -396,81 +444,6 @@ def upsert_buyer_risk_event(
     return dict(row) if isinstance(row, dict) else {}
 
 
-def evaluate_and_maybe_freeze_store(
-    cursor,
-    conn,
-    creator_uid: str,
-    *,
-    now: Optional[datetime] = None,
-    send_email_fn: Optional[Callable] = None,
-) -> Dict[str, Any]:
-    """
-    Fair Auto-Freeze Circuit Breaker:
-      - Counts ONLY orders in ('escalated_sla_missed', 'resolved_buyer') in rolling 30 days.
-      - STRICTLY EXCLUDES 'under_admin_review', 'rejected_buyer_fraud', 'closed_resolved', 'merchant_responded'.
-      - Freezes store automatically when strikes >= AUTO_FREEZE_STRIKE_LIMIT (default 2).
-    """
-    now_dt = now or datetime.utcnow()
-    cutoff = now_dt - timedelta(days=AUTO_FREEZE_WINDOW_DAYS)
-    cursor.execute(
-        """
-        SELECT COUNT(*) AS strike_count
-        FROM store_leads_orders
-        WHERE LOWER(COALESCE(seller_id, creator_user_id)::text) = LOWER(%s)
-          AND dispute_state = ANY(%s)
-          AND COALESCE(dispute_escalated_at, dispute_opened_at, created_at) >= %s
-        """,
-        (str(creator_uid), list(_STRIKE_STATES), cutoff),
-    )
-    cnt_row = cursor.fetchone()
-    strikes = int((cnt_row.get("strike_count") if isinstance(cnt_row, dict) else (cnt_row[0] if cnt_row else 0)) or 0)
-
-    cursor.execute(
-        "SELECT handle, display_name, COALESCE(store_frozen, FALSE) AS store_frozen FROM creator_stores WHERE LOWER(user_id::text) = LOWER(%s) LIMIT 1",
-        (str(creator_uid),),
-    )
-    st_row = cursor.fetchone()
-    st_dict = dict(st_row) if isinstance(st_row, dict) else {}
-    was_frozen = bool(st_dict.get("store_frozen", False))
-    frozen_now = False
-
-    if strikes >= AUTO_FREEZE_STRIKE_LIMIT and not was_frozen:
-        reason = f"Automatic pause: {strikes} unanswered or upheld buyer dispute(s) within {AUTO_FREEZE_WINDOW_DAYS} days."
-        cursor.execute(
-            """
-            UPDATE creator_stores
-            SET store_frozen = TRUE,
-                store_frozen_reason = %s,
-                store_frozen_at = %s
-            WHERE LOWER(user_id::text) = LOWER(%s)
-            """,
-            (reason, now_dt, str(creator_uid)),
-        )
-        conn.commit()
-        frozen_now = True
-        log_dispute_event(
-            cursor,
-            None,
-            "system",
-            "store_auto_frozen",
-            f"Store @{st_dict.get('handle') or creator_uid} frozen ({strikes} strikes in {AUTO_FREEZE_WINDOW_DAYS}d).",
-            {"creator_uid": str(creator_uid), "strikes": strikes, "reason": reason},
-        )
-        conn.commit()
-        if send_email_fn:
-            admin_em = os.getenv("ADMIN_EMAIL", "priyamrana069@gmail.com").strip()
-            try:
-                send_email_fn(
-                    admin_em,
-                    f"[URGENT] Store Auto-Frozen: @{st_dict.get('handle') or creator_uid}",
-                    f"<p>Store <strong>@{_esc(st_dict.get('handle') or creator_uid)}</strong> was automatically frozen due to <strong>{strikes}</strong> unanswered/upheld disputes in {AUTO_FREEZE_WINDOW_DAYS} days.</p>",
-                    "Zephyr Trust & Safety",
-                )
-            except Exception:
-                pass
-    return {"strikes": strikes, "store_frozen": bool(was_frozen or frozen_now), "frozen_now": frozen_now}
-
-
 def run_dispute_sla_and_shipping_checks(
     get_db_fn: Callable,
     *,
@@ -545,10 +518,7 @@ def run_dispute_sla_and_shipping_checks(
                 except Exception:
                     pass
 
-        for cid in affected_creators:
-            fz = evaluate_and_maybe_freeze_store(cur, conn, cid, now=now_dt, send_email_fn=send_email_fn)
-            if fz.get("frozen_now"):
-                stats["stores_frozen"] += 1
+        # Automatic store freezing is permanently disabled. Disputes escalate for manual founder review only.
 
         # 2. 5-day unshipped physical order SLA reminder
         ship_cutoff = now_dt - timedelta(days=SHIPPING_SLA_DAYS)
@@ -605,29 +575,40 @@ def run_dispute_sla_and_shipping_checks(
     return stats
 
 
-def _is_admin_request(request: Request, resolve_user_fn: Callable) -> bool:
-    """Checks strict admin access via ADMIN_EMAIL(S) authenticated account OR X-Admin-Secret header."""
-    admin_emails = {
-        e.strip().lower()
-        for e in (os.getenv("ADMIN_EMAILS", "") + "," + os.getenv("ADMIN_EMAIL", "priyamrana069@gmail.com")).split(",")
-        if e.strip()
-    }
-    secret_header = str(request.headers.get("x-admin-secret") or "").strip()
-    allowed_secrets = {
-        s.strip()
-        for s in (os.getenv("ADMIN_SECRET", ""), os.getenv("MAINTENANCE_SECRET", ""))
-        if s.strip()
-    }
-    if secret_header and allowed_secrets and secret_header in allowed_secrets:
-        return True
+def _resolve_founder_email_strict(
+    request: Request,
+    resolve_user_fn: Callable,
+    verify_founder_fn: Optional[Callable[[Request], Optional[str]]] = None,
+) -> Optional[str]:
+    """
+    Strictly resolves the currently authenticated user's email from verified server-side
+    session / auth cookie / JWT ONLY. NEVER trusts query params (?user_id=, ?email=),
+    request body email fields, or custom headers (such as X-Admin-Secret).
+    Returns FOUNDER_ADMIN_EMAIL only when verified and exact match; else None.
+    """
+    if verify_founder_fn is not None:
+        try:
+            verified = str(verify_founder_fn(request) or "").strip().lower()
+            return FOUNDER_ADMIN_EMAIL if verified == FOUNDER_ADMIN_EMAIL else None
+        except Exception:
+            return None
     try:
+        # Always pass explicit_user_id=None so query/body identifiers are never consulted.
         u = resolve_user_fn(request, None)
         em = str((u or {}).get("email") or "").strip().lower()
-        if em and em in admin_emails:
-            return True
+        if em == FOUNDER_ADMIN_EMAIL:
+            return FOUNDER_ADMIN_EMAIL
     except Exception:
         pass
-    return False
+    return None
+
+
+def _is_founder_admin_request(
+    request: Request,
+    resolve_user_fn: Callable,
+    verify_founder_fn: Optional[Callable[[Request], Optional[str]]] = None,
+) -> bool:
+    return _resolve_founder_email_strict(request, resolve_user_fn, verify_founder_fn) == FOUNDER_ADMIN_EMAIL
 
 
 def _render_evidence_pack_html(title: str, subtitle: str, sections: List[Tuple[str, List[Tuple[str, str]]]], events: List[dict], media_items: List[dict], extra_footer_html: str = "") -> str:
@@ -696,8 +677,32 @@ def create_trust_safety_router(
     send_email_fn: Callable,
     templates: Jinja2Templates,
     public_base_url_fn: Callable[[Request], str],
+    verify_founder_fn: Optional[Callable[[Request], Optional[str]]] = None,
 ) -> APIRouter:
     router = APIRouter(tags=["trust-safety"])
+
+    def require_founder_admin(request: Request, *, html_route: bool = False) -> str:
+        verified_em = _resolve_founder_email_strict(request, resolve_user, verify_founder_fn)
+        if verified_em != FOUNDER_ADMIN_EMAIL:
+            if html_route:
+                raise HTTPException(status_code=404, detail="Not Found")
+            raise HTTPException(status_code=403, detail="Forbidden")
+        return FOUNDER_ADMIN_EMAIL
+
+    def _safe_str(v: Any) -> str:
+        return str(v if v is not None else "")
+
+    def _safe_dt(v: Any) -> str:
+        return str(v)[:19] if v else ""
+
+    def _safe_url_or_empty(raw_url: Any) -> str:
+        u = str(raw_url or "").strip()
+        if u.lower().startswith("https://") or u.lower().startswith("http://"):
+            return u[:500]
+        return ""
+
+    def _row_dict(r: Any) -> dict:
+        return dict(r) if isinstance(r, dict) else {}
 
     # ---------- Seller Verification (Account Settings) ----------
     @router.get("/api/store/verification/status")
@@ -1178,7 +1183,7 @@ def create_trust_safety_router(
 
     @router.get("/api/store/orders/{order_id}/defense-pack")
     def merchant_defense_pack(order_id: int, request: Request, format: str = "html", user_id: Optional[str] = None):
-        is_admin = _is_admin_request(request, resolve_user)
+        is_admin = _is_founder_admin_request(request, resolve_user, verify_founder_fn)
         conn = get_db()
         try:
             cur = conn.cursor()
@@ -1307,17 +1312,15 @@ def create_trust_safety_router(
         finally:
             conn.close()
 
-    # ---------- Admin Trust & Safety Dashboard & APIs ----------
+    # ---------- Legacy Admin Safety Routes (Locked to Founder Only, Zero Auto-Freeze) ----------
     @router.get("/admin/safety", response_class=HTMLResponse)
     def admin_safety_page(request: Request):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
-        return templates.TemplateResponse(request=request, name="admin_safety.html", context={})
+        require_founder_admin(request, html_route=True)
+        return RedirectResponse(url="/admin/control", status_code=302)
 
     @router.get("/api/admin/safety/overview")
     def admin_safety_overview(request: Request):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
+        require_founder_admin(request)
         conn = get_db()
         try:
             cur = conn.cursor()
@@ -1337,11 +1340,12 @@ def create_trust_safety_router(
             disputes = [dict(r) for r in (cur.fetchall() or [])]
             for d in disputes:
                 for k in ("delivery_otp_verified_at", "buyer_confirmed_ok_at", "merchant_response_deadline", "dispute_opened_at"):
-                    d[k] = str(d[k])[:19] if d.get(k) else ""
+                    d[k] = _safe_dt(d.get(k))
             cur.execute(
                 """
                 SELECT user_id, handle, display_name, seller_business_name, seller_id_type, seller_id_last4,
-                       seller_kyc_status, seller_phone_verified, store_frozen, verified_deliveries_count
+                       seller_kyc_status, seller_phone_verified, store_frozen, store_frozen_reason, store_frozen_by,
+                       verified_deliveries_count
                 FROM creator_stores
                 WHERE seller_kyc_status = 'pending' OR COALESCE(store_frozen, FALSE) = TRUE
                 ORDER BY updated_at DESC NULLS LAST
@@ -1352,17 +1356,12 @@ def create_trust_safety_router(
             cur.execute("SELECT * FROM store_reports ORDER BY created_at DESC LIMIT 100")
             reports = [dict(r) for r in (cur.fetchall() or [])]
             for rep in reports:
-                rep["created_at"] = str(rep.get("created_at") or "")[:19]
+                rep["created_at"] = _safe_dt(rep.get("created_at"))
             return {"ok": True, "disputes": disputes, "kycs": kycs, "reports": reports}
         finally:
             conn.close()
 
-    @router.post("/api/admin/safety/disputes/{order_id}/rule")
-    def admin_rule_dispute(order_id: int, request: Request, payload: dict):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
-        decision = str(payload.get("decision") or "").strip().lower()
-        notes = str(payload.get("notes") or "").strip()[:2000]
+    def _apply_dispute_ruling(order_id: int, decision: str, notes: str, admin_email: str, ip_addr: str) -> dict:
         if decision not in ("resolved_buyer", "rejected_buyer_fraud", "closed_resolved"):
             raise HTTPException(status_code=400, detail="Invalid ruling decision.")
         conn = get_db()
@@ -1377,10 +1376,16 @@ def create_trust_safety_router(
                 "UPDATE store_leads_orders SET dispute_state = %s, dispute_resolution_notes = %s WHERE id = %s",
                 (decision, notes, order_id),
             )
-            log_dispute_event(cur, order_id, "admin", f"admin_ruling_{decision}", notes or f"Admin ruled {decision}.", ip_address=_client_ip(request))
+            log_dispute_event(
+                cur,
+                order_id,
+                "admin",
+                f"admin_ruling_{decision}",
+                notes or f"Founder ruled {decision}.",
+                {"admin_email": admin_email, "auto_freeze": False},
+                ip_address=ip_addr,
+            )
             buyer_risk_out = {}
-            freeze_out = {}
-            creator_uid = str(ord_d.get("seller_id") or ord_d.get("creator_user_id") or "")
             if decision == "rejected_buyer_fraud":
                 is_otp_contra = bool(ord_d.get("delivery_otp_verified_at")) and str(ord_d.get("delivery_issue_type") or "") == "not_delivered"
                 buyer_risk_out = upsert_buyer_risk_event(
@@ -1390,17 +1395,38 @@ def create_trust_safety_router(
                     inc_rejected_fraud=1,
                     inc_otp_contradictions=1 if is_otp_contra else 0,
                 )
-            elif decision == "resolved_buyer" and creator_uid:
-                freeze_out = evaluate_and_maybe_freeze_store(cur, conn, creator_uid, send_email_fn=send_email_fn)
+            # ZERO automatic store freezing on ANY ruling (including resolved_buyer).
+            log_admin_audit(
+                cur,
+                admin_email,
+                f"order_ruling_{decision}",
+                "order",
+                str(order_id),
+                notes or f"Manual ruling: {decision}",
+                {"store_handle": str(ord_d.get("store_handle") or ""), "auto_freeze": False},
+                ip_address=ip_addr,
+            )
             conn.commit()
-            return {"ok": True, "order_id": order_id, "dispute_state": decision, "buyer_risk": buyer_risk_out, "store_freeze": freeze_out}
+            return {
+                "ok": True,
+                "order_id": order_id,
+                "dispute_state": decision,
+                "buyer_risk": buyer_risk_out,
+                "store_freeze": {"store_frozen": False, "auto_freeze_disabled": True},
+            }
         finally:
             conn.close()
 
+    @router.post("/api/admin/safety/disputes/{order_id}/rule")
+    def admin_rule_dispute(order_id: int, request: Request, payload: dict):
+        admin_email = require_founder_admin(request)
+        decision = str(payload.get("decision") or "").strip().lower()
+        notes = str(payload.get("notes") or "").strip()[:2000]
+        return _apply_dispute_ruling(order_id, decision, notes, admin_email, _client_ip(request))
+
     @router.post("/api/admin/safety/kyc/{user_id}")
     def admin_kyc_decision(user_id: str, request: Request, payload: dict):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
+        admin_email = require_founder_admin(request)
         decision = str(payload.get("decision") or "").strip().lower()
         if decision not in ("verified", "rejected"):
             raise HTTPException(status_code=400, detail="Decision must be 'verified' or 'rejected'.")
@@ -1408,40 +1434,116 @@ def create_trust_safety_router(
         try:
             cur = conn.cursor()
             cur.execute("UPDATE creator_stores SET seller_kyc_status = %s WHERE LOWER(user_id::text) = LOWER(%s)", (decision, user_id))
+            log_admin_audit(cur, admin_email, f"kyc_{decision}", "merchant", str(user_id), f"Seller KYC marked {decision}", {}, _client_ip(request))
             conn.commit()
             return {"ok": True, "user_id": user_id, "seller_kyc_status": decision}
         finally:
             conn.close()
 
-    @router.post("/api/admin/safety/stores/{handle}/freeze")
-    def admin_toggle_store_freeze(handle: str, request: Request, payload: dict):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
-        frozen = bool(payload.get("frozen", True))
-        reason = str(payload.get("reason") or "").strip()[:500]
+    def _apply_manual_store_freeze(handle: str, frozen: bool, reason: str, admin_email: str, ip_addr: str, notify_email: bool = False) -> dict:
         clean_h = handle.strip().lstrip("@").lower()
+        if frozen and not reason:
+            raise HTTPException(status_code=400, detail="A freeze reason is required.")
         conn = get_db()
         try:
             cur = conn.cursor()
             cur.execute(
                 """
-                UPDATE creator_stores
-                SET store_frozen = %s,
-                    store_frozen_reason = %s,
-                    store_frozen_at = CASE WHEN %s THEN CURRENT_TIMESTAMP ELSE NULL END
-                WHERE LOWER(handle) = %s
+                SELECT cs.user_id, cs.handle, cs.display_name, u.email AS merchant_email
+                FROM creator_stores cs
+                LEFT JOIN users u ON LOWER(u.user_id::text) = LOWER(cs.user_id::text)
+                WHERE LOWER(cs.handle) = %s
+                LIMIT 1
                 """,
-                (frozen, reason if frozen else "", frozen, clean_h),
+                (clean_h,),
+            )
+            st = cur.fetchone()
+            if not st:
+                raise HTTPException(status_code=404, detail="Store not found.")
+            st_d = dict(st)
+            now_dt = datetime.utcnow()
+            if frozen:
+                cur.execute(
+                    """
+                    UPDATE creator_stores
+                    SET store_frozen = TRUE,
+                        store_frozen_reason = %s,
+                        store_frozen_at = %s,
+                        store_frozen_by = %s
+                    WHERE LOWER(handle) = %s
+                    """,
+                    (reason[:500], now_dt, admin_email, clean_h),
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE creator_stores
+                    SET store_frozen = FALSE,
+                        store_frozen_reason = '',
+                        store_frozen_at = NULL,
+                        store_frozen_by = ''
+                    WHERE LOWER(handle) = %s
+                    """,
+                    (clean_h,),
+                )
+            log_dispute_event(
+                cur,
+                None,
+                "admin",
+                "store_manual_frozen" if frozen else "store_manual_unfrozen",
+                f"Store @{clean_h} {'manually frozen' if frozen else 'manually unfrozen'} by {admin_email}. {reason}".strip(),
+                {"handle": clean_h, "frozen": frozen, "reason": reason[:500], "by": admin_email},
+                ip_address=ip_addr,
+            )
+            log_admin_audit(
+                cur,
+                admin_email,
+                "store_freeze" if frozen else "store_unfreeze",
+                "store",
+                clean_h,
+                reason[:500] if frozen else "Manual unfreeze",
+                {"merchant_user_id": str(st_d.get("user_id") or ""), "notify_email": bool(notify_email)},
+                ip_address=ip_addr,
             )
             conn.commit()
-            return {"ok": True, "handle": clean_h, "store_frozen": frozen}
+            emailed = False
+            merchant_email = str(st_d.get("merchant_email") or "").strip().lower()
+            if notify_email and merchant_email and "@" in merchant_email:
+                try:
+                    subj = f"Action Required: Your Zephyr Store @{clean_h} Is Temporarily Paused" if frozen else f"Good News: Your Zephyr Store @{clean_h} Has Been Restored"
+                    body_html = (
+                        f"<div style='font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;'>"
+                        f"<h2 style='margin:0 0 8px;color:#0f172a;'>{'Store Temporarily Paused' if frozen else 'Store Restored'}</h2>"
+                        f"<p style='font-size:13.5px;color:#334155;'>Your storefront <strong>@{_esc(clean_h)}</strong> has been {'manually paused pending verification by Zephyr Trust &amp; Safety' if frozen else 'unfrozen and is accepting new orders again'}.</p>"
+                        + (f"<p style='font-size:13px;color:#475569;padding:12px;background:#f8fafc;border-radius:10px;border:1px solid #e2e8f0;'><strong>Reason:</strong> {_esc(reason)}</p>" if frozen else "")
+                        + f"<p style='font-size:12px;color:#64748b;'>Prior paying buyers keep access to already-purchased digital downloads. Reply to <a href='mailto:{FOUNDER_ADMIN_EMAIL}'>{FOUNDER_ADMIN_EMAIL}</a> with any verification details.</p></div>"
+                    )
+                    send_email_fn(merchant_email, subj, body_html, "Zephyr Trust & Safety")
+                    emailed = True
+                except Exception:
+                    emailed = False
+            return {
+                "ok": True,
+                "handle": clean_h,
+                "store_frozen": frozen,
+                "store_frozen_reason": reason[:500] if frozen else "",
+                "store_frozen_by": admin_email if frozen else "",
+                "store_frozen_at": str(now_dt)[:19] if frozen else "",
+                "merchant_notified": emailed,
+            }
         finally:
             conn.close()
 
+    @router.post("/api/admin/safety/stores/{handle}/freeze")
+    def admin_toggle_store_freeze(handle: str, request: Request, payload: dict):
+        admin_email = require_founder_admin(request)
+        frozen = bool(payload.get("frozen", True))
+        reason = str(payload.get("reason") or ("Manual pause by founder" if frozen else "")).strip()[:500]
+        return _apply_manual_store_freeze(handle, frozen, reason, admin_email, _client_ip(request), bool(payload.get("notify_email", False)))
+
     @router.post("/api/admin/safety/merchants/ban")
     def admin_ban_merchant(request: Request, payload: dict):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
+        admin_email = require_founder_admin(request)
         reason = str(payload.get("reason") or "Policy violation").strip()[:500]
         handle = str(payload.get("handle") or "").strip().lstrip("@").lower()
         entries = []
@@ -1451,6 +1553,7 @@ def create_trust_safety_router(
                 continue
             h = val.lower() if (id_type == "id_doc" and len(val) == 64) else sha256_hex(normalize_phone(val) if id_type == "phone" else val)
             entries.append((id_type, h))
+        ip_addr = _client_ip(request)
         conn = get_db()
         try:
             cur = conn.cursor()
@@ -1458,16 +1561,17 @@ def create_trust_safety_router(
                 cur.execute(
                     """
                     INSERT INTO banned_identities (identity_type, identity_hash, reason, banned_by)
-                    VALUES (%s, %s, %s, 'admin')
+                    VALUES (%s, %s, %s, %s)
                     ON CONFLICT (identity_hash) DO NOTHING
                     """,
-                    (id_type, h, reason),
+                    (id_type, h, reason, admin_email),
                 )
             if handle:
                 cur.execute(
-                    "UPDATE creator_stores SET store_frozen = TRUE, store_frozen_reason = %s, store_frozen_at = CURRENT_TIMESTAMP WHERE LOWER(handle) = %s",
-                    (reason, handle),
+                    "UPDATE creator_stores SET store_frozen = TRUE, store_frozen_reason = %s, store_frozen_at = CURRENT_TIMESTAMP, store_frozen_by = %s WHERE LOWER(handle) = %s",
+                    (reason, admin_email, handle),
                 )
+            log_admin_audit(cur, admin_email, "merchant_ban", "merchant", handle or "manual_hash", reason, {"banned_count": len(entries)}, ip_addr)
             conn.commit()
             return {"ok": True, "banned_count": len(entries), "handle_frozen": bool(handle)}
         finally:
@@ -1475,8 +1579,7 @@ def create_trust_safety_router(
 
     @router.post("/api/admin/safety/buyers/restrict")
     def admin_restrict_buyer(request: Request, payload: dict):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
+        admin_email = require_founder_admin(request)
         em = str(payload.get("buyer_email") or "").strip().lower()
         if not em or "@" not in em:
             raise HTTPException(status_code=400, detail="Valid buyer_email required.")
@@ -1497,6 +1600,7 @@ def create_trust_safety_router(
                 """,
                 (em, is_rest, is_rest, notes),
             )
+            log_admin_audit(cur, admin_email, "buyer_restrict" if is_rest else "buyer_unrestrict", "buyer", em, notes, {"is_restricted": is_rest}, _client_ip(request))
             conn.commit()
             return {"ok": True, "buyer_email": em, "is_restricted": is_rest}
         finally:
@@ -1504,17 +1608,734 @@ def create_trust_safety_router(
 
     @router.post("/api/admin/safety/reports/{report_id}/status")
     def admin_update_report_status(report_id: int, request: Request, payload: dict):
-        if not _is_admin_request(request, resolve_user):
-            raise HTTPException(status_code=403, detail="Admin access required.")
+        admin_email = require_founder_admin(request)
         st = str(payload.get("status") or "").strip().lower()
         if st not in ("open", "reviewed", "dismissed", "action_taken"):
             raise HTTPException(status_code=400, detail="Invalid report status.")
+        notes = str(payload.get("admin_notes") or "").strip()[:1000]
         conn = get_db()
         try:
             cur = conn.cursor()
-            cur.execute("UPDATE store_reports SET status = %s WHERE id = %s", (st, report_id))
+            cur.execute("UPDATE store_reports SET status = %s, admin_notes = COALESCE(NULLIF(%s, ''), admin_notes) WHERE id = %s", (st, notes, report_id))
+            log_admin_audit(cur, admin_email, f"report_{st}", "report", str(report_id), notes or f"Status set to {st}", {}, _client_ip(request))
             conn.commit()
             return {"ok": True, "report_id": report_id, "status": st}
+        finally:
+            conn.close()
+
+    # ---------- Dedicated Founder Control Center (Strictly priyamrana069@gmail.com) ----------
+    @router.get("/admin/control", response_class=HTMLResponse)
+    def founder_control_page(request: Request):
+        admin_email = require_founder_admin(request, html_route=True)
+        return templates.TemplateResponse(
+            request=request,
+            name="admin_control.html",
+            context={"founder_email": admin_email},
+        )
+
+    @router.get("/api/admin/control/overview")
+    def founder_control_overview(request: Request):
+        require_founder_admin(request)
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_stores,
+                    COUNT(*) FILTER (WHERE COALESCE(store_frozen, FALSE) = TRUE) AS frozen_stores,
+                    COUNT(*) FILTER (WHERE COALESCE(store_frozen, FALSE) = FALSE) AS active_stores
+                FROM creator_stores
+                """
+            )
+            st_r = _row_dict(cur.fetchone() or {})
+            cur.execute("SELECT COUNT(*) AS total_users FROM users")
+            u_r = _row_dict(cur.fetchone() or {})
+            cur.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_orders,
+                    COUNT(*) FILTER (WHERE COALESCE(is_physical, FALSE) = TRUE) AS physical_orders,
+                    COUNT(*) FILTER (WHERE COALESCE(is_physical, FALSE) = FALSE) AS digital_orders,
+                    COUNT(*) FILTER (WHERE COALESCE(dispute_state, 'none') IN ('open_awaiting_merchant', 'merchant_responded', 'under_admin_review', 'escalated_sla_missed')) AS open_disputes
+                FROM store_leads_orders
+                """
+            )
+            o_r = _row_dict(cur.fetchone() or {})
+            cur.execute("SELECT COUNT(*) AS pending_reports FROM store_reports WHERE COALESCE(status, 'open') = 'open'")
+            r_r = _row_dict(cur.fetchone() or {})
+            cur.execute(
+                "SELECT COUNT(*) AS flagged_buyers FROM buyer_risk_profiles WHERE COALESCE(is_flagged_high_risk, FALSE) = TRUE OR COALESCE(is_restricted, FALSE) = TRUE"
+            )
+            b_r = _row_dict(cur.fetchone() or {})
+            return {
+                "ok": True,
+                "kpis": {
+                    "total_merchants": int(u_r.get("total_users") or 0),
+                    "total_stores": int(st_r.get("total_stores") or 0),
+                    "active_stores": int(st_r.get("active_stores") or 0),
+                    "frozen_stores": int(st_r.get("frozen_stores") or 0),
+                    "total_orders": int(o_r.get("total_orders") or 0),
+                    "digital_orders": int(o_r.get("digital_orders") or 0),
+                    "physical_orders": int(o_r.get("physical_orders") or 0),
+                    "open_disputes": int(o_r.get("open_disputes") or 0),
+                    "pending_reports": int(r_r.get("pending_reports") or 0),
+                    "flagged_buyers": int(b_r.get("flagged_buyers") or 0),
+                },
+            }
+        finally:
+            conn.close()
+
+    @router.get("/api/admin/control/merchants")
+    def founder_control_merchants(request: Request, q: str = "", filter: str = "all", limit: int = 100):
+        require_founder_admin(request)
+        search = str(q or "").strip().lower()
+        flt = str(filter or "all").strip().lower()
+        lim = max(1, min(int(limit or 100), 250))
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT identity_hash FROM banned_identities")
+            banned_hashes = {str((r.get("identity_hash") if isinstance(r, dict) else r[0]) or "").lower() for r in (cur.fetchall() or [])}
+            cur.execute(
+                """
+                SELECT
+                    cs.user_id, cs.handle, cs.display_name, cs.is_published,
+                    cs.registered_mobile, cs.store_country_code,
+                    COALESCE(cs.seller_kyc_status, 'unverified') AS seller_kyc_status,
+                    COALESCE(cs.seller_phone_verified, FALSE) AS seller_phone_verified,
+                    COALESCE(cs.seller_id_type, '') AS seller_id_type,
+                    COALESCE(cs.seller_id_last4, '') AS seller_id_last4,
+                    COALESCE(cs.seller_id_hash, '') AS seller_id_hash,
+                    COALESCE(cs.seller_business_name, '') AS seller_business_name,
+                    COALESCE(cs.store_frozen, FALSE) AS store_frozen,
+                    COALESCE(cs.store_frozen_reason, '') AS store_frozen_reason,
+                    cs.store_frozen_at,
+                    COALESCE(cs.store_frozen_by, '') AS store_frozen_by,
+                    COALESCE(cs.verified_deliveries_count, 0) AS verified_deliveries_count,
+                    cs.created_at,
+                    u.email AS merchant_email,
+                    COALESCE(u.tier, 'free') AS plan_tier,
+                    COALESCE(u.cashfree_active, FALSE) AS cashfree_active,
+                    COALESCE(u.paypal_active, FALSE) AS paypal_active,
+                    COALESCE(u.cashfree_upi, u.upi_id, '') AS cashfree_upi,
+                    COALESCE(u.paypal_email, '') AS paypal_email,
+                    (SELECT COUNT(*) FROM drive_files df WHERE LOWER(df.user_id::text) = LOWER(cs.user_id::text) AND COALESCE(df.is_listed, FALSE) = TRUE) AS listed_products,
+                    (SELECT COUNT(*) FROM drive_files df WHERE LOWER(df.user_id::text) = LOWER(cs.user_id::text) AND COALESCE(df.is_listed, FALSE) = TRUE AND COALESCE(df.is_physical, FALSE) = TRUE) AS physical_products,
+                    (SELECT COUNT(*) FROM store_leads_orders o WHERE LOWER(COALESCE(o.seller_id, o.creator_user_id)::text) = LOWER(cs.user_id::text)) AS total_orders,
+                    (SELECT COUNT(*) FROM store_leads_orders o WHERE LOWER(COALESCE(o.seller_id, o.creator_user_id)::text) = LOWER(cs.user_id::text) AND COALESCE(o.dispute_state, 'none') IN ('open_awaiting_merchant', 'merchant_responded', 'under_admin_review', 'escalated_sla_missed')) AS open_disputes,
+                    (SELECT COUNT(*) FROM store_reports sr WHERE LOWER(sr.store_handle) = LOWER(cs.handle) AND COALESCE(sr.status, 'open') = 'open') AS open_reports
+                FROM creator_stores cs
+                LEFT JOIN users u ON LOWER(u.user_id::text) = LOWER(cs.user_id::text)
+                ORDER BY COALESCE(cs.store_frozen, FALSE) DESC, cs.updated_at DESC NULLS LAST, cs.created_at DESC NULLS LAST
+                LIMIT 500
+                """
+            )
+            rows = []
+            for r in (cur.fetchall() or []):
+                d = _row_dict(r)
+                em = str(d.get("merchant_email") or "").strip().lower()
+                ph_norm = normalize_phone(str(d.get("registered_mobile") or ""))
+                upi = str(d.get("cashfree_upi") or "").strip().lower()
+                pp = str(d.get("paypal_email") or "").strip().lower()
+                idh = str(d.get("seller_id_hash") or "").strip().lower()
+                is_banned = bool(
+                    (em and sha256_hex(em) in banned_hashes)
+                    or (len(ph_norm) >= 7 and sha256_hex(ph_norm) in banned_hashes)
+                    or (upi and sha256_hex(upi) in banned_hashes)
+                    or (pp and sha256_hex(pp) in banned_hashes)
+                    or (len(idh) == 64 and idh in banned_hashes)
+                )
+                item = {
+                    "user_id": _safe_str(d.get("user_id")),
+                    "handle": _safe_str(d.get("handle")),
+                    "display_name": _safe_str(d.get("display_name")),
+                    "merchant_email": _safe_str(d.get("merchant_email")),
+                    "registered_mobile": _safe_str(d.get("registered_mobile")),
+                    "store_country_code": _safe_str(d.get("store_country_code")),
+                    "plan_tier": _safe_str(d.get("plan_tier") or "free").upper(),
+                    "is_published": bool(d.get("is_published", False)),
+                    "cashfree_active": bool(d.get("cashfree_active", False)),
+                    "paypal_active": bool(d.get("paypal_active", False)),
+                    "seller_kyc_status": _safe_str(d.get("seller_kyc_status") or "unverified"),
+                    "seller_phone_verified": bool(d.get("seller_phone_verified", False)),
+                    "seller_id_type": _safe_str(d.get("seller_id_type")),
+                    "seller_id_last4": _safe_str(d.get("seller_id_last4")),
+                    "seller_business_name": _safe_str(d.get("seller_business_name")),
+                    "store_frozen": bool(d.get("store_frozen", False)),
+                    "store_frozen_reason": _safe_str(d.get("store_frozen_reason")),
+                    "store_frozen_at": _safe_dt(d.get("store_frozen_at")),
+                    "store_frozen_by": _safe_str(d.get("store_frozen_by")),
+                    "verified_deliveries_count": int(d.get("verified_deliveries_count") or 0),
+                    "listed_products": int(d.get("listed_products") or 0),
+                    "physical_products": int(d.get("physical_products") or 0),
+                    "total_orders": int(d.get("total_orders") or 0),
+                    "open_disputes": int(d.get("open_disputes") or 0),
+                    "open_reports": int(d.get("open_reports") or 0),
+                    "is_banned": is_banned,
+                    "created_at": _safe_dt(d.get("created_at")),
+                }
+                if search:
+                    hay = f"{item['handle']} {item['display_name']} {item['merchant_email']} {item['user_id']} {item['seller_business_name']}".lower()
+                    if search not in hay:
+                        continue
+                if flt == "active" and (item["store_frozen"] or item["is_banned"]):
+                    continue
+                elif flt == "frozen" and not item["store_frozen"]:
+                    continue
+                elif flt == "physical" and item["physical_products"] <= 0:
+                    continue
+                elif flt == "disputes" and (item["open_disputes"] <= 0 and item["open_reports"] <= 0):
+                    continue
+                elif flt == "banned" and not item["is_banned"]:
+                    continue
+                rows.append(item)
+                if len(rows) >= lim:
+                    break
+            return {"ok": True, "merchants": rows, "total": len(rows)}
+        finally:
+            conn.close()
+
+    @router.get("/api/admin/control/merchants/{user_id}")
+    def founder_control_merchant_detail(user_id: str, request: Request):
+        require_founder_admin(request)
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT cs.*, u.email AS merchant_email, COALESCE(u.tier, 'free') AS plan_tier,
+                       COALESCE(u.cashfree_active, FALSE) AS cashfree_active,
+                       COALESCE(u.paypal_active, FALSE) AS paypal_active,
+                       COALESCE(u.cashfree_upi, u.upi_id, '') AS cashfree_upi,
+                       COALESCE(u.paypal_email, '') AS paypal_email
+                FROM creator_stores cs
+                LEFT JOIN users u ON LOWER(u.user_id::text) = LOWER(cs.user_id::text)
+                WHERE LOWER(cs.user_id::text) = LOWER(%s) OR LOWER(cs.handle) = LOWER(%s)
+                LIMIT 1
+                """,
+                (user_id, user_id.lstrip("@")),
+            )
+            st = cur.fetchone()
+            if not st:
+                raise HTTPException(status_code=404, detail="Merchant store not found.")
+            st_d = _row_dict(st)
+            real_uid = str(st_d.get("user_id") or "")
+            handle = str(st_d.get("handle") or "")
+            # Strip raw sensitive hashes from UI payload
+            st_out = {k: (_safe_dt(v) if "at" in k and v and hasattr(v, "isoformat") else v) for k, v in st_d.items() if k != "seller_id_hash"}
+            cur.execute(
+                """
+                SELECT id, COALESCE(NULLIF(product_title, ''), filename) AS title,
+                       COALESCE(is_listed, FALSE) AS is_listed,
+                       COALESCE(is_physical, FALSE) AS is_physical,
+                       COALESCE(price_currency, 'USD') AS price_currency,
+                       COALESCE(base_price, price_usd, 0) AS price,
+                       COALESCE(is_free_lead_magnet, FALSE) AS is_free,
+                       created_at
+                FROM drive_files
+                WHERE LOWER(user_id::text) = LOWER(%s)
+                ORDER BY created_at DESC
+                LIMIT 50
+                """,
+                (real_uid,),
+            )
+            products = [{**_row_dict(p), "price": float((_row_dict(p).get("price") or 0)), "created_at": _safe_dt(_row_dict(p).get("created_at"))} for p in (cur.fetchall() or [])]
+            cur.execute(
+                """
+                SELECT id, item_title, buyer_email, amount, currency, status,
+                       COALESCE(is_physical, FALSE) AS is_physical,
+                       COALESCE(delivery_status, 'pending') AS delivery_status,
+                       COALESCE(dispute_state, 'none') AS dispute_state,
+                       created_at
+                FROM store_leads_orders
+                WHERE LOWER(COALESCE(seller_id, creator_user_id)::text) = LOWER(%s)
+                ORDER BY created_at DESC
+                LIMIT 40
+                """,
+                (real_uid,),
+            )
+            orders = [{**_row_dict(o), "amount": float((_row_dict(o).get("amount") or 0)), "created_at": _safe_dt(_row_dict(o).get("created_at"))} for o in (cur.fetchall() or [])]
+            cur.execute(
+                """
+                SELECT id, admin_email, action_type, target_type, target_id, reason, ip_address, created_at
+                FROM admin_audit_logs
+                WHERE LOWER(target_id) = LOWER(%s) OR LOWER(target_id) = LOWER(%s)
+                ORDER BY created_at DESC
+                LIMIT 40
+                """,
+                (handle, real_uid),
+            )
+            audits = [{**_row_dict(a), "created_at": _safe_dt(_row_dict(a).get("created_at"))} for a in (cur.fetchall() or [])]
+            return {"ok": True, "merchant": st_out, "products": products, "orders": orders, "audits": audits}
+        finally:
+            conn.close()
+
+    @router.post("/api/admin/control/stores/{handle}/freeze")
+    def founder_control_freeze_store(handle: str, request: Request, payload: dict):
+        admin_email = require_founder_admin(request)
+        reason = str(payload.get("reason") or "").strip()[:500]
+        if not reason:
+            raise HTTPException(status_code=400, detail="Please enter a reason to freeze this store.")
+        notify_email = bool(payload.get("notify_email", False))
+        return _apply_manual_store_freeze(handle, True, reason, admin_email, _client_ip(request), notify_email=notify_email)
+
+    @router.post("/api/admin/control/stores/{handle}/unfreeze")
+    def founder_control_unfreeze_store(handle: str, request: Request, payload: Optional[dict] = None):
+        admin_email = require_founder_admin(request)
+        pl = payload or {}
+        notify_email = bool(pl.get("notify_email", False))
+        return _apply_manual_store_freeze(handle, False, "", admin_email, _client_ip(request), notify_email=notify_email)
+
+    @router.post("/api/admin/control/merchants/{user_id}/ban")
+    def founder_control_ban_merchant(user_id: str, request: Request, payload: dict):
+        admin_email = require_founder_admin(request)
+        banned = bool(payload.get("banned", True))
+        reason = str(payload.get("reason") or ("Manual merchant ban" if banned else "Manual merchant unban")).strip()[:500]
+        freeze_store = bool(payload.get("freeze_store", banned))
+        ip_addr = _client_ip(request)
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT cs.user_id, cs.handle, cs.registered_mobile, COALESCE(cs.seller_id_hash, '') AS seller_id_hash,
+                       u.email AS merchant_email, COALESCE(u.cashfree_upi, u.upi_id, '') AS cashfree_upi,
+                       COALESCE(u.paypal_email, '') AS paypal_email
+                FROM creator_stores cs
+                LEFT JOIN users u ON LOWER(u.user_id::text) = LOWER(cs.user_id::text)
+                WHERE LOWER(cs.user_id::text) = LOWER(%s)
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Merchant not found.")
+            m = _row_dict(row)
+            handle = str(m.get("handle") or "").strip().lower()
+            entries = []
+            em = str(m.get("merchant_email") or "").strip()
+            if em and "@" in em:
+                entries.append(("email", sha256_hex(em)))
+            ph = normalize_phone(str(m.get("registered_mobile") or ""))
+            if len(ph) >= 7:
+                entries.append(("phone", sha256_hex(ph)))
+            upi = str(m.get("cashfree_upi") or "").strip()
+            if upi:
+                entries.append(("upi", sha256_hex(upi)))
+            pp = str(m.get("paypal_email") or "").strip()
+            if pp:
+                entries.append(("paypal", sha256_hex(pp)))
+            idh = str(m.get("seller_id_hash") or "").strip().lower()
+            if len(idh) == 64:
+                entries.append(("id_doc", idh))
+
+            if banned:
+                for id_type, h in entries:
+                    cur.execute(
+                        """
+                        INSERT INTO banned_identities (identity_type, identity_hash, reason, banned_by)
+                        VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (identity_hash) DO NOTHING
+                        """,
+                        (id_type, h, reason, admin_email),
+                    )
+                if freeze_store and handle:
+                    cur.execute(
+                        "UPDATE creator_stores SET store_frozen = TRUE, store_frozen_reason = %s, store_frozen_at = CURRENT_TIMESTAMP, store_frozen_by = %s WHERE LOWER(handle) = %s",
+                        (reason, admin_email, handle),
+                    )
+            else:
+                hashes = [h for _, h in entries]
+                if hashes:
+                    cur.execute("DELETE FROM banned_identities WHERE identity_hash = ANY(%s)", (hashes,))
+            log_admin_audit(
+                cur,
+                admin_email,
+                "merchant_ban" if banned else "merchant_unban",
+                "merchant",
+                str(user_id),
+                reason,
+                {"handle": handle, "identity_hashes_count": len(entries), "freeze_store": freeze_store},
+                ip_address=ip_addr,
+            )
+            conn.commit()
+            return {"ok": True, "user_id": user_id, "handle": handle, "banned": banned, "identities_updated": len(entries)}
+        finally:
+            conn.close()
+
+    @router.get("/api/admin/control/orders")
+    def founder_control_orders(request: Request, q: str = "", filter: str = "all", limit: int = 120):
+        require_founder_admin(request)
+        search = str(q or "").strip().lower()
+        flt = str(filter or "all").strip().lower()
+        lim = max(1, min(int(limit or 120), 250))
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT
+                    id, tx_ref, gateway, store_handle, store_name, seller_id, creator_user_id,
+                    buyer_email, buyer_phone, item_title, amount, currency, status,
+                    COALESCE(is_physical, FALSE) AS is_physical,
+                    COALESCE(delivery_status, 'pending') AS delivery_status,
+                    COALESCE(dispute_state, 'none') AS dispute_state,
+                    delivery_issue_type, delivery_issue_notes, delivery_issue_media_json,
+                    merchant_counter_notes, merchant_counter_media_json, merchant_dispatch_media_json,
+                    courier_name, tracking_number, tracking_url,
+                    delivery_otp_verified_at, buyer_confirmed_ok_at, delivered_marked_at,
+                    dispute_opened_at, merchant_response_deadline, merchant_responded_at,
+                    delivery_confirm_token, created_at
+                FROM store_leads_orders
+                ORDER BY id DESC
+                LIMIT 500
+                """
+            )
+            rows = []
+            for r in (cur.fetchall() or []):
+                d = _row_dict(r)
+                issue_media = _parse_json_list(d.get("delivery_issue_media_json"))
+                dispatch_media = _parse_json_list(d.get("merchant_dispatch_media_json"))
+                counter_media = _parse_json_list(d.get("merchant_counter_media_json"))
+                otp_verified = _safe_dt(d.get("delivery_otp_verified_at"))
+                buyer_ok = _safe_dt(d.get("buyer_confirmed_ok_at"))
+                issue_type = _safe_str(d.get("delivery_issue_type"))
+                otp_contra = bool(otp_verified) and issue_type == "not_delivered"
+                ok_contra = bool(buyer_ok) and issue_type == "not_delivered"
+                tok = _safe_str(d.get("delivery_confirm_token"))
+                item = {
+                    "id": int(d.get("id") or 0),
+                    "tx_ref": _safe_str(d.get("tx_ref")),
+                    "gateway": _safe_str(d.get("gateway")),
+                    "store_handle": _safe_str(d.get("store_handle")),
+                    "store_name": _safe_str(d.get("store_name")),
+                    "buyer_email": _safe_str(d.get("buyer_email")),
+                    "item_title": _safe_str(d.get("item_title")),
+                    "amount": float(d.get("amount") or 0.0),
+                    "currency": _safe_str(d.get("currency") or "USD"),
+                    "status": _safe_str(d.get("status") or "pending").lower(),
+                    "is_physical": bool(d.get("is_physical", False)),
+                    "delivery_status": _safe_str(d.get("delivery_status") or "pending").lower(),
+                    "dispute_state": _safe_str(d.get("dispute_state") or "none").lower(),
+                    "delivery_issue_type": issue_type,
+                    "delivery_issue_notes": _safe_str(d.get("delivery_issue_notes")),
+                    "buyer_media_count": len(issue_media),
+                    "merchant_dispatch_media_count": len(dispatch_media),
+                    "merchant_counter_media_count": len(counter_media),
+                    "merchant_counter_notes": _safe_str(d.get("merchant_counter_notes")),
+                    "courier_name": _safe_str(d.get("courier_name")),
+                    "tracking_number": _safe_str(d.get("tracking_number")),
+                    "tracking_url": _safe_url_or_empty(d.get("tracking_url")),
+                    "delivery_otp_verified_at": otp_verified,
+                    "buyer_confirmed_ok_at": buyer_ok,
+                    "delivered_marked_at": _safe_dt(d.get("delivered_marked_at")),
+                    "dispute_opened_at": _safe_dt(d.get("dispute_opened_at")),
+                    "merchant_response_deadline": _safe_dt(d.get("merchant_response_deadline")),
+                    "merchant_responded_at": _safe_dt(d.get("merchant_responded_at")),
+                    "otp_contradiction": otp_contra,
+                    "ok_contradiction": ok_contra,
+                    "evidence_pack_url": f"/api/order/delivery-verify/{tok}/evidence-pack" if tok else "",
+                    "defense_pack_url": f"/api/store/orders/{int(d.get('id') or 0)}/defense-pack",
+                    "created_at": _safe_dt(d.get("created_at")),
+                }
+                if search:
+                    hay = f"{item['id']} {item['tx_ref']} {item['buyer_email']} {item['store_handle']} {item['item_title']}".lower()
+                    if search not in hay:
+                        continue
+                if flt == "physical" and not item["is_physical"]:
+                    continue
+                elif flt == "digital" and item["is_physical"]:
+                    continue
+                elif flt == "paid" and item["status"] not in ("paid", "completed", "unlocked"):
+                    continue
+                elif flt == "pending" and item["status"] != "pending":
+                    continue
+                elif flt == "delivered_ok" and not (item["delivery_status"] in ("confirmed_ok", "confirmed") or item["buyer_confirmed_ok_at"]):
+                    continue
+                elif flt == "issue_reported" and item["dispute_state"] == "none" and item["delivery_status"] != "issue_reported":
+                    continue
+                elif flt == "under_review" and item["dispute_state"] != "under_admin_review":
+                    continue
+                elif flt == "sla_missed" and item["dispute_state"] != "escalated_sla_missed":
+                    continue
+                rows.append(item)
+                if len(rows) >= lim:
+                    break
+            return {"ok": True, "orders": rows, "total": len(rows)}
+        finally:
+            conn.close()
+
+    @router.get("/api/admin/control/orders/{order_id}/timeline")
+    def founder_control_order_timeline(order_id: int, request: Request):
+        require_founder_admin(request)
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM store_leads_orders WHERE id = %s LIMIT 1", (order_id,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Order not found.")
+            ord_d = _row_dict(row)
+            cur.execute(
+                "SELECT id, actor_role, event_type, summary, ip_address, created_at FROM dispute_events WHERE order_id = %s ORDER BY created_at ASC",
+                (order_id,),
+            )
+            events = [{**_row_dict(e), "created_at": _safe_dt(_row_dict(e).get("created_at"))} for e in (cur.fetchall() or [])]
+            tok = _safe_str(ord_d.get("delivery_confirm_token"))
+            return {
+                "ok": True,
+                "order": {
+                    "id": int(ord_d.get("id") or 0),
+                    "tx_ref": _safe_str(ord_d.get("tx_ref")),
+                    "store_handle": _safe_str(ord_d.get("store_handle")),
+                    "buyer_email": _safe_str(ord_d.get("buyer_email")),
+                    "item_title": _safe_str(ord_d.get("item_title")),
+                    "amount": float(ord_d.get("amount") or 0.0),
+                    "currency": _safe_str(ord_d.get("currency") or "USD"),
+                    "status": _safe_str(ord_d.get("status")),
+                    "is_physical": bool(ord_d.get("is_physical", False)),
+                    "delivery_status": _safe_str(ord_d.get("delivery_status")),
+                    "dispute_state": _safe_str(ord_d.get("dispute_state") or "none"),
+                    "delivery_issue_type": _safe_str(ord_d.get("delivery_issue_type")),
+                    "delivery_issue_notes": _safe_str(ord_d.get("delivery_issue_notes")),
+                    "merchant_counter_notes": _safe_str(ord_d.get("merchant_counter_notes")),
+                    "dispute_resolution_notes": _safe_str(ord_d.get("dispute_resolution_notes")),
+                    "courier_name": _safe_str(ord_d.get("courier_name")),
+                    "tracking_number": _safe_str(ord_d.get("tracking_number")),
+                    "tracking_url": _safe_url_or_empty(ord_d.get("tracking_url")),
+                    "delivery_otp_verified_at": _safe_dt(ord_d.get("delivery_otp_verified_at")),
+                    "buyer_confirmed_ok_at": _safe_dt(ord_d.get("buyer_confirmed_ok_at")),
+                    "evidence_pack_url": f"/api/order/delivery-verify/{tok}/evidence-pack" if tok else "",
+                    "defense_pack_url": f"/api/store/orders/{order_id}/defense-pack",
+                    "buyer_media": _parse_json_list(ord_d.get("delivery_issue_media_json")),
+                    "dispatch_media": _parse_json_list(ord_d.get("merchant_dispatch_media_json")),
+                    "counter_media": _parse_json_list(ord_d.get("merchant_counter_media_json")),
+                },
+                "events": events,
+            }
+        finally:
+            conn.close()
+
+    @router.post("/api/admin/control/orders/{order_id}/rule")
+    def founder_control_rule_order(order_id: int, request: Request, payload: dict):
+        admin_email = require_founder_admin(request)
+        decision = str(payload.get("decision") or "").strip().lower()
+        notes = str(payload.get("notes") or "").strip()[:2000]
+        return _apply_dispute_ruling(order_id, decision, notes, admin_email, _client_ip(request))
+
+    @router.get("/api/admin/control/buyers")
+    def founder_control_buyers(request: Request, q: str = "", filter: str = "all", limit: int = 120):
+        require_founder_admin(request)
+        search = str(q or "").strip().lower()
+        flt = str(filter or "all").strip().lower()
+        lim = max(1, min(int(limit or 120), 250))
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                WITH ord_agg AS (
+                    SELECT
+                        LOWER(TRIM(buyer_email)) AS buyer_key,
+                        COUNT(*) AS order_count,
+                        COUNT(*) FILTER (WHERE COALESCE(dispute_state, 'none') <> 'none') AS ord_disputes,
+                        MAX(created_at) AS last_order_at
+                    FROM store_leads_orders
+                    WHERE COALESCE(TRIM(buyer_email), '') <> ''
+                    GROUP BY LOWER(TRIM(buyer_email))
+                )
+                SELECT
+                    COALESCE(brp.buyer_email_norm, oa.buyer_key) AS buyer_email,
+                    COALESCE(oa.order_count, brp.total_orders, 0) AS total_orders,
+                    GREATEST(COALESCE(brp.disputes_filed, 0), COALESCE(oa.ord_disputes, 0)) AS disputes_filed,
+                    COALESCE(brp.disputes_rejected_fraud, 0) AS disputes_rejected_fraud,
+                    COALESCE(brp.otp_contradictions, 0) AS otp_contradictions,
+                    COALESCE(brp.is_flagged_high_risk, FALSE) AS is_flagged_high_risk,
+                    COALESCE(brp.is_restricted, FALSE) AS is_restricted,
+                    COALESCE(brp.admin_notes, '') AS admin_notes,
+                    COALESCE(brp.updated_at, oa.last_order_at) AS updated_at
+                FROM ord_agg oa
+                FULL OUTER JOIN buyer_risk_profiles brp ON brp.buyer_email_norm = oa.buyer_key
+                ORDER BY COALESCE(brp.is_restricted, FALSE) DESC,
+                         COALESCE(brp.is_flagged_high_risk, FALSE) DESC,
+                         COALESCE(brp.updated_at, oa.last_order_at) DESC NULLS LAST
+                LIMIT 400
+                """
+            )
+            buyers = []
+            for r in (cur.fetchall() or []):
+                d = _row_dict(r)
+                item = {
+                    "buyer_email": _safe_str(d.get("buyer_email")),
+                    "total_orders": int(d.get("total_orders") or 0),
+                    "disputes_filed": int(d.get("disputes_filed") or 0),
+                    "disputes_rejected_fraud": int(d.get("disputes_rejected_fraud") or 0),
+                    "otp_contradictions": int(d.get("otp_contradictions") or 0),
+                    "is_flagged_high_risk": bool(d.get("is_flagged_high_risk", False)),
+                    "is_restricted": bool(d.get("is_restricted", False)),
+                    "admin_notes": _safe_str(d.get("admin_notes")),
+                    "updated_at": _safe_dt(d.get("updated_at")),
+                }
+                if search and search not in item["buyer_email"].lower():
+                    continue
+                if flt == "flagged" and not item["is_flagged_high_risk"]:
+                    continue
+                elif flt == "restricted" and not item["is_restricted"]:
+                    continue
+                elif flt == "disputes" and item["disputes_filed"] <= 0:
+                    continue
+                buyers.append(item)
+                if len(buyers) >= lim:
+                    break
+            return {"ok": True, "buyers": buyers, "total": len(buyers)}
+        finally:
+            conn.close()
+
+    @router.post("/api/admin/control/buyers/{buyer_key}/update")
+    def founder_control_update_buyer(buyer_key: str, request: Request, payload: dict):
+        admin_email = require_founder_admin(request)
+        em = urllib.parse.unquote(str(buyer_key or "")).strip().lower()
+        if not em or "@" not in em:
+            raise HTTPException(status_code=400, detail="Valid buyer email key required.")
+        is_flagged = bool(payload.get("is_flagged_high_risk", False))
+        is_rest = bool(payload.get("is_restricted", False))
+        notes = str(payload.get("admin_notes") or "").strip()[:1000]
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO buyer_risk_profiles (buyer_email_norm, is_flagged_high_risk, is_restricted, admin_notes, updated_at)
+                VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
+                ON CONFLICT (buyer_email_norm) DO UPDATE SET
+                    is_flagged_high_risk = EXCLUDED.is_flagged_high_risk,
+                    is_restricted = EXCLUDED.is_restricted,
+                    admin_notes = EXCLUDED.admin_notes,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (em, is_flagged or is_rest, is_rest, notes),
+            )
+            log_admin_audit(
+                cur,
+                admin_email,
+                "buyer_update",
+                "buyer",
+                em,
+                notes or f"flagged={is_flagged or is_rest}, restricted={is_rest}",
+                {"is_flagged_high_risk": is_flagged or is_rest, "is_restricted": is_rest},
+                ip_address=_client_ip(request),
+            )
+            conn.commit()
+            return {"ok": True, "buyer_email": em, "is_flagged_high_risk": is_flagged or is_rest, "is_restricted": is_rest, "admin_notes": notes}
+        finally:
+            conn.close()
+
+    @router.get("/api/admin/control/reports")
+    def founder_control_reports(request: Request, q: str = "", status: str = "all", limit: int = 120):
+        require_founder_admin(request)
+        search = str(q or "").strip().lower()
+        st_flt = str(status or "all").strip().lower()
+        lim = max(1, min(int(limit or 120), 250))
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM store_reports ORDER BY created_at DESC LIMIT 300")
+            rows = []
+            for r in (cur.fetchall() or []):
+                d = _row_dict(r)
+                item = {
+                    "id": int(d.get("id") or 0),
+                    "store_handle": _safe_str(d.get("store_handle")),
+                    "reporter_email": _safe_str(d.get("reporter_email")),
+                    "order_ref": _safe_str(d.get("order_ref")),
+                    "reason": _safe_str(d.get("reason")),
+                    "details": _safe_str(d.get("details")),
+                    "status": _safe_str(d.get("status") or "open").lower(),
+                    "admin_notes": _safe_str(d.get("admin_notes")),
+                    "reporter_ip": _safe_str(d.get("reporter_ip")),
+                    "created_at": _safe_dt(d.get("created_at")),
+                }
+                if search:
+                    hay = f"{item['id']} {item['store_handle']} {item['reporter_email']} {item['order_ref']} {item['reason']} {item['details']}".lower()
+                    if search not in hay:
+                        continue
+                if st_flt != "all" and item["status"] != st_flt:
+                    continue
+                rows.append(item)
+                if len(rows) >= lim:
+                    break
+            return {"ok": True, "reports": rows, "total": len(rows)}
+        finally:
+            conn.close()
+
+    @router.post("/api/admin/control/reports/{report_id}/update")
+    def founder_control_update_report(report_id: int, request: Request, payload: dict):
+        admin_email = require_founder_admin(request)
+        st = str(payload.get("status") or "").strip().lower()
+        if st not in ("open", "reviewed", "dismissed", "action_taken"):
+            raise HTTPException(status_code=400, detail="Invalid report status.")
+        notes = str(payload.get("admin_notes") or "").strip()[:1000]
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE store_reports SET status = %s, admin_notes = %s WHERE id = %s RETURNING id", (st, notes, report_id))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="Report not found.")
+            log_admin_audit(cur, admin_email, f"report_{st}", "report", str(report_id), notes or f"Status changed to {st}", {}, _client_ip(request))
+            conn.commit()
+            return {"ok": True, "report_id": report_id, "status": st, "admin_notes": notes}
+        finally:
+            conn.close()
+
+    @router.get("/api/admin/control/audit-logs")
+    def founder_control_audit_logs(request: Request, q: str = "", page: int = 1, page_size: int = 50):
+        require_founder_admin(request)
+        search = str(q or "").strip().lower()
+        p = max(1, int(page or 1))
+        ps = max(1, min(int(page_size or 50), 200))
+        offset = (p - 1) * ps
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            if search:
+                pat = f"%{search}%"
+                cur.execute(
+                    """
+                    SELECT id, admin_email, action_type, target_type, target_id, reason, metadata_json, ip_address, created_at
+                    FROM admin_audit_logs
+                    WHERE LOWER(action_type) LIKE %s OR LOWER(target_id) LIKE %s OR LOWER(reason) LIKE %s OR LOWER(target_type) LIKE %s OR LOWER(admin_email) LIKE %s
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT %s OFFSET %s
+                    """,
+                    (pat, pat, pat, pat, pat, ps, offset),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT id, admin_email, action_type, target_type, target_id, reason, metadata_json, ip_address, created_at
+                    FROM admin_audit_logs
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT %s OFFSET %s
+                    """,
+                    (ps, offset),
+                )
+            logs = []
+            for r in (cur.fetchall() or []):
+                d = _row_dict(r)
+                logs.append({
+                    "id": int(d.get("id") or 0),
+                    "admin_email": _safe_str(d.get("admin_email")),
+                    "action_type": _safe_str(d.get("action_type")),
+                    "target_type": _safe_str(d.get("target_type")),
+                    "target_id": _safe_str(d.get("target_id")),
+                    "reason": _safe_str(d.get("reason")),
+                    "metadata_json": _safe_str(d.get("metadata_json") or "{}"),
+                    "ip_address": _safe_str(d.get("ip_address")),
+                    "created_at": _safe_dt(d.get("created_at")),
+                })
+            return {"ok": True, "logs": logs, "page": p, "page_size": ps}
         finally:
             conn.close()
 
