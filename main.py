@@ -1656,6 +1656,7 @@ def init_db_schema():
 
         # Ensure all auto-renew / lifecycle columns + backfill exist on user_subscriptions with explicit commit
         ensure_user_subscriptions_schema(conn, force=True)
+        ensure_trust_safety_schema(get_db, conn, force=True)
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS signature_requests (
@@ -2667,6 +2668,11 @@ def reconcile_all_subscriptions(now: Optional[datetime] = None, gateway_fetcher=
                 print(f"[CRON RECALC WARN] uid={uid}: {rec_err}", flush=True)
     finally:
         conn.close()
+    try:
+        sla_stats = run_dispute_sla_and_shipping_checks(get_db, now=now_dt, send_email_fn=_send_brevo_email_raw)
+        stats.update(sla_stats)
+    except Exception as sla_err:
+        print(f"[CRON DISPUTE SLA NOTICE]: {sla_err}", flush=True)
     return stats
 
 
@@ -12780,7 +12786,16 @@ def _build_physical_order_email_html(order: dict, recipient_role: str) -> str:
             f"For quick order support, you may also call the merchant directly at <a href='tel:{merchant_mobile}' style='color:#92400E;font-weight:900;text-decoration:underline;'>{merchant_mobile}</a>. "
             if merchant_mobile else ""
         )
-        extra_notice = f"""
+        _raw_otp_b = _esc_html(str(order.get("_raw_delivery_otp_for_buyer_only") or "").strip())
+        _otp_html_block = (
+            f"""<div style="background:#EEF2FF;border:1.5px solid #6366F1;border-radius:14px;padding:14px 16px;margin-top:16px;text-align:center;">
+              <div style="font-size:10.5px;font-weight:900;color:#312E81;text-transform:uppercase;letter-spacing:0.08em;">6-Digit Delivery Handover Code</div>
+              <div style="font-size:28px;font-weight:900;font-family:monospace;letter-spacing:0.25em;color:#1E1B4B;margin:8px 0;">{_raw_otp_b}</div>
+              <div style="font-size:11.5px;color:#334155;">Share this 6-digit Delivery Code <strong>ONLY after</strong> receiving your package in person.</div>
+            </div>"""
+            if _raw_otp_b else ""
+        )
+        extra_notice = _otp_html_block + f"""
           <div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:14px;padding:14px 16px;margin-top:18px;">
             <div style="font-size:11px;font-weight:900;color:#92400E;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px;">Shipment, Delivery &amp; Product Support Notice</div>
             <p style="margin:0;font-size:12.5px;color:#78350F;line-height:1.55;">
@@ -12921,6 +12936,23 @@ def _send_physical_order_emails_sync(tx_ref: str) -> bool:
                 order["product_description"] = ed.get("product_description") or ""
         except Exception as enrich_err:
             print(f"[PHYSICAL EMAIL ENRICH NOTICE]: {enrich_err}", flush=True)
+        # Generate 6-digit Delivery Handover OTP (store SHA-256 hash ONLY — never expose raw OTP to merchant!)
+        raw_delivery_otp, otp_hash_val = generate_delivery_otp()
+        try:
+            cursor.execute(
+                "UPDATE store_leads_orders SET delivery_otp_hash = %s WHERE id = %s AND COALESCE(delivery_otp_hash, '') = ''",
+                (otp_hash_val, order["id"]),
+            )
+            log_dispute_event(
+                cursor,
+                order["id"],
+                "system",
+                "physical_order_paid",
+                "Physical order paid; 6-digit Delivery Handover OTP generated and hashed.",
+            )
+        except Exception as otp_err:
+            print(f"[DELIVERY OTP SAVE NOTICE]: {otp_err}", flush=True)
+        order["_raw_delivery_otp_for_buyer_only"] = raw_delivery_otp
         conn.commit()
     except Exception as ex:
         conn.rollback()
@@ -13742,6 +13774,10 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
             "ga4_measurement_id": store.get("ga4_measurement_id") or "",
             "tiktok_pixel_id": store.get("tiktok_pixel_id") or "",
             "registered_mobile": store.get("registered_mobile") or "",
+            "seller_kyc_status": str(store.get("seller_kyc_status") or "unverified"),
+            "verified_deliveries_count": int(store.get("verified_deliveries_count") or 0),
+            "store_frozen": bool(store.get("store_frozen", False)),
+            "active_since": (str(store.get("created_at") or "")[:7] if store.get("created_at") else ""),
             "delivery_conditions": store.get("delivery_conditions") or "",
             "store_country_code": resolve_country_code(store.get("store_country_code")) or "",
             "store_country_name": get_country_name(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "",
@@ -14213,6 +14249,38 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
         if not existing:
             raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
         was_listed_before = bool(existing.get("is_listed", False))
+        # Trust & Safety: check banned_identities & KYC gate for NEW physical listings
+        cursor.execute(
+            """
+            SELECT registered_mobile, COALESCE(seller_kyc_status, 'unverified') AS seller_kyc_status,
+                   COALESCE(seller_phone_verified, FALSE) AS seller_phone_verified,
+                   COALESCE(seller_id_hash, '') AS seller_id_hash,
+                   COALESCE(store_frozen, FALSE) AS store_frozen
+            FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) LIMIT 1
+            """,
+            (ident_keys,),
+        )
+        _ts_store = dict(cursor.fetchone() or {})
+        _banned_hit = is_identity_banned(
+            cursor,
+            email=str(user_dict.get("email") or ""),
+            phone=str(_ts_store.get("registered_mobile") or ""),
+            upi=str(user_dict.get("cashfree_upi") or user_dict.get("upi_id") or ""),
+            paypal=str(user_dict.get("paypal_email") or ""),
+            id_hash=str(_ts_store.get("seller_id_hash") or ""),
+        )
+        if _banned_hit:
+            raise HTTPException(status_code=403, detail="This merchant account is restricted from publishing listings.")
+        if _ts_store.get("store_frozen") and is_listed:
+            raise HTTPException(status_code=403, detail="This store is temporarily paused pending verification.")
+        if is_physical and is_listed and not was_listed_before:
+            if REQUIRE_APPROVED_KYC_FOR_PHYSICAL and (
+                not _ts_store.get("seller_phone_verified") or _ts_store.get("seller_kyc_status") != "verified"
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Complete Seller Verification (verified mobile + approved KYC) in Account Settings before publishing new physical products.",
+                )
         final_gallery_images = _cleaned_gallery_images if _cleaned_gallery_images is not None else _parse_gallery_images(existing.get("gallery_images_json"), max_items=6)
         final_product_photos = _parse_product_photos(existing.get("product_photos_json"), max_items=5)
         if is_physical:
@@ -14604,6 +14672,11 @@ async def get_store_ledger(request: Request, response: Response, user_id: Option
                    COALESCE(NULLIF(o.delivery_status, ''), 'pending') AS delivery_status,
                    o.delivered_marked_at, o.buyer_confirmed_at,
                    o.delivery_issue_type, o.delivery_issue_notes, o.delivery_issue_media_json,
+                   COALESCE(NULLIF(o.dispute_state, ''), 'none') AS dispute_state,
+                   o.merchant_response_deadline, o.delivery_otp_verified_at,
+                   o.courier_name, o.tracking_number, o.tracking_url,
+                   o.merchant_contest_token,
+                   (COALESCE(o.delivery_otp_hash, '') <> '') AS has_delivery_otp,
                    COALESCE(df.max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
                    COALESCE(df.product_title, df.filename, 'Deleted File') AS product_title
             FROM store_leads_orders o
@@ -14644,6 +14717,14 @@ async def get_store_ledger(request: Request, response: Response, user_id: Option
                 "delivery_issue_type": str(r.get("delivery_issue_type") or ""),
                 "delivery_issue_notes": str(r.get("delivery_issue_notes") or ""),
                 "delivery_issue_media_json": str(r.get("delivery_issue_media_json") or ""),
+                "dispute_state": str(r.get("dispute_state") or "none"),
+                "merchant_response_deadline": str(r.get("merchant_response_deadline") or "")[:19],
+                "delivery_otp_verified_at": str(r.get("delivery_otp_verified_at") or "")[:19],
+                "courier_name": str(r.get("courier_name") or ""),
+                "tracking_number": str(r.get("tracking_number") or ""),
+                "tracking_url": str(r.get("tracking_url") or ""),
+                "merchant_contest_token": str(r.get("merchant_contest_token") or ""),
+                "has_delivery_otp": bool(r.get("has_delivery_otp")),
                 "created_at": str(r.get("created_at") or "")[:19],
             }
             for r in rows
@@ -15092,6 +15173,10 @@ async def public_creator_storefront(request: Request, handle: str):
             "external_website_url": store.get("external_website_url") or "",
             "delivery_conditions": store.get("delivery_conditions") or "",
             "registered_mobile": store.get("registered_mobile") or "",
+            "seller_kyc_status": str(store.get("seller_kyc_status") or "unverified"),
+            "verified_deliveries_count": int(store.get("verified_deliveries_count") or 0),
+            "store_frozen": bool(store.get("store_frozen", False)),
+            "active_since": (str(store.get("created_at") or "")[:7] if store.get("created_at") else ""),
             "store_country_code": (_sf_allowed_countries[0]["code"] if _sf_allowed_countries else resolve_country_code(store.get("store_country_code"))),
             "store_country_name": (_sf_allowed_countries[0]["name"] if _sf_allowed_countries else (get_country_name(store.get("store_country_code")) if resolve_country_code(store.get("store_country_code")) else "")),
             **_resolve_storefront_appearance(store),
@@ -15338,6 +15423,10 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
                 "external_website_url": store.get("external_website_url") or "",
                 "delivery_conditions": store.get("delivery_conditions") or "",
                 "registered_mobile": store.get("registered_mobile") or "",
+            "seller_kyc_status": str(store.get("seller_kyc_status") or "unverified"),
+            "verified_deliveries_count": int(store.get("verified_deliveries_count") or 0),
+            "store_frozen": bool(store.get("store_frozen", False)),
+            "active_since": (str(store.get("created_at") or "")[:7] if store.get("created_at") else ""),
                 "store_country_code": _load_merchant_store_country_code(cursor, ident_keys),
                 "store_country_name": get_country_name(_load_merchant_store_country_code(cursor, ident_keys)) if _load_merchant_store_country_code(cursor, ident_keys) else "",
             },
@@ -16008,7 +16097,8 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
                    u.wise_active, u.wise_handle,
                    u.brand_title,
                    cs.handle AS store_handle, cs.display_name AS store_name,
-                   cs.delivery_conditions AS store_delivery_conditions
+                   cs.delivery_conditions AS store_delivery_conditions,
+                   COALESCE(cs.store_frozen, FALSE) AS store_frozen
             FROM drive_files df
             JOIN users u ON u.user_id::text = df.user_id::text
             LEFT JOIN creator_stores cs ON cs.user_id::text = df.user_id::text
@@ -16024,6 +16114,8 @@ async def store_paid_checkout(request: Request, payload: dict, background_tasks:
             raise HTTPException(status_code=400, detail="All cart items must belong to the same store.")
 
         row_dict = ordered_rows[0]
+        if bool(row_dict.get("store_frozen", False)):
+            raise HTTPException(status_code=403, detail="This store is temporarily paused pending verification.")
         creator_ident_keys = _user_ident_keys(row_dict)
         price_currency, base_price, _, is_free_item = _extract_product_pricing(row_dict)
 
@@ -17964,6 +18056,7 @@ def _load_order_by_delivery_token(token: str) -> Optional[dict]:
                    COALESCE(NULLIF(o.delivery_status, ''), 'pending') AS delivery_status,
                    o.delivered_marked_at, o.buyer_confirmed_at, o.delivery_confirm_token,
                    o.delivery_issue_type, o.delivery_issue_notes, o.delivery_issue_media_json,
+                   o.delivery_otp_verified_at, o.buyer_confirmed_ok_at,
                    df.product_title,
                    cs.display_name AS live_store_name, cs.registered_mobile,
                    u.email AS live_seller_email
@@ -18144,13 +18237,25 @@ async def delivery_verify_page(token: str, request: Request, action: Optional[st
                     """
                     UPDATE store_leads_orders
                     SET delivery_status = 'confirmed_delivered',
-                        buyer_confirmed_at = COALESCE(buyer_confirmed_at, CURRENT_TIMESTAMP)
+                        buyer_confirmed_at = COALESCE(buyer_confirmed_at, CURRENT_TIMESTAMP),
+                        buyer_confirmed_ok_at = COALESCE(buyer_confirmed_ok_at, CURRENT_TIMESTAMP)
                     WHERE id = %s AND delivery_status <> 'confirmed_delivered'
                     RETURNING buyer_confirmed_at
                     """,
                     (ord_d["id"],),
                 )
                 upd = cursor.fetchone()
+                if upd:
+                    try:
+                        log_dispute_event(cursor, ord_d["id"], "buyer", "buyer_confirmed_ok", "Buyer confirmed order delivered successfully.", ip_address=str(request.client.host if request.client else ""))
+                        _c_uid = str(ord_d.get("seller_id") or ord_d.get("creator_user_id") or "")
+                        if _c_uid:
+                            cursor.execute(
+                                "UPDATE creator_stores SET verified_deliveries_count = COALESCE(verified_deliveries_count, 0) + 1 WHERE LOWER(user_id::text) = LOWER(%s)",
+                                (_c_uid,),
+                            )
+                    except Exception:
+                        pass
                 conn.commit()
                 if upd:
                     return True, str(upd.get("buyer_confirmed_at") or "")[:19]
@@ -18317,23 +18422,65 @@ async def submit_delivery_issue_report(token: str, request: Request, payload: di
             "filename": os.path.basename(str(item.get("filename") or "attachment"))[:120],
             "content_type": str(item.get("content_type") or "application/octet-stream")[:80],
             "size_bytes": max(0, int(item.get("size_bytes") or 0)),
+            "sha256": str(item.get("sha256") or "")[:64],
+            "uploaded_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
             "url": f"{base_url}/api/order/delivery-verify-media/{k}",
         })
+
+    # Require at least 1 photo/video for wrong_order / defective_product claims (prevents empty false allegations)
+    if issue_type in ("wrong_order", "defective_product") and len(clean_media) < 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload at least 1 photo or video showing the issue for wrong or defective item claims.",
+        )
+
+    _now_disp = datetime.utcnow()
+    _deadline_disp = _now_disp + timedelta(hours=48)
+    _contest_tok = secrets.token_urlsafe(24)
+    _buyer_ip_disp = str(request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or str(request.client.host if request.client else "")
 
     def _save():
         conn = get_db()
         cursor = conn.cursor()
         try:
+            # Update order into open_awaiting_merchant (48h SLA) — NEVER auto-freezes the store!
             cursor.execute(
                 """
                 UPDATE store_leads_orders
                 SET delivery_status = 'issue_reported',
                     delivery_issue_type = %s,
                     delivery_issue_notes = %s,
-                    delivery_issue_media_json = %s
+                    delivery_issue_media_json = %s,
+                    dispute_state = 'open_awaiting_merchant',
+                    dispute_opened_at = COALESCE(dispute_opened_at, %s),
+                    merchant_response_deadline = %s,
+                    buyer_ip_at_dispute = %s,
+                    merchant_contest_token = COALESCE(NULLIF(merchant_contest_token, ''), %s)
                 WHERE id = %s
                 """,
-                (issue_type, notes, json.dumps(clean_media), ord_d["id"]),
+                (issue_type, notes, json.dumps(clean_media), _now_disp, _deadline_disp, _buyer_ip_disp[:64], _contest_tok, ord_d["id"]),
+            )
+            # Flag automatic buyer contradictions (OTP verified / prior Delivered OK)
+            _otp_contra = bool(ord_d.get("delivery_otp_verified_at")) and issue_type == "not_delivered"
+            _ok_contra = bool(ord_d.get("buyer_confirmed_ok_at")) and issue_type == "not_delivered"
+            try:
+                upsert_buyer_risk_event(
+                    cursor,
+                    str(ord_d.get("buyer_email") or ""),
+                    phone=str(ord_d.get("buyer_phone") or ""),
+                    inc_disputes=1,
+                    inc_otp_contradictions=1 if _otp_contra else 0,
+                )
+            except Exception:
+                pass
+            log_dispute_event(
+                cursor,
+                ord_d["id"],
+                "buyer",
+                "dispute_opened",
+                f"Issue '{issue_type}' opened ({len(clean_media)} media). 48h merchant deadline set.",
+                {"issue_type": issue_type, "media_count": len(clean_media), "otp_contradiction": _otp_contra, "confirmed_ok_contradiction": _ok_contra},
+                ip_address=_buyer_ip_disp[:64],
             )
             conn.commit()
         finally:
@@ -18820,6 +18967,16 @@ import base64 as _b64_mod
 import shutil as _shutil_mod
 import subprocess as _subprocess_mod
 from services.email_helpers import render_buyer_store_owner_support_footer
+from routers.trust_safety import (
+    REQUIRE_APPROVED_KYC_FOR_PHYSICAL,
+    create_trust_safety_router,
+    ensure_trust_safety_schema,
+    generate_delivery_otp,
+    is_identity_banned,
+    log_dispute_event,
+    run_dispute_sla_and_shipping_checks,
+    upsert_buyer_risk_event,
+)
 from services.shipping_zones import (
     COUNTRY_NAME_BY_CODE,
     ISO_COUNTRIES,
@@ -19275,6 +19432,18 @@ def get_my_entitlements(request: Request, response: Response, user_id: Optional[
 @app.get("/store-setup", response_class=HTMLResponse)
 async def store_setup_redirect():
     return RedirectResponse(url="/dashboard?tab=storefront&setup=1", status_code=302)
+
+
+app.include_router(
+    create_trust_safety_router(
+        get_db=get_db,
+        resolve_user=_resolve_authenticated_store_user,
+        ident_keys_fn=_user_ident_keys,
+        send_email_fn=_send_brevo_email_raw,
+        templates=templates,
+        public_base_url_fn=_get_public_base_url,
+    )
+)
 
 
 if __name__ == "__main__":

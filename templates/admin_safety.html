@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trust &amp; Safety Queue | Zephyr Admin</title>
+  <link rel="icon" href="/static/icon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/style.css?v=perf13">
+  <style>
+    body.light-theme { background: #f6f5ff; color: #0e0b2b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .ts-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; }
+    .keep-white { color: #ffffff !important; }
+  </style>
+</head>
+<body class="light-theme min-h-screen flex flex-col">
+  {% include '_aurora_bg.html' %}
+  <header class="day-dark-nav relative z-20 border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-5 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <img src="/static/icon-192.png" alt="Zephyr" class="w-7 h-7 object-contain">
+        <span class="text-sm font-black text-white">Zephyr Trust &amp; Safety Admin</span>
+      </div>
+      <a href="/dashboard" class="text-xs font-bold text-indigo-200 hover:text-white">Back to Dashboard</a>
+    </div>
+  </header>
+
+  <main class="relative z-10 max-w-7xl mx-auto px-5 py-8 w-full flex-1 space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-black" style="color:#0f172a;">Trust &amp; Safety Review Queue</h1>
+        <p class="text-xs mt-1" style="color:#475569;">Two-way dispute arbitration, pending seller KYC approvals, store freezes, and public store reports.</p>
+      </div>
+      <button type="button" onclick="loadOverview()" class="keep-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);">Refresh Queue</button>
+    </div>
+
+    <div id="tsAlert" class="hidden rounded-xl px-4 py-3 text-xs font-bold"></div>
+
+    <section class="ts-card p-5 space-y-3">
+      <h2 class="text-sm font-black uppercase tracking-wider" style="color:#312e81;">Open &amp; Contested Disputes</h2>
+      <div id="tsDisputes" class="space-y-3 text-xs">Loading...</div>
+    </section>
+
+    <section class="ts-card p-5 space-y-3">
+      <h2 class="text-sm font-black uppercase tracking-wider" style="color:#312e81;">Pending Seller Verifications &amp; Frozen Stores</h2>
+      <div id="tsKycs" class="space-y-2 text-xs">Loading...</div>
+    </section>
+
+    <section class="ts-card p-5 space-y-3">
+      <h2 class="text-sm font-black uppercase tracking-wider" style="color:#312e81;">Store Reports</h2>
+      <div id="tsReports" class="space-y-2 text-xs">Loading...</div>
+    </section>
+  </main>
+
+  <script>
+  (function() {
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function flash(msg, isErr) {
+      var el = document.getElementById('tsAlert');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'rounded-xl px-4 py-3 text-xs font-bold';
+      el.style.background = isErr ? '#fef2f2' : '#ecfdf5';
+      el.style.border = isErr ? '1px solid #fecaca' : '1px solid #86efac';
+      el.style.color = isErr ? '#b91c1c' : '#065f46';
+    }
+    async function postJson(url, body) {
+      var r = await fetch(url, { method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}) });
+      var d = await r.json().catch(function(){ return {}; });
+      if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+      return d;
+    }
+    window.ruleDispute = async function(orderId, decision) {
+      var notes = prompt('Admin resolution notes (optional):', '') || '';
+      try {
+        await postJson('/api/admin/safety/disputes/' + orderId + '/rule', { decision: decision, notes: notes });
+        flash('Dispute #' + orderId + ' updated to ' + decision, false);
+        loadOverview();
+      } catch (e) { flash(e.message, true); }
+    };
+    window.decideKyc = async function(uid, decision) {
+      try {
+        await postJson('/api/admin/safety/kyc/' + encodeURIComponent(uid), { decision: decision });
+        flash('Seller KYC updated to ' + decision, false);
+        loadOverview();
+      } catch (e) { flash(e.message, true); }
+    };
+    window.toggleFreeze = async function(handle, frozen) {
+      var reason = frozen ? (prompt('Freeze reason:', 'Pending safety verification') || 'Pending safety verification') : '';
+      try {
+        await postJson('/api/admin/safety/stores/' + encodeURIComponent(handle) + '/freeze', { frozen: frozen, reason: reason });
+        flash('@' + handle + (frozen ? ' frozen' : ' unfrozen'), false);
+        loadOverview();
+      } catch (e) { flash(e.message, true); }
+    };
+    window.updateReport = async function(id, status) {
+      try {
+        await postJson('/api/admin/safety/reports/' + id + '/status', { status: status });
+        flash('Report #' + id + ' marked ' + status, false);
+        loadOverview();
+      } catch (e) { flash(e.message, true); }
+    };
+    window.loadOverview = async function() {
+      try {
+        var r = await fetch('/api/admin/safety/overview', { credentials: 'include' });
+        var d = await r.json();
+        if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+        var dEl = document.getElementById('tsDisputes');
+        dEl.innerHTML = !(d.disputes || []).length ? '<div class="text-slate-500">No disputes in queue.</div>' : d.disputes.map(function(x) {
+          var contra = (x.delivery_otp_verified_at && x.delivery_issue_type === 'not_delivered') ? '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">OTP Contradiction!</span>' : '';
+          return '<div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">'
+            + '<div class="flex flex-wrap justify-between gap-2"><strong>Order #' + esc(x.id) + ' · ' + esc(x.item_title) + ' (@' + esc(x.store_handle) + ')</strong><span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-mono font-bold">' + esc(x.dispute_state) + '</span>' + contra + '</div>'
+            + '<div class="grid sm:grid-cols-2 gap-3">'
+            + '<div class="p-2.5 rounded-lg bg-white border border-slate-200"><div class="font-bold text-slate-700">Buyer Claim (' + esc(x.delivery_issue_type) + ')</div><p class="mt-1">' + esc(x.delivery_issue_notes || 'No notes') + '</p></div>'
+            + '<div class="p-2.5 rounded-lg bg-white border border-slate-200"><div class="font-bold text-slate-700">Merchant Counter / Proof</div><p class="mt-1">' + esc(x.merchant_counter_notes || 'No response yet') + '</p><div class="text-[11px] text-slate-500 mt-1">OTP Verified: ' + esc(x.delivery_otp_verified_at || 'No') + ' · Prior Delivered OK: ' + esc(x.buyer_confirmed_ok_at || 'No') + '</div></div>'
+            + '</div>'
+            + '<div class="flex flex-wrap gap-2 pt-1">'
+            + '<button type="button" onclick="ruleDispute(' + x.id + ',\'resolved_buyer\')" class="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold cursor-pointer">Rule for Buyer (Strike)</button>'
+            + '<button type="button" onclick="ruleDispute(' + x.id + ',\'rejected_buyer_fraud\')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Reject Fake Claim</button>'
+            + '<a href="/api/store/orders/' + x.id + '/defense-pack" target="_blank" class="px-3 py-1 rounded-lg bg-white border border-slate-300 font-bold">Defense Pack</a>'
+            + '</div></div>';
+        }).join('');
+        var kEl = document.getElementById('tsKycs');
+        kEl.innerHTML = !(d.kycs || []).length ? '<div class="text-slate-500">No pending verifications or frozen stores.</div>' : d.kycs.map(function(k) {
+          return '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap justify-between items-center gap-2">'
+            + '<div><strong>@' + esc(k.handle) + '</strong> (' + esc(k.seller_business_name || k.display_name) + ') · ' + esc(k.seller_id_type) + ' ••••' + esc(k.seller_id_last4) + ' · Status: <b>' + esc(k.seller_kyc_status) + '</b>' + (k.store_frozen ? ' <span class="text-rose-700 font-bold">[FROZEN]</span>' : '') + '</div>'
+            + '<div class="flex gap-2">'
+            + (k.seller_kyc_status === 'pending' ? '<button type="button" onclick="decideKyc(\'' + esc(k.user_id) + '\',\'verified\')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Approve</button><button type="button" onclick="decideKyc(\'' + esc(k.user_id) + '\',\'rejected\')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold cursor-pointer">Reject</button>' : '')
+            + '<button type="button" onclick="toggleFreeze(\'' + esc(k.handle) + '\',' + (!k.store_frozen) + ')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold cursor-pointer">' + (k.store_frozen ? 'Unfreeze' : 'Freeze') + '</button>'
+            + '</div></div>';
+        }).join('');
+        var rEl = document.getElementById('tsReports');
+        rEl.innerHTML = !(d.reports || []).length ? '<div class="text-slate-500">No store reports.</div>' : d.reports.map(function(rp) {
+          return '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap justify-between items-center gap-2">'
+            + '<div><strong>#' + rp.id + ' @' + esc(rp.store_handle) + '</strong> — ' + esc(rp.reason) + ' (' + esc(rp.status) + ')<div class="text-slate-600">' + esc(rp.details) + '</div></div>'
+            + '<div class="flex gap-2"><button type="button" onclick="updateReport(' + rp.id + ',\'reviewed\')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold cursor-pointer">Reviewed</button><button type="button" onclick="updateReport(' + rp.id + ',\'dismissed\')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold cursor-pointer">Dismiss</button></div></div>';
+        }).join('');
+      } catch (e) { flash(e.message, true); }
+    };
+    loadOverview();
+  })();
+  </script>
+</body>
+</html>

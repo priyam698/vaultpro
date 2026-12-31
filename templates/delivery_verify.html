@@ -124,6 +124,11 @@
           </div>
           {% endif %}
         </div>
+        <div class="pt-1">
+          <a href="/api/order/delivery-verify/{{ token }}/evidence-pack" target="_blank" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">
+            View Official Buyer Evidence Pack &rarr;
+          </a>
+        </div>
         {% if registered_mobile %}
         <div class="rounded-2xl p-4 text-xs" style="background:#eef2ff;border:1px solid #c7d2fe;color:#1e1b4b;">
           <div class="font-bold uppercase tracking-wide text-[10px]" style="color:#4338ca;">For direct help, contact the store owner:</div>
@@ -177,7 +182,7 @@
         </div>
 
         <div class="space-y-2">
-          <label class="block text-xs font-extrabold uppercase tracking-wide" style="color:#334155;">Upload Photos, Videos or Documents (Optional)</label>
+          <label class="block text-xs font-extrabold uppercase tracking-wide" style="color:#334155;">Upload Photos, Videos or Documents <span class="font-semibold lowercase" style="color:#b91c1c;">(required for wrong or defective items)</span></label>
           <label for="dvFileInput" class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition" style="border-color:#cbd5e1;background:#f8fafc;">
             <span class="text-2xl mb-1">📎</span>
             <span class="text-xs font-bold" style="color:#0f172a;">Tap to attach photos, videos, or PDFs</span>
@@ -185,6 +190,10 @@
             <input id="dvFileInput" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm,.pdf,image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,application/pdf" class="hidden">
           </label>
           <div id="dvFileList" class="space-y-2"></div>
+        </div>
+
+        <div class="rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed" style="background:#f8fafc;border:1px solid #e2e8f0;color:#475569;">
+          All claims are logged with timestamp, IP address, and delivery proof. Knowingly false claims may restrict your buying access and be shared during payment disputes.
         </div>
 
         <div id="dvErrorBox" class="hidden rounded-xl px-4 py-3 text-xs font-semibold" style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;"></div>
@@ -320,6 +329,10 @@
               return;
             }
             var mediaList = uploadedItems.filter(function (it) { return it.data && !it.error; }).map(function (it) { return it.data; });
+            if ((issueType === 'wrong_order' || issueType === 'defective_product') && mediaList.length < 1) {
+              showErr('Please upload at least 1 photo or video showing the issue for wrong or defective item claims.');
+              return;
+            }
             submitBtn.disabled = true;
             submitBtn.textContent = 'Sending Report...';
             fetch('/api/order/delivery-verify/' + encodeURIComponent(TOKEN) + '/report-issue', {

@@ -10421,7 +10421,16 @@ function renderStorefrontManager() {
         const delBtn = (dStatus === 'pending' || dStatus === 'delivered_awaiting_buyer')
           ? `<button type="button" onclick="markOrderDelivered(${Number(o.id)}, this)" class="px-2.5 py-1 rounded-md text-[9.5px] font-bold cursor-pointer transition keep-white" style="background: linear-gradient(135deg, #059669, #047857); color: #ffffff !important;" title="Mark order delivered &amp; email buyer confirmation links">${dStatus === 'delivered_awaiting_buyer' ? 'Resend Check' : 'Order Delivered'}</button>`
           : '';
-        actionCellHtml = `${dBadge ? `<div>${dBadge}</div>` : ''}${delBtn ? `<div>${delBtn}</div>` : ''}`;
+        const otpBtn = (o.has_delivery_otp && !o.delivery_otp_verified_at)
+          ? `<button type="button" onclick="window.verifyOrderOtpPrompt(${Number(o.id)})" class="px-2 py-0.5 rounded-md text-[9px] font-bold cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">Verify OTP</button>`
+          : (o.delivery_otp_verified_at ? `<span class="text-[9px] font-bold" style="color:#047857;">✓ OTP Verified</span>` : '');
+        const defBtn = (o.dispute_state && o.dispute_state !== 'none')
+          ? `<button type="button" onclick="window.openDefensePack(${Number(o.id)})" class="px-2 py-0.5 rounded-md text-[9px] font-bold cursor-pointer" style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;">Defense Pack</button>`
+          : '';
+        const respLink = (o.dispute_state === 'open_awaiting_merchant' && o.merchant_contest_token)
+          ? `<a href="/order/dispute-respond/${sfEscape(o.merchant_contest_token)}" target="_blank" class="inline-block px-2 py-0.5 rounded-md text-[9px] font-bold" style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;">Respond</a>`
+          : '';
+        actionCellHtml = `${dBadge ? `<div>${dBadge}</div>` : ''}${delBtn ? `<div>${delBtn}</div>` : ''}<div class="flex flex-wrap justify-end gap-1">${otpBtn}${respLink}${defBtn}</div>`;
       } else {
         const resetBtn = (o.id && isPaid && !isPhys)
           ? `<button type="button" onclick="resetBuyerDownloads(${Number(o.id)}, this)" class="px-2 py-0.5 rounded-md text-[9px] font-bold cursor-pointer transition" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;" title="Reset buyer download counter &amp; extend expiry">Reset DL</button>`
@@ -18157,6 +18166,31 @@ async function rotateSfWebhookSecret() {
       }
       input.value = '';
     }
+  };
+})();
+</script>
+
+<script>
+(function() {
+  window.verifyOrderOtpPrompt = async function(orderId) {
+    var otp = prompt('Enter the 6-digit Delivery Handover Code provided by the buyer after handover:');
+    if (!otp) return;
+    try {
+      var res = await fetch('/api/store/orders/' + encodeURIComponent(orderId) + '/verify-delivery-otp', {
+        method: 'POST', credentials: 'include',
+        headers: (typeof _getDashAuthHeaders === 'function' ? _getDashAuthHeaders({'Content-Type':'application/json'}) : {'Content-Type':'application/json'}),
+        body: JSON.stringify({ otp: otp.trim(), user_id: (typeof currentUserId !== 'undefined' ? currentUserId : '') })
+      });
+      var data = await res.json().catch(function(){ return {}; });
+      if (!res.ok) throw new Error(data.detail || 'OTP verification failed');
+      alert('✓ Delivery Handover OTP verified and logged!');
+      if (typeof loadStorefrontData === 'function') loadStorefrontData();
+    } catch (e) {
+      alert(e.message || 'Could not verify OTP');
+    }
+  };
+  window.openDefensePack = function(orderId) {
+    window.open('/api/store/orders/' + encodeURIComponent(orderId) + '/defense-pack', '_blank');
   };
 })();
 </script>

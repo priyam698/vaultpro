@@ -879,8 +879,74 @@
         <span>Affiliates &middot; Earn Commissions &rarr;</span>
       </a>
       {% endif %}
+      <button type="button" onclick="window.openReportStoreModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-[11px] font-semibold text-slate-400 transition cursor-pointer">
+        <span>Report Store</span>
+      </button>
+    </div>
+    <div class="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10.5px] font-semibold text-slate-400">
+      <span>{{ ('Active since ' ~ store.active_since) if store.active_since else 'New Store' }}</span>
+      {% if store.seller_kyc_status == 'verified' %}
+      <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-bold">&#10003; Verified Seller</span>
+      {% endif %}
+      {% if (store.verified_deliveries_count or 0) > 0 %}
+      <span class="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-200 font-bold">{{ store.verified_deliveries_count }} Verified Deliveries</span>
+      {% endif %}
     </div>
   </footer>
+
+  <!-- Public Report Store Modal -->
+  <div id="reportStoreModal" class="hidden fixed inset-0 z-[80] items-center justify-center p-4" style="background: rgba(15,23,42,0.72);">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 text-left">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-black" style="color:#0f172a;">Report @{{ store.handle }}</h3>
+        <button type="button" onclick="window.closeReportStoreModal()" class="w-8 h-8 rounded-lg border border-slate-200 font-bold cursor-pointer" style="color:#334155;">&times;</button>
+      </div>
+      <select id="rsReason" class="w-full rounded-xl px-3 py-2 text-xs border border-slate-300" style="color:#0f172a;background:#fff;">
+        <option value="scam_or_non_delivery">Scam / Non-delivery</option>
+        <option value="counterfeit_or_fake">Counterfeit / Misleading product</option>
+        <option value="prohibited_item">Prohibited item</option>
+        <option value="other">Other safety issue</option>
+      </select>
+      <input id="rsEmail" type="email" placeholder="Your email (optional)" class="w-full rounded-xl px-3 py-2 text-xs border border-slate-300" style="color:#0f172a;background:#fff;">
+      <input id="rsOrderRef" type="text" placeholder="Order reference (optional)" class="w-full rounded-xl px-3 py-2 text-xs border border-slate-300" style="color:#0f172a;background:#fff;">
+      <textarea id="rsDetails" rows="3" placeholder="Describe the issue clearly..." class="w-full rounded-xl px-3 py-2 text-xs border border-slate-300" style="color:#0f172a;background:#fff;"></textarea>
+      <div id="rsMsg" class="hidden rounded-xl px-3 py-2 text-xs font-bold"></div>
+      <button type="button" id="rsSubmitBtn" onclick="window.submitReportStore()" class="keep-white w-full py-2.5 rounded-xl text-xs font-black cursor-pointer" style="background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff !important;">Submit Report</button>
+    </div>
+  </div>
+  <script>
+  (function() {
+    window.openReportStoreModal = function() {
+      var m = document.getElementById('reportStoreModal');
+      if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; }
+    };
+    window.closeReportStoreModal = function() {
+      var m = document.getElementById('reportStoreModal');
+      if (m) { m.classList.add('hidden'); m.style.display = 'none'; }
+    };
+    window.submitReportStore = async function() {
+      var msg = document.getElementById('rsMsg');
+      var btn = document.getElementById('rsSubmitBtn');
+      var reason = document.getElementById('rsReason').value;
+      var details = document.getElementById('rsDetails').value.trim();
+      if (!details) { msg.className='rounded-xl px-3 py-2 text-xs font-bold bg-rose-50 text-rose-700'; msg.textContent='Please describe the issue.'; return; }
+      btn.disabled = true; btn.textContent = 'Submitting...';
+      try {
+        var r = await fetch('/api/store/@{{ store.handle }}/report', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ reason: reason, details: details, reporter_email: document.getElementById('rsEmail').value.trim(), order_ref: document.getElementById('rsOrderRef').value.trim() })
+        });
+        var d = await r.json().catch(function(){ return {}; });
+        if (!r.ok) throw new Error(d.detail || 'Could not submit report');
+        msg.className='rounded-xl px-3 py-2 text-xs font-bold bg-emerald-50 text-emerald-700';
+        msg.textContent = d.message || 'Report submitted.';
+      } catch (e) {
+        msg.className='rounded-xl px-3 py-2 text-xs font-bold bg-rose-50 text-rose-700';
+        msg.textContent = e.message;
+      } finally { btn.disabled = false; btn.textContent = 'Submit Report'; }
+    };
+  })();
+  </script>
   {% endif %}
   <script>
     (function() {

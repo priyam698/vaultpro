@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Respond to Order Dispute | Zephyr</title>
+  <link rel="icon" href="/static/icon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/style.css?v=perf13">
+  <style>
+    body.light-theme { background: #f6f5ff; color: #0e0b2b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .keep-white { color: #ffffff !important; }
+  </style>
+</head>
+<body class="light-theme min-h-screen flex flex-col">
+  {% include '_aurora_bg.html' %}
+  <header class="day-dark-nav relative z-20 border-b border-white/10">
+    <div class="max-w-3xl mx-auto px-5 h-16 flex items-center gap-2.5">
+      <img src="/static/icon-192.png" alt="Zephyr" class="w-7 h-7 object-contain">
+      <span class="text-sm font-black text-white">Seller Dispute Response</span>
+    </div>
+  </header>
+
+  <main class="relative z-10 flex-1 flex items-center justify-center p-5">
+    <div class="bg-white border border-slate-200 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-xl space-y-5">
+      {% if not_found %}
+      <h1 class="text-xl font-black">Invalid or Expired Response Link</h1>
+      <p class="text-sm text-slate-600">Please open <strong>Storefront Manager → Orders</strong> to manage this dispute.</p>
+      {% else %}
+      <div>
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-100 text-amber-800">48-Hour Seller Response Window</span>
+        <h1 class="text-2xl font-black mt-2">Order #{{ order.id }} — {{ order.item_title }}</h1>
+        <p class="text-xs text-slate-600 mt-1">State: <strong>{{ order.dispute_state }}</strong> &bull; Deadline: {{ order.merchant_response_deadline or 'N/A' }}</p>
+      </div>
+      <div class="rounded-2xl p-4 text-xs space-y-1 bg-slate-50 border border-slate-200">
+        <div><strong>Buyer Claim:</strong> {{ order.delivery_issue_type or 'Issue' }}</div>
+        <div class="text-slate-700">{{ order.delivery_issue_notes or 'No remarks provided.' }}</div>
+        {% if order.delivery_otp_verified_at %}
+        <div class="text-emerald-700 font-bold pt-1">✓ Delivery Handover OTP Verified at {{ order.delivery_otp_verified_at }}</div>
+        {% endif %}
+      </div>
+      <form id="drForm" class="space-y-4">
+        <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+          <label class="flex items-start gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer">
+            <input type="radio" name="action" value="resolve" checked class="mt-0.5 accent-indigo-600">
+            <span><strong>Resolve / Replace / Refund</strong><br><span class="text-slate-500">Propose a fix directly to the buyer.</span></span>
+          </label>
+          <label class="flex items-start gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer">
+            <input type="radio" name="action" value="contest" class="mt-0.5 accent-indigo-600">
+            <span><strong>Contest False Claim</strong><br><span class="text-slate-500">Pause auto-strike &amp; send for admin review.</span></span>
+          </label>
+        </div>
+        <textarea id="drNotes" rows="4" required placeholder="Enter factual resolution details, replacement tracking, or rebuttal evidence notes..." class="w-full rounded-xl p-3 text-sm border border-slate-300 focus:outline-none"></textarea>
+        <div id="drMsg" class="hidden rounded-xl p-3 text-xs font-bold"></div>
+        <button type="submit" id="drBtn" class="keep-white w-full py-3 rounded-xl text-sm font-black cursor-pointer" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);">Submit Response</button>
+      </form>
+      <script>
+      (function() {
+        var form = document.getElementById('drForm');
+        form.addEventListener('submit', async function(e) {
+          e.preventDefault();
+          var btn = document.getElementById('drBtn');
+          var msg = document.getElementById('drMsg');
+          var act = form.querySelector('input[name="action"]:checked').value;
+          var notes = document.getElementById('drNotes').value.trim();
+          btn.disabled = true; btn.textContent = 'Submitting...';
+          try {
+            var r = await fetch('/api/store/orders/{{ order.id }}/dispute-respond', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ contest_token: {{ contest_token | tojson }}, action: act, notes: notes, media: [] })
+            });
+            var d = await r.json().catch(function(){ return {}; });
+            if (!r.ok) throw new Error(d.detail || 'Could not submit response');
+            msg.className = 'rounded-xl p-3 text-xs font-bold bg-emerald-50 border border-emerald-200 text-emerald-800';
+            msg.textContent = '✓ Response recorded (' + d.dispute_state + ').';
+          } catch (err) {
+            msg.className = 'rounded-xl p-3 text-xs font-bold bg-rose-50 border border-rose-200 text-rose-700';
+            msg.textContent = err.message;
+            btn.disabled = false; btn.textContent = 'Submit Response';
+          }
+        });
+      })();
+      </script>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>
