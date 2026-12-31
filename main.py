@@ -6489,6 +6489,7 @@ async def get_drive_files(response: Response, user_id: str, refresh: Optional[st
                            COALESCE(category, 'General') AS category,
                            cover_image_url,
                            COALESCE(gallery_images_json, '[]') AS gallery_images_json,
+                       COALESCE(product_photos_json, '[]') AS product_photos_json,
                            COALESCE(price_usd, 0.00) AS price_usd,
                            COALESCE(price_currency, 'USD') AS price_currency,
                            base_price,
@@ -6527,6 +6528,7 @@ async def get_drive_files(response: Response, user_id: str, refresh: Optional[st
                     "category": f.get("category") or "General",
                     "cover_image_url": f.get("cover_image_url") or "",
                     "gallery_images": _parse_gallery_images(f.get("gallery_images_json")),
+                "product_photos": _parse_product_photos(f.get("product_photos_json"), max_items=5),
                     "price_usd": float(f.get("price_usd") or 0.0),
                     "price_currency": str(f.get("price_currency") or "USD").upper(),
                     "base_price": float(f["base_price"]) if f.get("base_price") is not None else float(f.get("price_usd") or 0.0),
@@ -11110,6 +11112,7 @@ def _init_storefront_db():
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS category VARCHAR(60) DEFAULT 'General';",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS cover_image_url TEXT;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS gallery_images_json TEXT DEFAULT '[]';",
+            "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS product_photos_json TEXT DEFAULT '[]';",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_usd NUMERIC(10, 2) DEFAULT 0.00;",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS price_currency VARCHAR(10) DEFAULT 'USD';",
             "ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS base_price NUMERIC(12, 2);",
@@ -13660,6 +13663,7 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
                    COALESCE(category, 'General') AS category,
                    cover_image_url,
                    COALESCE(gallery_images_json, '[]') AS gallery_images_json,
+                       COALESCE(product_photos_json, '[]') AS product_photos_json,
                    COALESCE(price_usd, 0.00) AS price_usd,
                    COALESCE(price_currency, 'USD') AS price_currency,
                    base_price,
@@ -13778,6 +13782,7 @@ async def get_store_profile(request: Request, response: Response, user_id: Optio
                 "category": f.get("category") or "General",
                 "cover_image_url": f.get("cover_image_url") or "",
                 "gallery_images": _parse_gallery_images(f.get("gallery_images_json")),
+                "product_photos": _parse_product_photos(f.get("product_photos_json"), max_items=5),
                 "price_currency": _extract_product_pricing(f)[0],
                 "base_price": _extract_product_pricing(f)[1],
                 "price_usd": _extract_product_pricing(f)[2],
@@ -14201,7 +14206,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
     was_listed_before = False
     try:
         cursor.execute(
-            "SELECT id, filename, COALESCE(is_listed, FALSE) AS is_listed, COALESCE(gallery_images_json, '[]') AS gallery_images_json FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
+            "SELECT id, filename, COALESCE(is_listed, FALSE) AS is_listed, COALESCE(gallery_images_json, '[]') AS gallery_images_json, COALESCE(product_photos_json, '[]') AS product_photos_json, COALESCE(cover_image_url, '') AS cover_image_url FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s) LIMIT 1",
             (file_id, ident_keys)
         )
         existing = cursor.fetchone()
@@ -14209,6 +14214,38 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             raise HTTPException(status_code=404, detail="Vault file not found or not owned by your account.")
         was_listed_before = bool(existing.get("is_listed", False))
         final_gallery_images = _cleaned_gallery_images if _cleaned_gallery_images is not None else _parse_gallery_images(existing.get("gallery_images_json"), max_items=6)
+        final_product_photos = _parse_product_photos(existing.get("product_photos_json"), max_items=5)
+        if is_physical:
+            if "product_photos" in payload:
+                raw_pp_in = payload.get("product_photos")
+                if not isinstance(raw_pp_in, list):
+                    raise HTTPException(status_code=400, detail="Physical products require at least 1 product photo.")
+                raw_pp_nonempty = [str(x or "").strip() for x in raw_pp_in if str(x or "").strip()]
+                if len(raw_pp_nonempty) < 1:
+                    raise HTTPException(status_code=400, detail="Physical products require at least 1 product photo.")
+                if len(raw_pp_nonempty) > 5:
+                    raise HTTPException(status_code=400, detail="You can upload a maximum of 5 product photos.")
+                validated_pp = []
+                seen_pp = set()
+                for _pu in raw_pp_nonempty:
+                    _clean_pu = _is_valid_product_photo_url(_pu)
+                    if not _clean_pu:
+                        raise HTTPException(status_code=400, detail="Only valid .jpg, .jpeg, .png, or .webp product photo URLs are allowed.")
+                    if _clean_pu not in seen_pp:
+                        seen_pp.add(_clean_pu)
+                        validated_pp.append(_clean_pu)
+                if len(validated_pp) < 1:
+                    raise HTTPException(status_code=400, detail="Physical products require at least 1 product photo.")
+                if len(validated_pp) > 5:
+                    raise HTTPException(status_code=400, detail="You can upload a maximum of 5 product photos.")
+                final_product_photos = validated_pp
+            else:
+                if not final_product_photos:
+                    raise HTTPException(status_code=400, detail="Physical products require at least 1 product photo.")
+            # Use photo #1 as primary storefront card & cart cover image and sync gallery
+            cover_image_url = final_product_photos[0]
+            final_gallery_images = list(final_product_photos)
+        final_product_photos_json = json.dumps(final_product_photos)
         final_gallery_json = json.dumps(final_gallery_images)
 
         final_title = product_title or existing["filename"]
@@ -14220,6 +14257,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
                 category = %s,
                 cover_image_url = %s,
                 gallery_images_json = %s,
+                product_photos_json = %s,
                 price_usd = %s,
                 price_currency = %s,
                 base_price = %s,
@@ -14247,7 +14285,7 @@ async def update_store_product(file_id: str, request: Request, payload: dict):
             WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)
         """, (
             is_listed, final_title, product_description, category,
-            cover_image_url, final_gallery_json, price_usd, raw_currency, base_price, is_free, sort_order,
+            cover_image_url, final_gallery_json, final_product_photos_json, price_usd, raw_currency, base_price, is_free, sort_order,
             product_type, platform_tags, version_label, delivery_access_url, delivery_notes, sha256_hash,
             max_downloads_per_buyer, download_link_expiry_hours, require_esign_before_download, esign_license_title, esign_license_body,
             is_physical,
@@ -14629,6 +14667,45 @@ def _is_safe_gallery_url(raw: str) -> str:
     return _sanitize_external_url(s)
 
 
+_ALLOWED_PRODUCT_PHOTO_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def _is_valid_product_photo_url(raw_url: str) -> str:
+    clean = _is_safe_gallery_url(raw_url)
+    if not clean:
+        return ""
+    path_part = urllib.parse.urlparse(clean).path.lower()
+    # Accept standard uploaded image extensions (.jpg, .jpeg, .png, .webp)
+    if any(path_part.endswith(ext) for ext in _ALLOWED_PRODUCT_PHOTO_EXTS):
+        return clean
+    return ""
+
+
+def _parse_product_photos(raw_val: Any, max_items: int = 5) -> list:
+    """Parses product_photos_json (or list) into a deduplicated list of valid image URLs (strictly .jpg/.jpeg/.png/.webp)."""
+    if raw_val is None or raw_val == "":
+        return []
+    parsed = raw_val
+    if isinstance(raw_val, str):
+        try:
+            parsed = json.loads(raw_val)
+        except Exception:
+            return []
+    if not isinstance(parsed, list):
+        return []
+    out = []
+    seen = set()
+    for item in parsed:
+        clean = _is_valid_product_photo_url(str(item or ""))
+        if not clean or clean in seen:
+            continue
+        seen.add(clean)
+        out.append(clean)
+        if len(out) >= max_items:
+            break
+    return out
+
+
 def _parse_gallery_images(raw_val: Any, max_items: int = 6) -> list:
     """Parses gallery_images_json (or list) into a clean, deduplicated list of safe image URLs (capped)."""
     if raw_val is None or raw_val == "":
@@ -14680,7 +14757,12 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
     price_currency, base_price, stored_usd, is_free = _extract_product_pricing(row)
     cover_url = str(row.get("cover_image_url") or "").strip()
     extra_gallery = _parse_gallery_images(row.get("gallery_images_json"), max_items=6)
-    ordered_gallery = _build_ordered_gallery(cover_url, extra_gallery)
+    phys_photos = _parse_product_photos(row.get("product_photos_json"), max_items=5)
+    if bool(row.get("is_physical", False)) and phys_photos:
+        cover_url = phys_photos[0]
+        ordered_gallery = list(phys_photos)
+    else:
+        ordered_gallery = _build_ordered_gallery(cover_url, extra_gallery)
     if is_free:
         return {
             "id": str(row["id"]),
@@ -14695,6 +14777,7 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
             "cover_image_url": cover_url,
             "gallery_images": ordered_gallery,
             "gallery_images_extra": extra_gallery,
+            "product_photos": phys_photos,
             "price_currency": price_currency,
             "base_price": 0.0,
             "currency_symbol": (CURRENCY_META.get(price_currency) or {}).get("symbol", "$"),
@@ -14753,6 +14836,7 @@ def _serialize_public_product(row: dict, inr_rate: float) -> dict:
         "cover_image_url": cover_url,
         "gallery_images": ordered_gallery,
         "gallery_images_extra": extra_gallery,
+            "product_photos": phys_photos,
         "price_currency": price_currency,
         "base_price": float(base_price),
         "currency_symbol": meta["symbol"],
@@ -14820,6 +14904,7 @@ async def public_creator_storefront(request: Request, handle: str):
                 SELECT id, filename, file_type, size_bytes, product_title, product_description,
                        COALESCE(category, 'General') AS category, cover_image_url,
                        COALESCE(gallery_images_json, '[]') AS gallery_images_json,
+                       COALESCE(product_photos_json, '[]') AS product_photos_json,
                        COALESCE(price_usd, 0.00) AS price_usd,
                        COALESCE(price_currency, 'USD') AS price_currency,
                        base_price,
@@ -15065,6 +15150,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             SELECT id, filename, file_type, size_bytes, product_title, product_description,
                    COALESCE(category, 'General') AS category, cover_image_url,
                    COALESCE(gallery_images_json, '[]') AS gallery_images_json,
+                       COALESCE(product_photos_json, '[]') AS product_photos_json,
                    COALESCE(price_usd, 0.00) AS price_usd,
                    COALESCE(price_currency, 'USD') AS price_currency,
                    base_price,
@@ -18988,6 +19074,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
                        COALESCE(category, 'General') AS category,
                        cover_image_url,
                        COALESCE(gallery_images_json, '[]') AS gallery_images_json,
+                       COALESCE(product_photos_json, '[]') AS product_photos_json,
                        COALESCE(price_usd, 0.00) AS price_usd,
                        COALESCE(price_currency, 'USD') AS price_currency,
                        base_price,
@@ -19076,6 +19163,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
             "product_title": f.get("product_title") or "", "product_description": f.get("product_description") or "",
             "category": f.get("category") or "General", "cover_image_url": f.get("cover_image_url") or "",
             "gallery_images": _parse_gallery_images(f.get("gallery_images_json")),
+                "product_photos": _parse_product_photos(f.get("product_photos_json"), max_items=5),
             "price_usd": float(f.get("price_usd") or 0.0), "price_currency": str(f.get("price_currency") or "USD").upper(),
             "base_price": float(f["base_price"]) if f.get("base_price") is not None else float(f.get("price_usd") or 0.0),
             "is_free_lead_magnet": bool(f.get("is_free_lead_magnet", True)), "sort_order": int(f.get("sort_order") or 0),

@@ -497,7 +497,7 @@
         <!-- Full Untruncated Description -->
         {% if product.description %}
         <div class="space-y-1.5 pt-2" style="border-top: 1px solid #e2e8f0;">
-          <h2 class="text-xs font-black uppercase tracking-wider" style="color: #0f172a;">About this digital product</h2>
+          <h2 class="text-xs font-black uppercase tracking-wider" style="color: #0f172a;">{% if product.is_physical %}About this product{% else %}About this digital product{% endif %}</h2>
           <p class="text-sm leading-relaxed whitespace-pre-line" style="color: #334155;">{{ product.description }}</p>
         </div>
         {% endif %}
@@ -536,10 +536,17 @@
           {% endif %}
         </div>
 
+        {% if product.is_physical %}
+        <div class="rounded-2xl p-3 space-y-1" style="background: #fffbeb; border: 1px solid #f59e0b;">
+          <div class="text-xs font-black" style="color: #92400e;">&#128230; Physical Product &bull; Delivery Required</div>
+          <div class="text-[11px] leading-snug" style="color: #78350f;">Shipped to your delivery address &bull; Full order confirmation &amp; direct store owner support included.</div>
+        </div>
+        {% else %}
         <div class="rounded-2xl p-3 space-y-1" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
           <div class="text-xs font-black" style="color: #047857;">&#10003; Instant Digital Delivery</div>
           <div class="text-[11px] leading-snug" style="color: #065f46;">Direct download immediately after payment &bull; Copy emailed for safekeeping.</div>
         </div>
+        {% endif %}
 
         <!-- Quantity Stepper (1-20) -->
         <div class="flex items-center justify-between gap-2 rounded-xl px-3 py-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">

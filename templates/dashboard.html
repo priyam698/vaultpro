@@ -9763,8 +9763,29 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="font-bold text-xs" style="color: #0f172a;">This is a Physical Product (requires delivery address &amp; shipping)</div>
             <div class="text-[11px]" style="color: #475569;">Buyers must enter phone number, full shipping address, and pinpoint their map location before paying.</div>
           </div>
-          <input id="spIsPhysical" type="checkbox" class="accent-indigo-600 w-4 h-4 shrink-0">
+          <input id="spIsPhysical" type="checkbox" onchange="window.toggleSpPhysicalPhotosSection()" class="accent-indigo-600 w-4 h-4 shrink-0">
         </label>
+      </div>
+
+      <!-- Physical Product Photos (Minimum 1, Maximum 5) — Shown ONLY for Physical Products -->
+      <div id="spProductPhotosSection" class="hidden rounded-2xl p-4 space-y-3" style="background: #fffbeb; border: 1px solid #fcd34d;">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-xs flex items-center gap-1.5" style="color: #78350f;">
+              <span>Product Photos</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold" style="background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;">1–5 required</span>
+            </div>
+            <div class="text-[11px]" style="color: #92400e;">Minimum 1, maximum 5 photos (.jpg, .jpeg, .png, .webp). Photo #1 is used as your storefront Cover.</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="spPhysPhotosCount" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background: #ffffff; border: 1px solid #f59e0b; color: #92400e;">0 / 5 photos</span>
+            <input id="spPhysPhotosInput" type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" onchange="window.uploadSpPhysicalPhotos(this)">
+            <button type="button" id="spPhysPhotosAddBtn" onclick="document.getElementById('spPhysPhotosInput').click()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold keep-white cursor-pointer" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #ffffff;">+ Add Photo</button>
+          </div>
+        </div>
+        <div id="spPhysPhotosStatus" class="hidden text-[11px] font-semibold"></div>
+        <div id="spPhysPhotosError" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold" style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;"></div>
+        <div id="spPhysPhotosGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
       </div>
 
       <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-2.5">
@@ -11772,6 +11793,15 @@ function openStoreProductModal(fileId) {
   document.getElementById('spIsFree').checked = isFree;
   const spPhysEl = document.getElementById('spIsPhysical');
   if (spPhysEl) spPhysEl.checked = Boolean(file.is_physical);
+  if (typeof window.setSpPhysicalPhotos === 'function') {
+    const existingPp = Array.isArray(file.product_photos) && file.product_photos.length
+      ? file.product_photos
+      : (Boolean(file.is_physical) && Array.isArray(file.gallery_images) ? file.gallery_images.slice(0, 5) : []);
+    window.setSpPhysicalPhotos(existingPp);
+  }
+  if (typeof window.toggleSpPhysicalPhotosSection === 'function') {
+    window.toggleSpPhysicalPhotosSection();
+  }
   const setSpV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
   setSpV('spIngredients', file.ingredients);
   setSpV('spDirections', file.directions);
@@ -11845,6 +11875,18 @@ async function saveStoreProduct() {
   const btn = document.getElementById('spSaveBtn');
   errBox.classList.add('hidden');
 
+  const isPhysicalChecked = Boolean(document.getElementById('spIsPhysical')?.checked);
+  const physPhotosErr = document.getElementById('spPhysPhotosError');
+  if (physPhotosErr) { physPhotosErr.classList.add('hidden'); physPhotosErr.textContent = ''; }
+  const physPhotosArr = Array.isArray(window._spPhysicalPhotos) ? window._spPhysicalPhotos.filter(Boolean).slice(0, 5) : [];
+  if (isPhysicalChecked && physPhotosArr.length < 1) {
+    const msg = 'Physical products require at least 1 product photo.';
+    if (physPhotosErr) { physPhotosErr.textContent = msg; physPhotosErr.classList.remove('hidden'); }
+    errBox.textContent = msg;
+    errBox.classList.remove('hidden');
+    document.getElementById('spProductPhotosSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   const isFree = document.getElementById('spIsFree').checked;
   const price_currency = (document.getElementById('spCurrency')?.value || 'USD').toUpperCase();
   const rawAmt = Number(document.getElementById('spPriceUsd').value || 0);
@@ -11888,6 +11930,7 @@ async function saveStoreProduct() {
         sort_order: Number(document.getElementById('spSortOrder').value || 0),
         cover_image_url: document.getElementById('spCoverUrl').value,
         gallery_images: Array.isArray(window._spGalleryImages) ? window._spGalleryImages.slice(0, 6) : [],
+        product_photos: isPhysicalChecked ? physPhotosArr : [],
         product_description: document.getElementById('spDescription').value,
         is_free_lead_magnet: isFree,
         is_physical: Boolean(document.getElementById('spIsPhysical')?.checked),
@@ -17946,6 +17989,174 @@ async function rotateSfWebhookSecret() {
     const pv = document.getElementById('sfPrevHeroVideo');
     if (pv) try { pv.pause(); } catch (_) {}
     if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+  };
+})();
+</script>
+
+<script>
+(function() {
+  window._spPhysicalPhotos = [];
+  var MAX_PHYS_PHOTOS = 5;
+
+  function escAttr(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function setStatus(msg, isErr) {
+    var st = document.getElementById('spPhysPhotosStatus');
+    var er = document.getElementById('spPhysPhotosError');
+    if (isErr) {
+      if (st) st.classList.add('hidden');
+      if (er) { er.textContent = msg || ''; er.classList.toggle('hidden', !msg); }
+    } else {
+      if (er) er.classList.add('hidden');
+      if (st) {
+        st.textContent = msg || '';
+        st.style.color = '#065f46';
+        st.classList.toggle('hidden', !msg);
+      }
+    }
+  }
+
+  function renderGrid() {
+    var list = Array.isArray(window._spPhysicalPhotos) ? window._spPhysicalPhotos : [];
+    var cnt = document.getElementById('spPhysPhotosCount');
+    if (cnt) {
+      cnt.textContent = list.length >= MAX_PHYS_PHOTOS
+        ? (list.length + ' / 5 Maximum reached')
+        : (list.length + ' / 5 photos');
+    }
+    var addBtn = document.getElementById('spPhysPhotosAddBtn');
+    if (addBtn) {
+      addBtn.disabled = list.length >= MAX_PHYS_PHOTOS;
+      addBtn.classList.toggle('hidden', list.length >= MAX_PHYS_PHOTOS);
+    }
+    var grid = document.getElementById('spPhysPhotosGrid');
+    if (!grid) return;
+    if (!list.length) {
+      grid.innerHTML = '<div class="col-span-full rounded-xl p-3.5 text-center text-[11px] font-semibold" style="background:#ffffff;border:1.5px dashed #f59e0b;color:#92400e;">No product photos uploaded yet. Add 1 to 5 photos to publish this physical product.</div>';
+      return;
+    }
+    grid.innerHTML = list.map(function(url, idx) {
+      var isCover = idx === 0;
+      var coverBadge = isCover
+        ? '<span class="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-black keep-white" style="background:#4f46e5;color:#ffffff !important;">Cover</span>'
+        : '';
+      var setCoverBtn = isCover
+        ? ''
+        : '<button type="button" onclick="window.setSpPhysPhotoCover(' + idx + ')" class="flex-1 px-1 py-0.5 rounded text-[9px] font-bold cursor-pointer" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;" title="Set as Cover photo">Set Cover</button>';
+      return '<div class="rounded-xl overflow-hidden flex flex-col" style="background:#ffffff;border:1px solid ' + (isCover ? '#6366f1' : '#e2e8f0') + ';">'
+        + '<div class="relative aspect-square bg-slate-100 overflow-hidden">'
+        + '<img src="' + escAttr(url) + '" alt="Product photo ' + (idx + 1) + '" class="w-full h-full object-cover">'
+        + coverBadge
+        + '<button type="button" onclick="window.removeSpPhysPhoto(' + idx + ')" aria-label="Remove photo" class="absolute top-1 right-1 w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center cursor-pointer keep-white" style="background:rgba(15,23,42,0.75);color:#ffffff !important;">&times;</button>'
+        + '</div>'
+        + '<div class="p-1 flex items-center gap-1">'
+        + setCoverBtn
+        + (isCover ? '<span class="flex-1 text-center text-[9px] font-bold" style="color:#4338ca;">Primary</span>' : '')
+        + '</div>'
+        + '</div>';
+    }).join('');
+  }
+
+  window.toggleSpPhysicalPhotosSection = function() {
+    var chk = document.getElementById('spIsPhysical');
+    var sec = document.getElementById('spProductPhotosSection');
+    if (sec) sec.classList.toggle('hidden', !Boolean(chk && chk.checked));
+    renderGrid();
+  };
+
+  window.setSpPhysicalPhotos = function(arr) {
+    var clean = [];
+    var seen = {};
+    (Array.isArray(arr) ? arr : []).forEach(function(u) {
+      var s = String(u || '').trim();
+      if (s && !seen[s] && clean.length < MAX_PHYS_PHOTOS) {
+        seen[s] = true;
+        clean.push(s);
+      }
+    });
+    window._spPhysicalPhotos = clean;
+    setStatus('', false);
+    renderGrid();
+  };
+
+  window.setSpPhysPhotoCover = function(idx) {
+    var arr = window._spPhysicalPhotos;
+    if (!Array.isArray(arr) || idx <= 0 || idx >= arr.length) return;
+    var chosen = arr.splice(idx, 1)[0];
+    arr.unshift(chosen);
+    renderGrid();
+    setStatus('✓ Cover photo updated. Click "Save & Sync" to save.', false);
+  };
+
+  window.removeSpPhysPhoto = function(idx) {
+    var arr = window._spPhysicalPhotos;
+    if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
+    arr.splice(idx, 1);
+    renderGrid();
+  };
+
+  window.uploadSpPhysicalPhotos = async function(input) {
+    if (!input || !input.files || !input.files.length) return;
+    var remaining = MAX_PHYS_PHOTOS - (Array.isArray(window._spPhysicalPhotos) ? window._spPhysicalPhotos.length : 0);
+    if (remaining <= 0) {
+      setStatus('Maximum of 5 product photos reached.', true);
+      input.value = '';
+      return;
+    }
+    var files = Array.prototype.slice.call(input.files, 0, remaining);
+    var btn = document.getElementById('spPhysPhotosAddBtn');
+    var origLbl = btn ? btn.textContent : '+ Add Photo';
+    if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
+    var uploaded = 0;
+    try {
+      var uid = (typeof currentUserId !== 'undefined' && currentUserId) ? currentUserId : (localStorage.getItem('user_email') || '');
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        if (!/\.(jpe?g|png|webp)$/i.test(f.name || '') && ['image/jpeg', 'image/png', 'image/webp'].indexOf((f.type || '').toLowerCase()) === -1) {
+          throw new Error('Only .jpg, .jpeg, .png, and .webp photos are allowed.');
+        }
+        if (f.size > 10 * 1024 * 1024) {
+          throw new Error((f.name || 'Photo') + ' exceeds the 10 MB per-photo limit.');
+        }
+        setStatus('Uploading photo ' + (i + 1) + ' of ' + files.length + '...', false);
+        var fd = new FormData();
+        fd.append('file', f);
+        if (uid) fd.append('user_id', uid);
+        var hdrs = (typeof _getDashAuthHeaders === 'function') ? _getDashAuthHeaders() : {};
+        var res = await fetch('/api/storefront/upload-image', {
+          method: 'POST',
+          credentials: 'include',
+          headers: hdrs,
+          body: fd
+        });
+        var rawTxt = await res.text();
+        var data = {};
+        try { data = rawTxt ? JSON.parse(rawTxt) : {}; } catch (_e) {}
+        if (!res.ok) throw new Error(data.detail || ('Upload failed (HTTP ' + res.status + ')'));
+        if (data.url && window._spPhysicalPhotos.indexOf(data.url) === -1 && window._spPhysicalPhotos.length < MAX_PHYS_PHOTOS) {
+          window._spPhysicalPhotos.push(data.url);
+          uploaded++;
+        }
+      }
+      renderGrid();
+      setStatus('✓ Uploaded ' + uploaded + ' photo(s). Click "Save & Sync" to save.', false);
+    } catch (err) {
+      renderGrid();
+      setStatus(err && err.message ? err.message : 'Photo upload failed.', true);
+    } finally {
+      if (btn) {
+        btn.disabled = window._spPhysicalPhotos.length >= MAX_PHYS_PHOTOS;
+        btn.textContent = origLbl;
+      }
+      input.value = '';
+    }
   };
 })();
 </script>
