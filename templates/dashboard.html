@@ -1319,20 +1319,24 @@ body {
           if (typeof loadDriveData === 'function') {
             try { await loadDriveData(); } catch (_) {}
           }
-          var plansModalEl = document.getElementById('plansModal');
-          if (plansModalEl && !plansModalEl.classList.contains('hidden') && typeof openPlansModal === 'function') {
-            openPlansModal();
+          if (typeof window._renderPlansSubPayload === 'function' && Array.isArray(data.subscriptions)) {
+            try { window._renderPlansSubPayload(data); } catch (_) {}
+          } else {
+            var plansModalEl = document.getElementById('plansModal');
+            if (plansModalEl && !plansModalEl.classList.contains('hidden') && typeof openPlansModal === 'function') {
+              openPlansModal();
+            }
           }
         }
 
         if (isManual) {
-          var tierLabel = String(data.tier || 'free').toUpperCase();
-          var gbLabel = Number(data.effective_gb || 5);
+          var tierLabel = String(data.active_tier || data.tier || 'free').toUpperCase();
+          var gbLabel = Number(data.total_vault_gb || data.effective_gb || 5);
           var msg = data.skipped
             ? ('Billing sync skipped: ' + (data.reason || 'not configured') + '. Current plan: ' + tierLabel + ' (' + gbLabel + ' GB).')
             : (syncedCount > 0
-                ? ('✓ Synced ' + syncedCount + ' active subscription(s) — ' + tierLabel + ' (' + gbLabel + ' GB).')
-                : ('✓ Billing is up to date — ' + tierLabel + ' (' + gbLabel + ' GB).'));
+                ? ('Billing synced ✓ — ' + syncedCount + ' subscription(s) updated, ' + tierLabel + ' (' + gbLabel + ' GB).')
+                : ('Billing synced ✓ — ' + tierLabel + ' (' + gbLabel + ' GB).'));
           window._showPlansSyncStatus(msg, false);
           showSuccessReset = true;
           if (label) label.textContent = '✓ Synced';
@@ -8429,27 +8433,46 @@ async function triggerAppInstall() {
                     activeGbSum = 0;
                 } else {
                     if (list) list.innerHTML = subs.map(s => {
-                        if (s && s.is_active) {
+                        const isActive = Boolean(s && s.is_active && String(s.status || 'active').toLowerCase() !== 'expired');
+                        const isAutoRenew = isActive && Boolean(s.auto_renew);
+                        const isCanceling = isActive && !isAutoRenew;
+                        if (isActive) {
                             activeGbSum += Math.max(0, Number(s.gb || 0));
                             const st = String(s.tier || 'free').trim().toLowerCase();
                             if ((DASH_TIER_RANK[st] || 0) > (DASH_TIER_RANK[highestSubTier] || 0)) {
                                 highestSubTier = st;
                             }
                         }
+                        const badgeStyle = isActive
+                            ? (isCanceling
+                                ? 'background: #fffbeb; color: #92400e; border: 1px solid #fde68a;'
+                                : 'background: #dcfce7; color: #166534; border: 1px solid #bbf7d0;')
+                            : 'background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3;';
+                        const badgeLabel = isActive
+                            ? (isCanceling ? 'Cancels at period end' : 'Active')
+                            : 'Expired';
+                        const endStr = _dashEscapeHtml(String(s.subscription_end_at || '').slice(0, 10) || s.subscription_end_at || '');
+                        const dateLine = isActive
+                            ? (isCanceling ? `Access ends ${endStr}` : `Renews ${endStr}`)
+                            : `Ended ${endStr}`;
+                        const disabledAttr = isActive ? '' : 'disabled title="Expired subscription"';
+                        const labelCls = isActive
+                            ? 'relative inline-flex items-center cursor-pointer transition-opacity'
+                            : 'relative inline-flex items-center cursor-not-allowed opacity-50';
                         return `
-                            <div class="plans-active-box p-3.5 rounded-2xl flex items-center justify-between gap-3" style="background: #ffffff; border: 1px solid #e2e8f0;">
+                            <div class="plans-active-box p-3.5 rounded-2xl flex items-center justify-between gap-3" data-sub-id="${_dashEscapeHtml(s.id)}" style="background: #ffffff; border: 1px solid #e2e8f0;">
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="plans-row-title text-xs font-extrabold text-slate-900" style="color: #0f172a !important;">${s.name} (${s.gb} GB)</span>
-                                        <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${s.is_active ? 'plans-badge-active' : 'plans-badge-inactive'}" style="${s.is_active ? 'background: #dcfce7; color: #166534; border: 1px solid #bbf7d0;' : 'background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3;'}">${s.is_active ? 'Active' : 'Expired'}</span>
+                                        <span class="plans-row-title text-xs font-extrabold text-slate-900" style="color: #0f172a !important;">${_dashEscapeHtml(s.name)} (${s.gb} GB)</span>
+                                        <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${isActive ? 'plans-badge-active' : 'plans-badge-inactive'}" style="${badgeStyle}">${badgeLabel}</span>
                                     </div>
-                                    <span class="plans-row-meta text-[11px] font-mono block mt-0.5 text-slate-600" style="color: #475569 !important;">$${Number(s.price || 0).toFixed(2)} / month &bull; Ends ${s.subscription_end_at}</span>
+                                    <span class="plans-row-meta text-[11px] font-mono block mt-0.5 text-slate-600" style="color: #475569 !important;">$${Number(s.price || 0).toFixed(2)} / month &bull; ${dateLine}</span>
                                 </div>
-                                <div class="flex items-center gap-2.5 shrink-0">
+                                <div class="flex items-center gap-2.5 shrink-0" title="${isActive ? 'Toggle automatic renewal' : 'Expired subscription'}">
                                     <span class="text-[10px] uppercase font-mono tracking-wider font-semibold select-none" style="color: #475569;">Auto-renew</span>
-                                    <label class="relative inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" onchange="toggleAutoRenew('${s.id}', this.checked)" ${s.auto_renew ? 'checked' : ''} class="sr-only peer">
-                                        <div class="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
+                                    <label class="${labelCls}">
+                                        <input type="checkbox" data-sub-toggle="${_dashEscapeHtml(s.id)}" onchange="toggleAutoRenew('${s.id}', this.checked, this)" ${isAutoRenew ? 'checked' : ''} ${disabledAttr} class="sr-only peer">
+                                        <div class="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600 peer-disabled:opacity-60"></div>
                                     </label>
                                 </div>
                             </div>
@@ -8479,6 +8502,7 @@ async function triggerAppInstall() {
                 // Render available plans with 3 TB ceiling check
                 renderAvailablePlans(effectiveGb);
         };
+        window._renderPlansSubPayload = renderSubPayload;
         if (window._latestBootPayload && window._latestBootPayload.user_subscriptions) {
             try { renderSubPayload(window._latestBootPayload.user_subscriptions); } catch (_) {}
         }
@@ -8679,38 +8703,67 @@ function renderAvailablePlans(currentStackedGb) {
         }
     }
 
-   async function toggleAutoRenew(subscriptionId, isChecked) {
+   async function toggleAutoRenew(subscriptionId, isChecked, checkboxEl) {
+    const prevChecked = !isChecked;
+    const toggleInput = checkboxEl || document.querySelector(`input[data-sub-toggle="${subscriptionId}"]`);
+    const labelWrap = toggleInput ? toggleInput.closest('label') : null;
+    if (toggleInput) toggleInput.disabled = true;
+    if (labelWrap) labelWrap.classList.add('opacity-60', 'cursor-wait');
     try {
+        const authHdrs = (typeof getAuthHeaders === 'function')
+            ? await getAuthHeaders({ 'Content-Type': 'application/json' })
+            : (typeof _getDashAuthHeaders === 'function' ? _getDashAuthHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' });
+        const uid = (typeof currentUserId !== 'undefined' && currentUserId) ? currentUserId : (localStorage.getItem('user_id') || localStorage.getItem('user_email') || '');
         const res = await fetch("/api/user-subscriptions/toggle-auto-renew", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            headers: authHdrs,
             body: JSON.stringify({
-                subscription_id: subscriptionId,
-                auto_renew: isChecked,
-                user_id: currentUserId
+                subscription_id: Number(subscriptionId),
+                auto_renew: Boolean(isChecked),
+                user_id: uid
             })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
             throw new Error(data.detail || "Failed to update auto-renewal");
         }
 
-        if (!isChecked) {
-            // Flash confirmation with the exact 5-day post-expiration deletion date
-            alert(
-                `⚠️ AUTO-RENEW CANCELLED\n\n` +
-                `1. No money will be auto-deducted when this plan expires.\n` +
-                `2. Plan Expiration Date: ${data.ends_at}\n` +
-                `3. Final Deletion Date: ${data.delete_date}\n\n` +
-                `Notice: You have a 5-day grace period after expiration. If you do not renew or upgrade before ${data.delete_date}, any excess data beyond your active quota will be permanently deleted.`
-            );
-        } else {
-            alert("✅ Auto-renewal enabled. Your subscription will renew automatically at expiration.");
+        if (Number(data.total_vault_gb || data.effective_gb) > 0 && typeof updateDashboardVaultDisplay === 'function') {
+            const effGb = Math.min(3000, Number(data.total_vault_gb || data.effective_gb));
+            window._latestEffectiveGb = effGb;
+            currentAccountQuotaBytes = effGb * 1024 * 1024 * 1024;
+            updateDashboardVaultDisplay(effGb);
         }
-    } catch (err) {
-        alert("Error updating auto-renewal: " + err.message);
+        if ((data.active_tier || data.tier) && typeof _syncDashboardTierBadges === 'function') {
+            _syncDashboardTierBadges(data.active_tier || data.tier);
+        }
+
+        if (typeof window._showPlansSyncStatus === 'function') {
+            if (!isChecked) {
+                window._showPlansSyncStatus(
+                    `Auto-renew turned OFF. Your plan stays active until ${data.ends_at} with full storage access. No future charge will be made.`,
+                    false
+                );
+            } else {
+                window._showPlansSyncStatus(
+                    `✓ Auto-renew enabled. Your subscription will renew automatically on ${data.ends_at}.`,
+                    false
+                );
+            }
+        }
         if (typeof openPlansModal === "function") openPlansModal();
+    } catch (err) {
+        if (toggleInput) toggleInput.checked = prevChecked;
+        if (typeof window._showPlansSyncStatus === 'function') {
+            window._showPlansSyncStatus(err.message || "Could not update auto-renewal.", true);
+        } else {
+            alert("Error updating auto-renewal: " + (err.message || "Unknown error"));
+        }
+    } finally {
+        if (toggleInput) toggleInput.disabled = false;
+        if (labelWrap) labelWrap.classList.remove('opacity-60', 'cursor-wait');
     }
 }
 // Check storage capacity and grace period status on page load

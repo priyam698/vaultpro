@@ -1134,6 +1134,8 @@ def compute_user_entitlements(user_row: Optional[dict], sub_rows: Optional[List[
     for s in subs:
         if s.get("is_active") is False:
             continue
+        if str(s.get("status") or "").strip().lower() == "expired":
+            continue
         if not is_sub_active(s.get("subscription_end_at")):
             continue
         raw_qb = float(s.get("quota_bytes") or 0)
@@ -1163,8 +1165,8 @@ def compute_user_entitlements(user_row: Optional[dict], sub_rows: Optional[List[
             "plan_price": float(best_sub_price),
         })
 
-    # No active subscriptions: check explicit non-expired manual/legacy account override
-    if is_sub_active(u.get("subscription_end_at")):
+    # No active subscriptions: only fall back to manual/legacy users row when NO subscription rows exist at all
+    if not subs and is_sub_active(u.get("subscription_end_at")):
         manual_tier, manual_quota_bytes, manual_price = resolve_user_tier(u)
         manual_gb = max(5, int(round(float(manual_quota_bytes or PLAN_CONFIG["free"]["quota"]) / (1024**3))))
         effective_gb = min(3000, manual_gb)
@@ -1215,7 +1217,7 @@ def resolve_user_plan_entitlements(user_ident: Any, *, sync_user_record: bool = 
         u_dict = dict(u_row)
         ident_keys = _resolve_user_ident_keys(cursor, str(u_dict.get("user_id") or uid_str))
         cursor.execute(
-            "SELECT tier, quota_bytes, price, subscription_end_at FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
+            "SELECT tier, quota_bytes, price, subscription_end_at, status FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
             (ident_keys,),
         )
         sub_rows = [dict(r) for r in (cursor.fetchall() or [])]
@@ -1953,28 +1955,597 @@ async def encryption_page(request: Request):
 async def security_page(request: Request):
     return templates.TemplateResponse(request=request, name="security.html")
 # ----------------- User Subscriptions & Multi-Plan API -----------------
+_SUB_TIER_NAMES = {
+    "free": "Free Starter",
+    "micro": "Zephyr Micro",
+    "lite": "Zephyr Lite",
+    "essential": "Zephyr Essential",
+    "plus": "Zephyr Plus",
+    "creator": "Zephyr Creator",
+    "pro": "Zephyr Pro",
+}
+_RENEWAL_SETTLEMENT_GRACE_HOURS = 24
+
+
+def _to_naive_utc(dt_val) -> Optional[datetime]:
+    if not dt_val:
+        return None
+    if isinstance(dt_val, str):
+        try:
+            dt_val = datetime.fromisoformat(dt_val.strip().replace("Z", "+00:00"))
+        except Exception:
+            return None
+    if getattr(dt_val, "tzinfo", None) is not None:
+        return dt_val.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt_val
+
+
+def _serialize_subscription_row(s: dict) -> dict:
+    end_dt = s.get("subscription_end_at")
+    db_status = str(s.get("status") or "").strip().lower()
+    active = (db_status != "expired") and is_sub_active(end_dt)
+    t = str(s.get("tier") or "free").lower()
+    gb_val = round((s.get("quota_bytes") or 0) / (1024 ** 3))
+    raw_ar = s.get("auto_renew")
+    ar_val = (True if raw_ar is None else bool(raw_ar)) if active else False
+    cap_val = bool(s.get("cancel_at_period_end")) if (s.get("cancel_at_period_end") is not None) else (not ar_val)
+    if not active:
+        cap_val = True
+    return {
+        "id": s.get("id"),
+        "tier": t,
+        "name": _SUB_TIER_NAMES.get(t, t.capitalize()),
+        "gb": gb_val,
+        "price": float(s.get("price") or 0.0),
+        "status": "active" if active else "expired",
+        "auto_renew": ar_val,
+        "cancel_at_period_end": cap_val,
+        "gateway_status": str(s.get("gateway_status") or ""),
+        "last_synced_at": str(s["last_synced_at"])[:19] if s.get("last_synced_at") else None,
+        "dodo_subscription_id": str(s.get("dodo_subscription_id") or ""),
+        "is_active": active,
+        "subscription_end_at": str(end_dt)[:19] if end_dt else "Active",
+    }
+
+
+def _recalculate_user_entitlements_in_db(cursor, conn, user_id_str: str, email_hint: str = "") -> dict:
+    """Recalculates stacked vault GB & highest active tier strictly from active subscriptions and syncs users table."""
+    now = datetime.utcnow()
+    cursor.execute(
+        "SELECT * FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1",
+        (user_id_str, email_hint or user_id_str),
+    )
+    u_row = cursor.fetchone()
+    u_dict = dict(u_row) if u_row else {"user_id": user_id_str, "email": email_hint or None}
+    canonical_uid = str(u_dict.get("user_id") or user_id_str)
+    ident_keys = _resolve_user_ident_keys(cursor, canonical_uid)
+    if email_hint and email_hint.lower() not in ident_keys:
+        ident_keys.append(email_hint.lower())
+
+    cursor.execute(
+        """
+        SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at,
+               dodo_subscription_id, status, cancel_at_period_end, gateway_status,
+               last_synced_at, created_at
+        FROM user_subscriptions
+        WHERE LOWER(user_id::text) = ANY(%s)
+        ORDER BY created_at DESC
+        """,
+        (ident_keys,),
+    )
+    sub_rows = [dict(r) for r in (cursor.fetchall() or [])]
+    ent = serialize_entitlements_payload(compute_user_entitlements(u_dict, sub_rows))
+
+    active_ends = [
+        _to_naive_utc(r.get("subscription_end_at"))
+        for r in sub_rows
+        if str(r.get("status") or "").strip().lower() != "expired" and is_sub_active(r.get("subscription_end_at"))
+    ]
+    active_ends = [d for d in active_ends if d is not None]
+    max_end = max(active_ends) if active_ends else None
+    if ent["tier"] != "free":
+        grace_end = None
+    else:
+        existing_grace = _to_naive_utc(u_dict.get("grace_period_end_at"))
+        grace_end = existing_grace if (existing_grace and existing_grace > now) else (now + timedelta(days=20))
+
+    if u_row and u_row.get("user_id"):
+        if max_end is not None:
+            cursor.execute(
+                """
+                UPDATE users
+                SET tier = %s, storage_quota_bytes = %s, plan_price = %s,
+                    subscription_end_at = %s, grace_period_end_at = %s
+                WHERE user_id::text = %s::text
+                """,
+                (ent["tier"], ent["quota_bytes"], ent["plan_price"], max_end, grace_end, canonical_uid),
+            )
+        else:
+            cursor.execute(
+                """
+                UPDATE users
+                SET tier = %s, storage_quota_bytes = %s, plan_price = %s,
+                    subscription_end_at = CASE WHEN %s THEN NULL ELSE subscription_end_at END,
+                    grace_period_end_at = %s
+                WHERE user_id::text = %s::text
+                """,
+                (ent["tier"], ent["quota_bytes"], ent["plan_price"], bool(sub_rows), grace_end, canonical_uid),
+            )
+        conn.commit()
+    try:
+        invalidate_user_dashboard(ident_keys)
+    except Exception:
+        pass
+    return {"ent": ent, "sub_rows": sub_rows, "canonical_uid": canonical_uid}
+
+
+def fetch_dodo_subscription_live(dodo_sub_id: str) -> dict:
+    """Queries Dodo Payments for live subscription status without throwing on network/5xx errors."""
+    clean_id = str(dodo_sub_id or "").strip()
+    if not clean_id or clean_id.startswith("local_"):
+        return {"ok": True, "skipped": True, "gateway_status": "local", "data": None}
+    dodo_api_key, dodo_base = _get_dodo_api_config()
+    if not dodo_api_key:
+        return {"ok": False, "skipped": True, "error": "DODO_API_KEY not configured", "http_status": 0}
+    url = f"{dodo_base}/subscriptions/{urllib.parse.quote(clean_id)}"
+    req = urllib.request.Request(
+        url,
+        headers={"Authorization": f"Bearer {dodo_api_key}", "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            body_raw = resp.read().decode("utf-8") if resp else "{}"
+            data = json.loads(body_raw) if body_raw else {}
+            st = str(data.get("status") or "").strip().lower()
+            cancel_next = bool(data.get("cancel_at_next_billing_date", data.get("cancel_at_period_end", False)))
+            return {
+                "ok": True,
+                "skipped": False,
+                "gateway_status": st,
+                "cancel_at_next_billing_date": cancel_next,
+                "data": data,
+            }
+    except urllib.error.HTTPError as he:
+        err_txt = ""
+        try:
+            err_txt = he.read().decode("utf-8")[:240]
+        except Exception:
+            pass
+        return {"ok": False, "skipped": False, "http_status": he.code, "error": f"Dodo HTTP {he.code}: {err_txt}"}
+    except Exception as ex:
+        return {"ok": False, "skipped": False, "http_status": 0, "error": f"Dodo lookup error: {ex}"}
+
+
+def set_dodo_subscription_auto_renew(dodo_sub_id: str, auto_renew: bool) -> dict:
+    """
+    Reversibly disables (cancel_at_next_billing_date=True) or resumes (cancel_at_next_billing_date=False)
+    auto-renewal at Dodo Payments. Never silently fakes success on permanent gateway cancellation.
+    """
+    clean_id = str(dodo_sub_id or "").strip()
+    if not clean_id or clean_id.startswith("local_"):
+        return {
+            "ok": True,
+            "gateway_called": False,
+            "gateway_status": "local",
+            "permanent": False,
+            "error": "",
+        }
+    dodo_api_key, dodo_base = _get_dodo_api_config()
+    if not dodo_api_key:
+        return {
+            "ok": False,
+            "gateway_called": False,
+            "gateway_status": "unconfigured",
+            "permanent": False,
+            "error": "Payment gateway API key is not configured on the server.",
+        }
+    headers = {
+        "Authorization": f"Bearer {dodo_api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    desired_cancel_next = not bool(auto_renew)
+    patch_url = f"{dodo_base}/subscriptions/{urllib.parse.quote(clean_id)}"
+    payload = json.dumps({"cancel_at_next_billing_date": desired_cancel_next}).encode("utf-8")
+    req_patch = urllib.request.Request(patch_url, data=payload, headers=headers, method="PATCH")
+    try:
+        with urllib.request.urlopen(req_patch, timeout=12) as resp:
+            raw = resp.read().decode("utf-8") if resp else "{}"
+            data = json.loads(raw) if raw else {}
+            gw_st = str(data.get("status") or ("active" if auto_renew else "active")).strip().lower()
+            if auto_renew and gw_st in ("cancelled", "canceled", "expired", "failed"):
+                return {
+                    "ok": False,
+                    "gateway_called": True,
+                    "gateway_status": gw_st,
+                    "permanent": True,
+                    "error": f"Subscription status at payment gateway is '{gw_st}' and cannot be resumed.",
+                }
+            return {
+                "ok": True,
+                "gateway_called": True,
+                "gateway_status": gw_st,
+                "permanent": False,
+                "error": "",
+                "data": data,
+            }
+    except urllib.error.HTTPError as he:
+        err_txt = ""
+        try:
+            err_txt = he.read().decode("utf-8")[:240]
+        except Exception:
+            pass
+        # If disabling and PATCH endpoint isn't supported, fall back once to /cancel with cancel_at_period_end
+        if (not auto_renew) and he.code in (404, 405):
+            try:
+                c_url = f"{dodo_base}/subscriptions/{urllib.parse.quote(clean_id)}/cancel"
+                c_req = urllib.request.Request(
+                    c_url,
+                    data=json.dumps({"cancel_at_period_end": True}).encode("utf-8"),
+                    headers=headers,
+                    method="POST",
+                )
+                with urllib.request.urlopen(c_req, timeout=12) as c_resp:
+                    if c_resp.status in (200, 201, 204):
+                        return {"ok": True, "gateway_called": True, "gateway_status": "cancel_at_period_end", "permanent": False, "error": ""}
+            except Exception:
+                pass
+        # If disabling and gateway says already cancelled/expired, treat as idempotent mirror
+        if (not auto_renew) and he.code in (400, 409, 422) and any(k in err_txt.lower() for k in ("already cancel", "cancelled", "canceled", "expired")):
+            return {"ok": True, "gateway_called": True, "gateway_status": "cancelled", "permanent": True, "error": ""}
+        # If enabling and gateway rejects because permanently canceled/terminated
+        is_perm = bool(auto_renew) and he.code in (400, 404, 409, 422)
+        return {
+            "ok": False,
+            "gateway_called": True,
+            "gateway_status": "error",
+            "permanent": is_perm,
+            "error": err_txt or f"Gateway HTTP {he.code}",
+        }
+    except Exception as ex:
+        print(f"[DODO AUTO-RENEW API ERROR] sub={clean_id} target={auto_renew}: {ex}", flush=True)
+        return {
+            "ok": False,
+            "gateway_called": True,
+            "gateway_status": "error",
+            "permanent": False,
+            "error": f"Payment gateway unreachable: {ex}",
+        }
+
+
 def cancel_dodo_gateway_subscription(dodo_sub_id: str) -> bool:
-    if not DODO_API_KEY or not dodo_sub_id or dodo_sub_id.startswith("local_"):
+    """Backward-compatible wrapper returning True if gateway auto-renewal was paused/canceled."""
+    res = set_dodo_subscription_auto_renew(dodo_sub_id, False)
+    return bool(res.get("ok"))
+
+
+def _send_subscription_lifecycle_email(to_email: str, kind: str, plan_name: str, ends_at_str: str, amount: float = 0.0) -> bool:
+    clean_to = str(to_email or "").strip().lower()
+    if not clean_to or "@" not in clean_to:
+        return False
+    base = (os.getenv("BASE_URL", "https://zephyr-drive.onrender.com") or "https://zephyr-drive.onrender.com").rstrip("/")
+    safe_plan = _esc_html(plan_name or "Zephyr Plan")
+    safe_date = _esc_html(ends_at_str or "")
+    if kind == "renewed":
+        subj = f"Subscription Renewed — {plan_name}"
+        heading = "Your Subscription Has Renewed"
+        badge_bg, badge_txt = "#ecfdf5", "#047857"
+        badge_lbl = "RENEWED"
+        body = (
+            f"Your <strong>{safe_plan}</strong> subscription has renewed successfully "
+            f"(${float(amount or 0):.2f} USD). Your next renewal / period end date is <strong>{safe_date}</strong>."
+        )
+    elif kind == "payment_failed_expired":
+        subj = f"Action Required: {plan_name} Expired / Renewal Failed"
+        heading = "Subscription Renewal Failed"
+        badge_bg, badge_txt = "#fef2f2", "#b91c1c"
+        badge_lbl = "PAYMENT FAILED"
+        body = (
+            f"We could not confirm renewal for your <strong>{safe_plan}</strong> plan, so it has been marked expired "
+            f"(period ended <strong>{safe_date}</strong>). Your existing vault files remain safe during the retention grace period—"
+            f"visit your dashboard to renew anytime and keep full storage capacity."
+        )
+    else:
+        subj = f"Plan Expired — {plan_name}"
+        heading = "Your Subscription Has Ended"
+        badge_bg, badge_txt = "#fffbeb", "#92400e"
+        badge_lbl = "EXPIRED"
+        body = (
+            f"Your <strong>{safe_plan}</strong> subscription ended on <strong>{safe_date}</strong> because auto-renewal was turned off. "
+            f"Your files are protected during the retention grace period. You can restart a plan anytime from your dashboard."
+        )
+    html_body = f"""<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#f6f5ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden;">
+    <div style="background:#0e0b2b;padding:20px 24px;color:#ffffff;">
+      <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:{badge_bg};color:{badge_txt};font-size:10px;font-weight:800;letter-spacing:0.06em;">{badge_lbl}</span>
+      <h1 style="margin:10px 0 0;font-size:19px;font-weight:900;color:#ffffff;">{heading}</h1>
+    </div>
+    <div style="padding:22px 24px;font-size:13.5px;color:#334155;line-height:1.6;">
+      <p style="margin:0 0 18px;">{body}</p>
+      <div style="text-align:center;">
+        <a href="{base}/dashboard" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:800;font-size:13px;padding:12px 24px;border-radius:10px;">Manage Subscription &rarr;</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+    try:
+        return bool(_send_brevo_email_raw(clean_to, subj, html_body, sender_name="Zephyr Billing"))
+    except Exception as ex:
+        print(f"[SUB LIFECYCLE EMAIL NOTICE] kind={kind} to={clean_to}: {ex}", flush=True)
         return False
 
-    is_test = "test" in DODO_WEBHOOK_SECRET.lower() or DODO_API_KEY.startswith("test_")
-    base_url = "https://test.dodopayments.com" if is_test else "https://live.dodopayments.com"
-    headers = {"Authorization": f"Bearer {DODO_API_KEY}", "Content-Type": "application/json"}
 
-    try:
-        url = f"{base_url}/subscriptions/{dodo_sub_id}/cancel"
-        req = urllib.request.Request(url, data=json.dumps({"cancel_at_period_end": True}).encode(), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status in (200, 201, 204)
-    except Exception:
+def reconcile_subscription_record(
+    cursor,
+    conn,
+    sub: dict,
+    now: Optional[datetime] = None,
+    *,
+    gateway_fetcher=None,
+    email_sender=None,
+    grace_hours: int = _RENEWAL_SETTLEMENT_GRACE_HOURS,
+) -> dict:
+    """
+    Single shared reconciliation helper used by BOTH Sync Billing (per user) and the Cronjob (all users).
+    Never falsely expires an active user on gateway timeout/5xx.
+    """
+    now_dt = now or datetime.utcnow()
+    sub_id = sub.get("id")
+    uid = str(sub.get("user_id") or "")
+    dodo_sub_id = str(sub.get("dodo_subscription_id") or "").strip()
+    is_real_gw = bool(dodo_sub_id and not dodo_sub_id.startswith("local_"))
+    tier_key = str(sub.get("tier") or "free").lower()
+    plan_name = _SUB_TIER_NAMES.get(tier_key, tier_key.capitalize())
+    price_val = float(sub.get("price") or 0.0)
+    end_dt = _to_naive_utc(sub.get("subscription_end_at"))
+    cur_status = str(sub.get("status") or "active").strip().lower()
+    raw_ar = sub.get("auto_renew")
+    cur_ar = True if raw_ar is None else bool(raw_ar)
+    expired_notified = sub.get("expired_notified_at")
+    user_email = str(sub.get("user_email") or "").strip().lower()
+    if not user_email and "@" in uid:
+        user_email = uid.lower()
+
+    fetch_fn = gateway_fetcher or fetch_dodo_subscription_live
+    send_fn = email_sender or _send_subscription_lifecycle_email
+
+    # Already finalized expired
+    if cur_status == "expired" and not is_real_gw:
+        return {"action": "unchanged", "sub_id": sub_id, "user_id": uid}
+
+    gw_res = fetch_fn(dodo_sub_id) if is_real_gw else {"ok": True, "skipped": True, "gateway_status": "local", "data": None}
+    gw_ok = bool(gw_res.get("ok"))
+    gw_data = gw_res.get("data") if isinstance(gw_res.get("data"), dict) else {}
+    gw_status = str(gw_res.get("gateway_status") or gw_data.get("status") or "").strip().lower()
+    gw_cancel_next = bool(gw_res.get("cancel_at_next_billing_date", gw_data.get("cancel_at_next_billing_date", False)))
+    gw_end_dt = _parse_dodo_end_dt(gw_data) if (gw_data and any(gw_data.get(k) for k in ("next_billing_date", "current_period_end", "expires_at", "subscription_end_at"))) else None
+
+    if is_real_gw and not gw_ok and not gw_res.get("skipped"):
+        # Gateway timeout / 5xx — NEVER falsely expire an active user
+        cursor.execute(
+            "UPDATE user_subscriptions SET last_synced_at = %s WHERE id = %s",
+            (now_dt, sub_id),
+        )
+        conn.commit()
+        return {"action": "gateway_error", "sub_id": sub_id, "user_id": uid, "error": gw_res.get("error", "")}
+
+    # Case C — Live gateway externally canceled while local auto_renew is still ON
+    if gw_ok and is_real_gw and cur_ar and (
+        gw_cancel_next or gw_status in ("cancelled", "canceled", "paused", "on_hold")
+    ):
+        if (end_dt is None or end_dt > now_dt) and gw_status not in ("expired", "failed"):
+            cursor.execute(
+                """
+                UPDATE user_subscriptions
+                SET auto_renew = FALSE,
+                    cancel_at_period_end = TRUE,
+                    gateway_status = %s,
+                    last_synced_at = %s
+                WHERE id = %s
+                """,
+                (gw_status or "cancelled", now_dt, sub_id),
+            )
+            conn.commit()
+            return {"action": "external_cancel", "sub_id": sub_id, "user_id": uid, "gateway_status": gw_status}
+
+    # Case C2 — Live gateway has a newer period end even before current end_dt
+    if gw_ok and is_real_gw and gw_status == "active" and gw_end_dt and (end_dt is None or gw_end_dt > (end_dt + timedelta(hours=12))):
+        cycle_key = f"{dodo_sub_id}:{gw_end_dt.strftime('%Y-%m-%d')}"
+        cursor.execute(
+            """
+            UPDATE user_subscriptions
+            SET status = 'active',
+                auto_renew = %s,
+                cancel_at_period_end = %s,
+                subscription_end_at = %s,
+                gateway_status = 'active',
+                last_synced_at = %s,
+                last_renewed_cycle_key = %s,
+                renewal_notified_at = %s
+            WHERE id = %s
+            """,
+            (not gw_cancel_next, gw_cancel_next, gw_end_dt, now_dt, cycle_key, now_dt, sub_id),
+        )
         try:
-            patch_url = f"{base_url}/subscriptions/{dodo_sub_id}"
-            req_patch = urllib.request.Request(patch_url, data=json.dumps({"status": "cancelled"}).encode(), headers=headers, method="PATCH")
-            with urllib.request.urlopen(req_patch, timeout=10) as resp2:
-                return resp2.status in (200, 204)
-        except Exception as e:
-            print(f"[DODO CANCEL API ERROR]: {e}", flush=True)
-            return False
+            cursor.execute(
+                """
+                INSERT INTO subscription_renewal_logs (subscription_id, user_id, dodo_subscription_id, cycle_key, amount, currency, period_end_at)
+                VALUES (%s, %s, %s, %s, %s, 'USD', %s)
+                ON CONFLICT (cycle_key) DO NOTHING
+                """,
+                (sub_id, uid, dodo_sub_id, cycle_key, price_val, gw_end_dt),
+            )
+        except Exception:
+            pass
+        conn.commit()
+        if end_dt is not None and end_dt <= now_dt and user_email:
+            send_fn(user_email, "renewed", plan_name, gw_end_dt.strftime("%Y-%m-%d"), price_val)
+        return {"action": "renewed", "sub_id": sub_id, "user_id": uid, "ends_at": str(gw_end_dt)[:19]}
+
+    # Past-end checks
+    if end_dt is not None and end_dt <= now_dt:
+        # Case A — auto_renew is OFF -> expire cleanly and notify once
+        if not cur_ar:
+            should_notify = expired_notified is None
+            cursor.execute(
+                """
+                UPDATE user_subscriptions
+                SET status = 'expired',
+                    auto_renew = FALSE,
+                    cancel_at_period_end = TRUE,
+                    gateway_status = COALESCE(%s, gateway_status),
+                    last_synced_at = %s,
+                    expired_notified_at = COALESCE(expired_notified_at, %s)
+                WHERE id = %s
+                """,
+                (gw_status or None, now_dt, now_dt if should_notify else None, sub_id),
+            )
+            conn.commit()
+            if should_notify and user_email:
+                send_fn(user_email, "expired", plan_name, end_dt.strftime("%Y-%m-%d"), price_val)
+            return {"action": "expired", "sub_id": sub_id, "user_id": uid, "notified": bool(should_notify and user_email)}
+
+        # Case B — auto_renew is ON -> check gateway renewal / failure / settlement grace window
+        past_grace = (now_dt - end_dt) > timedelta(hours=max(1, int(grace_hours)))
+        if gw_ok and is_real_gw and gw_status == "active" and (not past_grace):
+            # Gateway still ACTIVE and within settlement grace buffer while charge/webhook finishes
+            cursor.execute(
+                "UPDATE user_subscriptions SET gateway_status = 'active', last_synced_at = %s WHERE id = %s",
+                (now_dt, sub_id),
+            )
+            conn.commit()
+            return {"action": "grace_wait", "sub_id": sub_id, "user_id": uid}
+
+        # Failed / canceled / suspended / grace exceeded with no renewal -> expire once
+        should_notify = expired_notified is None
+        cursor.execute(
+            """
+            UPDATE user_subscriptions
+            SET status = 'expired',
+                auto_renew = FALSE,
+                cancel_at_period_end = TRUE,
+                gateway_status = COALESCE(%s, gateway_status),
+                last_synced_at = %s,
+                expired_notified_at = COALESCE(expired_notified_at, %s)
+            WHERE id = %s
+            """,
+            (gw_status or "expired", now_dt, now_dt if should_notify else None, sub_id),
+        )
+        conn.commit()
+        if should_notify and user_email:
+            send_fn(user_email, "payment_failed_expired", plan_name, end_dt.strftime("%Y-%m-%d"), price_val)
+        return {"action": "expired", "sub_id": sub_id, "user_id": uid, "notified": bool(should_notify and user_email)}
+
+    # Still active — refresh gateway_status / last_synced_at cleanly
+    if is_real_gw and gw_ok:
+        cursor.execute(
+            "UPDATE user_subscriptions SET gateway_status = %s, last_synced_at = %s WHERE id = %s",
+            (gw_status or "active", now_dt, sub_id),
+        )
+        conn.commit()
+    return {"action": "unchanged", "sub_id": sub_id, "user_id": uid}
+
+
+def reconcile_all_subscriptions(now: Optional[datetime] = None, gateway_fetcher=None, email_sender=None) -> dict:
+    """Reconciles every active/due subscription across all users and recalculates stacked vault GB + tier."""
+    now_dt = now or datetime.utcnow()
+    stats = {
+        "ok": True,
+        "checked": 0,
+        "renewed": 0,
+        "expired": 0,
+        "synced_external_cancels": 0,
+        "gateway_errors": 0,
+        "grace_waiting": 0,
+        "users_recalculated": 0,
+    }
+    affected_users = {}
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT us.id, us.user_id, us.tier, us.quota_bytes, us.price,
+                   us.auto_renew, us.subscription_end_at, us.dodo_subscription_id,
+                   COALESCE(NULLIF(us.status, ''), 'active') AS status,
+                   COALESCE(us.cancel_at_period_end, FALSE) AS cancel_at_period_end,
+                   us.gateway_status, us.last_synced_at, us.renewal_notified_at,
+                   us.expired_notified_at, u.email AS user_email
+            FROM user_subscriptions us
+            LEFT JOIN users u ON u.user_id::text = us.user_id::text OR LOWER(COALESCE(u.email, '')) = LOWER(us.user_id::text)
+            WHERE COALESCE(NULLIF(us.status, ''), 'active') <> 'expired'
+               OR (us.subscription_end_at IS NOT NULL AND us.subscription_end_at <= %s AND us.expired_notified_at IS NULL)
+            ORDER BY us.id ASC
+            """,
+            (now_dt,),
+        )
+        rows = [dict(r) for r in (cursor.fetchall() or [])]
+        for sub in rows:
+            stats["checked"] += 1
+            res = reconcile_subscription_record(
+                cursor,
+                conn,
+                sub,
+                now_dt,
+                gateway_fetcher=gateway_fetcher,
+                email_sender=email_sender,
+            )
+            act = res.get("action")
+            uid = str(sub.get("user_id") or "")
+            if act == "renewed":
+                stats["renewed"] += 1
+                if uid:
+                    affected_users[uid] = str(sub.get("user_email") or "")
+            elif act == "expired":
+                stats["expired"] += 1
+                if uid:
+                    affected_users[uid] = str(sub.get("user_email") or "")
+            elif act == "external_cancel":
+                stats["synced_external_cancels"] += 1
+                if uid:
+                    affected_users[uid] = str(sub.get("user_email") or "")
+            elif act == "gateway_error":
+                stats["gateway_errors"] += 1
+            elif act == "grace_wait":
+                stats["grace_waiting"] += 1
+
+        for uid, u_em in affected_users.items():
+            try:
+                _recalculate_user_entitlements_in_db(cursor, conn, uid, u_em)
+                stats["users_recalculated"] += 1
+            except Exception as rec_err:
+                conn.rollback()
+                print(f"[CRON RECALC WARN] uid={uid}: {rec_err}", flush=True)
+    finally:
+        conn.close()
+    return stats
+
+
+def _verify_cron_secret(request: Optional[Request], query_secret: str = "") -> bool:
+    allowed = set()
+    for env_name in ("MAINTENANCE_SECRET", "CRON_SECRET"):
+        val = os.getenv(env_name, "").strip()
+        if val:
+            allowed.add(val)
+    if not allowed:
+        allowed.add("zephyr_cron_secret")
+    elif not os.getenv("MAINTENANCE_SECRET", "").strip():
+        allowed.add("zephyr_cron_secret")
+
+    provided = str(query_secret or "").strip()
+    if request is not None:
+        if not provided:
+            provided = str(request.headers.get("x-cron-secret") or "").strip()
+        if not provided:
+            auth_h = str(request.headers.get("authorization") or "").strip()
+            if auth_h.lower().startswith("bearer "):
+                provided = auth_h[7:].strip()
+    return bool(provided and provided in allowed)
+
 
 @app.get("/api/user-subscriptions")
 def get_user_subscriptions(user_id: str):
@@ -1992,15 +2563,20 @@ def get_user_subscriptions(user_id: str):
             return {
                 "subscriptions": [],
                 "effective_gb": ent["effective_gb"],
+                "total_vault_gb": ent["effective_gb"],
                 "quota_bytes": ent["quota_bytes"],
                 "tier": ent["tier"],
+                "active_tier": ent["tier"],
             }
 
         ident_keys = _resolve_user_ident_keys(cursor, str(user.get("user_id") or user_id))
         cursor.execute(
             """
-            SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id, created_at 
-            FROM user_subscriptions 
+            SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id,
+                   COALESCE(NULLIF(status, ''), 'active') AS status,
+                   COALESCE(cancel_at_period_end, FALSE) AS cancel_at_period_end,
+                   gateway_status, last_synced_at, created_at
+            FROM user_subscriptions
             WHERE LOWER(user_id::text) = ANY(%s)
             ORDER BY created_at DESC
             """,
@@ -2016,22 +2592,25 @@ def get_user_subscriptions(user_id: str):
             remaining_gb = total_quota_gb
             if remaining_gb >= 200:
                 cursor.execute("""
-                    INSERT INTO user_subscriptions (user_id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id)
-                    VALUES (%s, 'pro', %s, 7.00, TRUE, %s, 'local_pro')
+                    INSERT INTO user_subscriptions (user_id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id, status)
+                    VALUES (%s, 'pro', %s, 7.00, TRUE, %s, 'local_pro', 'active')
                 """, (str(user.get("user_id") or user_id), 200 * 1024**3, sub_end))
                 remaining_gb -= 200
             while remaining_gb >= 15:
                 cursor.execute("""
-                    INSERT INTO user_subscriptions (user_id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id)
-                    VALUES (%s, 'micro', %s, 1.80, TRUE, %s, 'local_micro')
+                    INSERT INTO user_subscriptions (user_id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id, status)
+                    VALUES (%s, 'micro', %s, 1.80, TRUE, %s, 'local_micro', 'active')
                 """, (str(user.get("user_id") or user_id), 15 * 1024**3, sub_end))
                 remaining_gb -= 15
             conn.commit()
 
             cursor.execute(
                 """
-                SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id, created_at 
-                FROM user_subscriptions 
+                SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id,
+                       COALESCE(NULLIF(status, ''), 'active') AS status,
+                       COALESCE(cancel_at_period_end, FALSE) AS cancel_at_period_end,
+                       gateway_status, last_synced_at, created_at
+                FROM user_subscriptions
                 WHERE LOWER(user_id::text) = ANY(%s)
                 ORDER BY created_at DESC
                 """,
@@ -2041,83 +2620,159 @@ def get_user_subscriptions(user_id: str):
     finally:
         conn.close()
 
-    tier_names = {
-        "free": "Free Starter",
-        "micro": "Zephyr Micro",
-        "lite": "Zephyr Lite",
-        "essential": "Zephyr Essential",
-        "plus": "Zephyr Plus",
-        "creator": "Zephyr Creator",
-        "pro": "Zephyr Pro"
-    }
-
-    formatted = []
-    for s in subs:
-        end_dt = s["subscription_end_at"]
-        active = is_sub_active(end_dt)
-        t = str(s["tier"] or "free").lower()
-        gb_val = round((s["quota_bytes"] or 0) / (1024**3))
-        formatted.append({
-            "id": s["id"],
-            "tier": t,
-            "name": tier_names.get(t, t.capitalize()),
-            "gb": gb_val,
-            "price": float(s["price"] or 0.0),
-            "auto_renew": (s["auto_renew"] if s.get("auto_renew") is not None else True) if active else False,
-            "is_active": active,
-            "subscription_end_at": str(end_dt)[:19] if end_dt else "Active"
-        })
-
+    formatted = [_serialize_subscription_row(dict(s)) for s in subs]
     plan_obj = serialize_entitlements_payload(compute_user_entitlements(dict(user), subs))
     return {
         "subscriptions": formatted,
         "effective_gb": plan_obj["effective_gb"],
+        "total_vault_gb": plan_obj["effective_gb"],
         "quota_bytes": plan_obj["quota_bytes"],
         "tier": plan_obj["tier"],
+        "active_tier": plan_obj["tier"],
         "features": plan_obj["features"],
         "limits": plan_obj["limits"],
         "plan": plan_obj,
         "entitlements": plan_obj,
     }
 
+
 @app.post("/api/user-subscriptions/toggle-auto-renew")
-async def toggle_auto_renew(req: ToggleAutoRenewRequest):
+async def toggle_auto_renew(req: ToggleAutoRenewRequest, request: Request):
+    # Authenticate caller and verify ownership across UUID/email aliases
+    auth_user = None
+    try:
+        auth_user = _resolve_authenticated_store_user(request, req.user_id)
+    except HTTPException:
+        # Reject unauthenticated calls if no verified user can be resolved
+        raise HTTPException(status_code=401, detail="Authentication required to update subscription auto-renewal.")
+
+    caller_uid = str((auth_user or {}).get("user_id") or req.user_id or "").strip()
+    now_dt = datetime.utcnow()
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, tier, dodo_subscription_id, subscription_end_at 
-        FROM user_subscriptions 
-        WHERE id = %s AND user_id = %s
-    """, (req.subscription_id, req.user_id))
-    sub = cursor.fetchone()
+    try:
+        cursor = conn.cursor()
+        ident_keys = _resolve_user_ident_keys(cursor, caller_uid)
+        req_low = str(req.user_id or "").strip().lower()
+        if req_low and req_low not in ident_keys:
+            # Caller attempted to toggle a different user_id
+            raise HTTPException(status_code=403, detail="You do not have permission to modify this subscription.")
 
-    if not sub:
+        cursor.execute(
+            """
+            SELECT id, user_id, tier, quota_bytes, price, auto_renew, subscription_end_at,
+                   dodo_subscription_id,
+                   COALESCE(NULLIF(status, ''), 'active') AS status,
+                   COALESCE(cancel_at_period_end, FALSE) AS cancel_at_period_end,
+                   gateway_status, last_synced_at
+            FROM user_subscriptions
+            WHERE id = %s AND LOWER(user_id::text) = ANY(%s)
+            LIMIT 1
+            """,
+            (req.subscription_id, ident_keys),
+        )
+        sub_row = cursor.fetchone()
+        if not sub_row:
+            raise HTTPException(status_code=404, detail="Subscription record not found.")
+
+        sub = dict(sub_row)
+        end_dt = _to_naive_utc(sub.get("subscription_end_at"))
+        is_expired = (str(sub.get("status") or "").lower() == "expired") or (end_dt is not None and end_dt <= now_dt)
+        if is_expired:
+            raise HTTPException(
+                status_code=400,
+                detail="This subscription has expired. Please start a new plan instead.",
+            )
+
+        desired_ar = bool(req.auto_renew)
+        current_ar = True if sub.get("auto_renew") is None else bool(sub.get("auto_renew"))
+        current_cap = bool(sub.get("cancel_at_period_end", False))
+
+        # Idempotent short-circuit if already in requested state
+        if current_ar == desired_ar and current_cap == (not desired_ar):
+            recalc = _recalculate_user_entitlements_in_db(cursor, conn, str(sub["user_id"]), str((auth_user or {}).get("email") or ""))
+            ent = recalc["ent"]
+            ser_sub = _serialize_subscription_row(sub)
+            end_str = str(end_dt)[:10] if end_dt else ""
+            del_str = (end_dt + timedelta(days=5)).strftime("%Y-%m-%d") if end_dt else ""
+            return {
+                "status": "success",
+                "ok": True,
+                "idempotent": True,
+                "auto_renew": ser_sub["auto_renew"],
+                "cancel_at_period_end": ser_sub["cancel_at_period_end"],
+                "gateway_status": ser_sub["gateway_status"],
+                "ends_at": end_str,
+                "delete_date": del_str,
+                "subscription": ser_sub,
+                "total_vault_gb": ent["effective_gb"],
+                "effective_gb": ent["effective_gb"],
+                "quota_bytes": ent["quota_bytes"],
+                "active_tier": ent["tier"],
+                "tier": ent["tier"],
+            }
+
+        # Call payment gateway BEFORE mutating DB
+        dodo_sub_id = str(sub.get("dodo_subscription_id") or "").strip()
+        gw_res = await asyncio.to_thread(set_dodo_subscription_auto_renew, dodo_sub_id, desired_ar)
+        if not gw_res.get("ok"):
+            end_lbl = end_dt.strftime("%Y-%m-%d") if end_dt else "period end"
+            if desired_ar and gw_res.get("permanent"):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"This subscription can no longer be auto-resumed because it was permanently canceled at the payment gateway. Your access continues until {end_lbl}. Please renew manually to start a new plan.",
+                )
+            raise HTTPException(
+                status_code=502,
+                detail=f"Could not update auto-renewal at the payment gateway: {gw_res.get('error') or 'Try again in a moment.'}",
+            )
+
+        gw_status_out = str(gw_res.get("gateway_status") or sub.get("gateway_status") or ("active" if desired_ar else "cancel_at_period_end"))
+        cursor.execute(
+            """
+            UPDATE user_subscriptions
+            SET status = 'active',
+                auto_renew = %s,
+                cancel_at_period_end = %s,
+                gateway_status = %s,
+                last_synced_at = %s
+            WHERE id = %s AND LOWER(user_id::text) = ANY(%s)
+            RETURNING id, user_id, tier, quota_bytes, price, auto_renew, subscription_end_at,
+                      dodo_subscription_id, status, cancel_at_period_end, gateway_status, last_synced_at
+            """,
+            (desired_ar, not desired_ar, gw_status_out, now_dt, req.subscription_id, ident_keys),
+        )
+        updated_sub = dict(cursor.fetchone() or sub)
+        conn.commit()
+
+        recalc = _recalculate_user_entitlements_in_db(cursor, conn, str(updated_sub["user_id"]), str((auth_user or {}).get("email") or ""))
+        ent = recalc["ent"]
+        ser_sub = _serialize_subscription_row(updated_sub)
+        end_date_str = str(end_dt)[:10] if end_dt else ""
+        delete_date = (end_dt + timedelta(days=5)).strftime("%Y-%m-%d") if end_dt else ""
+        return {
+            "status": "success",
+            "ok": True,
+            "idempotent": False,
+            "auto_renew": ser_sub["auto_renew"],
+            "cancel_at_period_end": ser_sub["cancel_at_period_end"],
+            "gateway_status": ser_sub["gateway_status"],
+            "ends_at": end_date_str,
+            "delete_date": delete_date,
+            "subscription": ser_sub,
+            "total_vault_gb": ent["effective_gb"],
+            "effective_gb": ent["effective_gb"],
+            "quota_bytes": ent["quota_bytes"],
+            "active_tier": ent["tier"],
+            "tier": ent["tier"],
+        }
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as ex:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update auto-renewal: {ex}")
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Subscription record not found.")
-
-    dodo_sub_id = sub.get("dodo_subscription_id")
-    if not req.auto_renew and dodo_sub_id:
-        cancel_dodo_gateway_subscription(dodo_sub_id)
-
-    cursor.execute("""
-        UPDATE user_subscriptions 
-        SET auto_renew = %s 
-        WHERE id = %s AND user_id = %s
-    """, (req.auto_renew, req.subscription_id, req.user_id))
-    conn.commit()
-    conn.close()
-    invalidate_user_dashboard([req.user_id])
-
-    end_dt = sub.get("subscription_end_at") or (datetime.utcnow() + timedelta(days=30))
-    end_date_str = str(end_dt)[:10]
-    delete_date = (end_dt + timedelta(days=5)).strftime("%Y-%m-%d")
-
-    return {
-        "status": "success",
-        "auto_renew": req.auto_renew,
-        "ends_at": end_date_str,
-        "delete_date": delete_date
-    }
 
 @app.get("/api/clean-duplicates")
 async def clean_duplicates(user_id: str):
@@ -5621,7 +6276,7 @@ async def get_drive_quota(response: Response, user_id: str, refresh: Optional[st
 
             ident_keys = _resolve_user_ident_keys(cursor, str(user.get("user_id") or uid))
             cursor.execute(
-                "SELECT tier, quota_bytes, price, subscription_end_at FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
+                "SELECT tier, quota_bytes, price, subscription_end_at, status FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
                 (ident_keys,),
             )
             sub_rows = cursor.fetchall() or []
@@ -5776,7 +6431,7 @@ async def upload_drive_file(request: Request, filename: str, user_id: str):
         used = user.get("storage_used_bytes") or 0
         ident_keys = _resolve_user_ident_keys(cursor, user_id)
         cursor.execute(
-            "SELECT tier, quota_bytes, price, subscription_end_at FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
+            "SELECT tier, quota_bytes, price, subscription_end_at, status FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
             (ident_keys,),
         )
         sub_rows = cursor.fetchall() or []
@@ -5891,7 +6546,7 @@ def _check_vault_quota_for_upload(conn, user_id: str, file_size: int):
         used = int(user.get("storage_used_bytes") or 0)
         ident_keys = _resolve_user_ident_keys(cursor, user_id)
         cursor.execute(
-            "SELECT tier, quota_bytes, price, subscription_end_at FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
+            "SELECT tier, quota_bytes, price, subscription_end_at, status FROM user_subscriptions WHERE LOWER(user_id::text) = ANY(%s)",
             (ident_keys,),
         )
         sub_rows = cursor.fetchall() or []
@@ -6640,11 +7295,18 @@ async def calculate_prorated_upgrade(payload: UpgradeQuoteRequest):
     }
 
 # ----------------- 20-Day Grace Period Automated Cleaner -----------------
+@app.api_route("/api/cron/reconcile-subscriptions", methods=["GET", "POST"])
+async def cron_reconcile_subscriptions(request: Request, secret: str = ""):
+    if not _verify_cron_secret(request, secret):
+        raise HTTPException(status_code=401, detail="Unauthorized cron invocation.")
+    return await asyncio.to_thread(reconcile_all_subscriptions)
+
+
 @app.post("/api/maintenance/prune-expired-vaults")
-async def prune_expired_vaults(secret: str = ""):
-    maintenance_key = os.getenv("MAINTENANCE_SECRET", "zephyr_cron_secret").strip()
-    if secret != maintenance_key:
+async def prune_expired_vaults(request: Request, secret: str = ""):
+    if not _verify_cron_secret(request, secret):
         raise HTTPException(status_code=401, detail="Unauthorized maintenance invocation.")
+    recon_stats = await asyncio.to_thread(reconcile_all_subscriptions)
 
     conn = get_db()
     cursor = conn.cursor()
@@ -6691,7 +7353,7 @@ async def prune_expired_vaults(secret: str = ""):
         conn.commit()
 
     conn.close()
-    return {"status": "success", "processed_users": len(over_limit_users), "files_pruned": pruned_count}
+    return {**recon_stats, "status": "success", "processed_users": len(over_limit_users), "files_pruned": pruned_count}
 
 @app.get("/api/user-profile")
 async def get_user_profile(user_id: str):
@@ -6884,6 +7546,10 @@ def upsert_dodo_subscription_for_user(
         )
         existing_row = cursor.fetchone()
 
+    row_status_val = "active" if (is_active and sub_end > datetime.utcnow()) else "expired"
+    cap_val = bool(cancel_at_next) if is_active else True
+    gw_status_val = sub_status or ("active" if is_active else "cancelled")
+    now_sync = datetime.utcnow()
     if existing_row:
         cursor.execute(
             """
@@ -6893,6 +7559,10 @@ def upsert_dodo_subscription_for_user(
                 quota_bytes = %s,
                 price = %s,
                 auto_renew = %s,
+                cancel_at_period_end = %s,
+                status = %s,
+                gateway_status = %s,
+                last_synced_at = %s,
                 subscription_end_at = %s
             WHERE id = %s
             """,
@@ -6902,6 +7572,10 @@ def upsert_dodo_subscription_for_user(
                 target_quota,
                 target_price,
                 auto_renew,
+                cap_val,
+                row_status_val,
+                gw_status_val,
+                now_sync,
                 sub_end,
                 existing_row["id"],
             ),
@@ -6911,9 +7585,10 @@ def upsert_dodo_subscription_for_user(
             """
             INSERT INTO user_subscriptions (
                 user_id, tier, quota_bytes, price,
-                auto_renew, subscription_end_at, dodo_subscription_id
+                auto_renew, cancel_at_period_end, status, gateway_status, last_synced_at,
+                subscription_end_at, dodo_subscription_id
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 canonical_uid,
@@ -6921,6 +7596,10 @@ def upsert_dodo_subscription_for_user(
                 target_quota,
                 target_price,
                 auto_renew,
+                cap_val,
+                row_status_val,
+                gw_status_val,
+                now_sync,
                 sub_end,
                 dodo_sub_id or None,
             ),
@@ -10072,6 +10751,42 @@ async def sync_dodo_subscriptions(request: Request):
         finally:
             conn.close()
 
+    # Run shared reconcile_subscription_record across all DB subscriptions for this user (expires past-due, mirrors external cancels, refreshes gateway status)
+    reconciled_stats = {"renewed": 0, "expired": 0, "external_cancel": 0, "gateway_errors": 0}
+    try:
+        conn_r = get_db()
+        try:
+            cur_r = conn_r.cursor()
+            ident_keys_r = _resolve_user_ident_keys(cur_r, canonical_uid)
+            if user_email and user_email not in ident_keys_r:
+                ident_keys_r.append(user_email)
+            cur_r.execute(
+                """
+                SELECT id, user_id, tier, quota_bytes, price, auto_renew, subscription_end_at,
+                       dodo_subscription_id, COALESCE(NULLIF(status, ''), 'active') AS status,
+                       COALESCE(cancel_at_period_end, FALSE) AS cancel_at_period_end,
+                       gateway_status, last_synced_at, expired_notified_at
+                FROM user_subscriptions
+                WHERE LOWER(user_id::text) = ANY(%s)
+                """,
+                (ident_keys_r,),
+            )
+            now_r = datetime.utcnow()
+            for r_sub in (cur_r.fetchall() or []):
+                r_dict = dict(r_sub)
+                r_dict["user_email"] = user_email
+                out_r = await asyncio.to_thread(reconcile_subscription_record, cur_r, conn_r, r_dict, now_r)
+                act_r = out_r.get("action")
+                if act_r in reconciled_stats:
+                    reconciled_stats[act_r] += 1
+                elif act_r == "gateway_error":
+                    reconciled_stats["gateway_errors"] += 1
+            _recalculate_user_entitlements_in_db(cur_r, conn_r, canonical_uid, user_email)
+        finally:
+            conn_r.close()
+    except Exception as rec_err:
+        print(f"[DODO SYNC RECONCILE WARN]: {rec_err}", flush=True)
+
     try:
         invalidate_user_dashboard([canonical_uid, user_email])
     except Exception:
@@ -10082,6 +10797,7 @@ async def sync_dodo_subscriptions(request: Request):
         "synced": synced_count,
         "synced_count": synced_count,
         "checked": len(dodo_subs),
+        "reconciled": reconciled_stats,
         "skipped": False,
         **subs_payload,
     }
@@ -18099,7 +18815,10 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
         # Query 2: All subscriptions (reused for quota, user_subscriptions, AND storage_alert!)
         cursor.execute(
             """
-            SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id, created_at
+            SELECT id, tier, quota_bytes, price, auto_renew, subscription_end_at, dodo_subscription_id,
+                   COALESCE(NULLIF(status, ''), 'active') AS status,
+                   COALESCE(cancel_at_period_end, FALSE) AS cancel_at_period_end,
+                   gateway_status, last_synced_at, created_at
             FROM user_subscriptions
             WHERE LOWER(user_id::text) = ANY(%s)
             ORDER BY created_at DESC
@@ -18196,12 +18915,7 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
                     expired_grace.append(end_naive)
             except Exception:
                 pass
-        formatted_subs.append({
-            "id": s.get("id"), "tier": t, "name": tier_names.get(t, t.capitalize()),
-            "gb": round(qb / (1024**3)), "price": float(s.get("price") or 0.0),
-            "auto_renew": (s.get("auto_renew") if s.get("auto_renew") is not None else True) if active else False,
-            "is_active": active, "subscription_end_at": str(end_dt)[:19] if end_dt else "Active",
-        })
+        formatted_subs.append(_serialize_subscription_row(s))
 
     files_out = [
         {
