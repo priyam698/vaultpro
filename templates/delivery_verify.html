@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Order Delivery Verification — {{ store_name or 'Zephyr Store' }}</title>
+  <link rel="icon" href="/static/icon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/style.css?v=perf13">
+  <style>
+    body.light-theme {
+      background: #f6f5ff;
+      color: #0e0b2b;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .dv-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 20px 50px -24px rgba(14, 11, 43, 0.22);
+    }
+    .dv-issue-option {
+      border: 1.5px solid #e2e8f0;
+      background: #f8fafc;
+      color: #0f172a;
+      transition: all 0.16s ease;
+    }
+    .dv-issue-option:has(input:checked) {
+      border-color: #4f46e5;
+      background: #eef2ff;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .keep-white { color: #ffffff !important; }
+  </style>
+</head>
+<body class="light-theme min-h-screen flex flex-col">
+  {% include '_aurora_bg.html' %}
+
+  <header class="day-dark-nav relative z-20 border-b border-white/10">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img src="/static/icon-192.png" alt="Zephyr" class="w-8 h-8 object-contain shrink-0">
+        <div class="min-w-0">
+          <div class="text-sm font-extrabold text-white truncate">{{ store_name or 'Zephyr Store' }}</div>
+          <div class="text-[11px] text-indigo-200 font-medium">Order Delivery Verification</div>
+        </div>
+      </div>
+      {% if order_id %}
+      <span class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-white/10 border border-white/15 text-indigo-100 shrink-0">
+        Order #{{ order_id }}
+      </span>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
+    <div class="dv-card rounded-3xl w-full max-w-xl p-6 sm:p-8 space-y-6">
+
+      {% if mode == 'not_found' %}
+      <div class="text-center space-y-4 py-4">
+        <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-3xl" style="background:#fef2f2;border:1px solid #fecaca;">🔗</div>
+        <h1 class="text-2xl font-black" style="color:#0f172a;">Verification Link Not Found</h1>
+        <p class="text-sm leading-relaxed" style="color:#475569;">
+          This delivery verification link is invalid or has expired. Please check your latest order email or contact the store owner directly.
+        </p>
+        <a href="/" class="keep-white inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-xs font-bold" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);">
+          Back to Zephyr
+        </a>
+      </div>
+
+      {% elif mode == 'confirmed' %}
+      <div class="text-center space-y-4 py-2">
+        <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-3xl" style="background:#ecfdf5;border:1px solid #86efac;">✅</div>
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wide" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">
+          Delivery Confirmed
+        </span>
+        <h1 class="text-2xl sm:text-3xl font-black" style="color:#0f172a;">Thank You for Confirming!</h1>
+        <p class="text-sm leading-relaxed" style="color:#475569;">
+          {% if already_confirmed %}
+          You already confirmed delivery of <strong>{{ product_title }}</strong> from <strong>{{ store_name }}</strong>.
+          {% else %}
+          We have recorded that your order <strong>{{ product_title }}</strong> from <strong>{{ store_name }}</strong> was delivered successfully, and we have notified the store owner.
+          {% endif %}
+        </p>
+        <div class="rounded-2xl p-4 text-left text-xs space-y-1.5" style="background:#f8fafc;border:1px solid #e2e8f0;color:#334155;">
+          <div class="flex justify-between gap-2"><span class="font-semibold" style="color:#64748b;">Order ID</span><span class="font-mono font-bold" style="color:#0f172a;">#{{ order_id }}</span></div>
+          <div class="flex justify-between gap-2"><span class="font-semibold" style="color:#64748b;">Product</span><span class="font-bold text-right" style="color:#0f172a;">{{ product_title }}</span></div>
+          {% if confirmed_at %}
+          <div class="flex justify-between gap-2"><span class="font-semibold" style="color:#64748b;">Confirmed At</span><span class="font-mono" style="color:#0f172a;">{{ confirmed_at }}</span></div>
+          {% endif %}
+        </div>
+        {% if registered_mobile %}
+        <div class="rounded-2xl p-4 text-xs" style="background:#eef2ff;border:1px solid #c7d2fe;color:#1e1b4b;">
+          <div class="font-bold uppercase tracking-wide text-[10px]" style="color:#4338ca;">For direct help, contact the store owner:</div>
+          <div class="font-black text-sm mt-1">{{ store_name }}</div>
+          <a href="tel:{{ registered_mobile | replace(' ', '') }}" class="inline-block mt-0.5 font-mono font-bold underline" style="color:#4338ca;">{{ registered_mobile }}</a>
+        </div>
+        {% endif %}
+      </div>
+
+      {% elif mode == 'issue_submitted' %}
+      <div class="text-center space-y-4 py-2">
+        <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-3xl" style="background:#fffbeb;border:1px solid #fde68a;">📩</div>
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wide" style="background:#fffbeb;color:#92400e;border:1px solid #fcd34d;">
+          Issue Report Sent
+        </span>
+        <h1 class="text-2xl font-black" style="color:#0f172a;">We've Received Your Report</h1>
+        <p class="text-sm leading-relaxed" style="color:#475569;">
+          Your delivery issue report for <strong>{{ product_title }}</strong> (Order <strong>#{{ order_id }}</strong>) has been sent to <strong>{{ store_name }}</strong> along with your remarks and any uploaded photos/videos. You will also receive an email acknowledgement shortly.
+        </p>
+        <div class="rounded-2xl p-4 text-left text-xs space-y-2" style="background:#f8fafc;border:1px solid #e2e8f0;color:#334155;">
+          <div><span class="font-bold" style="color:#64748b;">Reported Issue:</span> <strong style="color:#0f172a;">{{ issue_label }}</strong></div>
+          {% if issue_notes %}
+          <div><span class="font-bold" style="color:#64748b;">Your Remarks:</span> <div class="mt-1 whitespace-pre-wrap" style="color:#1e293b;">{{ issue_notes }}</div></div>
+          {% endif %}
+          {% if uploaded_media %}
+          <div>
+            <span class="font-bold" style="color:#64748b;">Attached Evidence ({{ uploaded_media|length }}):</span>
+            <ul class="mt-1 space-y-1">
+              {% for m in uploaded_media %}
+              <li><a href="{{ m.url }}" target="_blank" rel="noopener noreferrer" class="underline font-semibold" style="color:#4f46e5;">{{ m.filename or 'View attachment' }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+        </div>
+        {% if registered_mobile %}
+        <div class="rounded-2xl p-4 text-xs" style="background:#eef2ff;border:1px solid #c7d2fe;color:#1e1b4b;">
+          <div class="font-bold uppercase tracking-wide text-[10px]" style="color:#4338ca;">For direct help, contact the store owner:</div>
+          <div class="font-black text-sm mt-1">{{ store_name }}</div>
+          <a href="tel:{{ registered_mobile | replace(' ', '') }}" class="inline-block mt-0.5 font-mono font-bold underline" style="color:#4338ca;">{{ registered_mobile }}</a>
+        </div>
+        {% endif %}
+      </div>
+
+      {% else %}
+      <!-- mode == 'report_issue' -->
+      <div class="space-y-1.5">
+        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">
+          Report Delivery Issue
+        </span>
+        <h1 class="text-2xl font-black" style="color:#0f172a;">Tell Us What Happened</h1>
+        <p class="text-xs sm:text-sm leading-relaxed" style="color:#475569;">
+          Order <strong>#{{ order_id }}</strong> &bull; <strong>{{ product_title }}</strong> from <strong>{{ store_name }}</strong>
+        </p>
+      </div>
+
+      <form id="dvIssueForm" class="space-y-5">
+        <div class="space-y-2">
+          <label class="block text-xs font-extrabold uppercase tracking-wide" style="color:#334155;">Issue Type *</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="dv-issue-option flex items-start gap-2.5 rounded-2xl p-3 cursor-pointer">
+              <input type="radio" name="issue_type" value="not_delivered" class="mt-0.5 accent-indigo-600" {% if selected_issue == 'not_delivered' %}checked{% endif %}>
+              <span class="text-xs font-bold leading-snug">Order Not Delivered</span>
+            </label>
+            <label class="dv-issue-option flex items-start gap-2.5 rounded-2xl p-3 cursor-pointer">
+              <input type="radio" name="issue_type" value="wrong_order" class="mt-0.5 accent-indigo-600" {% if selected_issue == 'wrong_order' %}checked{% endif %}>
+              <span class="text-xs font-bold leading-snug">Wrong Order Received</span>
+            </label>
+            <label class="dv-issue-option flex items-start gap-2.5 rounded-2xl p-3 cursor-pointer">
+              <input type="radio" name="issue_type" value="delivery_misbehavior" class="mt-0.5 accent-indigo-600" {% if selected_issue == 'delivery_misbehavior' %}checked{% endif %}>
+              <span class="text-xs font-bold leading-snug">Misbehaving by Delivery Man</span>
+            </label>
+            <label class="dv-issue-option flex items-start gap-2.5 rounded-2xl p-3 cursor-pointer">
+              <input type="radio" name="issue_type" value="defective_product" class="mt-0.5 accent-indigo-600" {% if selected_issue == 'defective_product' %}checked{% endif %}>
+              <span class="text-xs font-bold leading-snug">Defective / Damaged Product</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="dvRemarks" class="block text-xs font-extrabold uppercase tracking-wide" style="color:#334155;">Remarks &amp; Details *</label>
+          <textarea id="dvRemarks" rows="4" maxlength="3000" required
+                    placeholder="Please describe the issue in detail (what arrived, packaging condition, time of delivery, etc.)..."
+                    class="w-full rounded-2xl px-4 py-3 text-sm focus:outline-none resize-y"
+                    style="background:#ffffff;border:1px solid #cbd5e1;color:#0f172a;"></textarea>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-xs font-extrabold uppercase tracking-wide" style="color:#334155;">Upload Photos, Videos or Documents (Optional)</label>
+          <label for="dvFileInput" class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition" style="border-color:#cbd5e1;background:#f8fafc;">
+            <span class="text-2xl mb-1">📎</span>
+            <span class="text-xs font-bold" style="color:#0f172a;">Tap to attach photos, videos, or PDFs</span>
+            <span class="text-[11px] mt-1" style="color:#64748b;">.jpg, .jpeg, .png, .webp, .mp4, .mov, .webm, .pdf &bull; Up to 50 MB per file</span>
+            <input id="dvFileInput" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm,.pdf,image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,application/pdf" class="hidden">
+          </label>
+          <div id="dvFileList" class="space-y-2"></div>
+        </div>
+
+        <div id="dvErrorBox" class="hidden rounded-xl px-4 py-3 text-xs font-semibold" style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;"></div>
+
+        <button type="submit" id="dvSubmitBtn" class="keep-white w-full py-3.5 rounded-2xl text-sm font-black cursor-pointer transition" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);">
+          Submit Delivery Issue Report
+        </button>
+
+        {% if registered_mobile %}
+        <div class="rounded-2xl p-3.5 text-center text-xs" style="background:#f8fafc;border:1px solid #e2e8f0;color:#475569;">
+          <strong style="color:#0f172a;">For direct help, contact the store owner:</strong>
+          {{ store_name }} &bull;
+          <a href="tel:{{ registered_mobile | replace(' ', '') }}" class="font-mono font-bold underline" style="color:#4338ca;">{{ registered_mobile }}</a>
+        </div>
+        {% endif %}
+      </form>
+
+      <script>
+      (function () {
+        var TOKEN = {{ token | tojson }};
+        var fileInput = document.getElementById('dvFileInput');
+        var fileListEl = document.getElementById('dvFileList');
+        var form = document.getElementById('dvIssueForm');
+        var submitBtn = document.getElementById('dvSubmitBtn');
+        var errBox = document.getElementById('dvErrorBox');
+        var uploadedItems = [];
+        var activeUploads = 0;
+
+        function showErr(msg) {
+          if (!errBox) return;
+          if (!msg) { errBox.classList.add('hidden'); errBox.textContent = ''; return; }
+          errBox.classList.remove('hidden');
+          errBox.textContent = msg;
+        }
+
+        function fmtSize(bytes) {
+          var b = Number(bytes || 0);
+          if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+          if (b >= 1024) return Math.round(b / 1024) + ' KB';
+          return b + ' B';
+        }
+
+        function escHtml(s) {
+          return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function renderFiles() {
+          if (!fileListEl) return;
+          if (!uploadedItems.length) { fileListEl.innerHTML = ''; return; }
+          fileListEl.innerHTML = uploadedItems.map(function (it, idx) {
+            var statusHtml = it.uploading
+              ? '<span style="color:#4f46e5;font-weight:700;">Uploading...</span>'
+              : (it.error
+                ? '<span style="color:#b91c1c;font-weight:700;">' + escHtml(it.error) + '</span>'
+                : '<span style="color:#047857;font-weight:700;">✓ Ready</span>');
+            return '<div class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs" style="background:#f8fafc;border:1px solid #e2e8f0;">'
+              + '<div class="min-w-0 truncate"><div class="font-bold truncate" style="color:#0f172a;">' + escHtml(it.filename) + '</div>'
+              + '<div class="text-[11px]" style="color:#64748b;">' + fmtSize(it.size_bytes) + ' &bull; ' + statusHtml + '</div></div>'
+              + '<button type="button" data-idx="' + idx + '" class="dv-rm-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer" style="background:#ffffff;border:1px solid #cbd5e1;color:#475569;">Remove</button>'
+              + '</div>';
+          }).join('');
+          Array.prototype.forEach.call(fileListEl.querySelectorAll('.dv-rm-btn'), function (b) {
+            b.addEventListener('click', function () {
+              var i = parseInt(b.getAttribute('data-idx'), 10);
+              if (!isNaN(i)) { uploadedItems.splice(i, 1); renderFiles(); }
+            });
+          });
+        }
+
+        function uploadOne(file) {
+          var rec = { filename: file.name, size_bytes: file.size, uploading: true, error: '', data: null };
+          uploadedItems.push(rec);
+          activeUploads += 1;
+          renderFiles();
+          var fd = new FormData();
+          fd.append('file', file);
+          fetch('/api/order/delivery-verify/' + encodeURIComponent(TOKEN) + '/upload-media', {
+            method: 'POST',
+            body: fd
+          })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (d) {
+              if (!res.ok) throw new Error(d.detail || 'Upload failed');
+              return d;
+            });
+          })
+          .then(function (d) {
+            rec.uploading = false;
+            rec.data = d;
+          })
+          .catch(function (err) {
+            rec.uploading = false;
+            rec.error = err.message || 'Upload failed';
+          })
+          .finally(function () {
+            activeUploads = Math.max(0, activeUploads - 1);
+            renderFiles();
+          });
+        }
+
+        if (fileInput) {
+          fileInput.addEventListener('change', function () {
+            showErr('');
+            var files = Array.prototype.slice.call(fileInput.files || []);
+            if (uploadedItems.length + files.length > 8) {
+              showErr('You can attach up to 8 files per report.');
+              return;
+            }
+            files.forEach(function (f) {
+              if (f.size > 50 * 1024 * 1024) {
+                showErr(f.name + ' exceeds the 50 MB per-file limit.');
+                return;
+              }
+              uploadOne(f);
+            });
+            fileInput.value = '';
+          });
+        }
+
+        if (form) {
+          form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            showErr('');
+            if (activeUploads > 0) {
+              showErr('Please wait for your files to finish uploading before submitting.');
+              return;
+            }
+            var checked = form.querySelector('input[name="issue_type"]:checked');
+            var issueType = checked ? checked.value : 'defective_product';
+            var remarks = (document.getElementById('dvRemarks').value || '').trim();
+            if (!remarks) {
+              showErr('Please enter your remarks describing the issue.');
+              return;
+            }
+            var mediaList = uploadedItems.filter(function (it) { return it.data && !it.error; }).map(function (it) { return it.data; });
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Sending Report...';
+            fetch('/api/order/delivery-verify/' + encodeURIComponent(TOKEN) + '/report-issue', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                issue_type: issueType,
+                notes: remarks,
+                media: mediaList
+              })
+            })
+            .then(function (res) {
+              return res.json().catch(function () { return {}; }).then(function (d) {
+                if (!res.ok) throw new Error(d.detail || 'Could not submit issue report.');
+                return d;
+              });
+            })
+            .then(function () {
+              window.location.href = '/order/delivery-verify/' + encodeURIComponent(TOKEN) + '?submitted=1';
+            })
+            .catch(function (err) {
+              showErr(err.message || 'Could not submit issue report.');
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Submit Delivery Issue Report';
+            });
+          });
+        }
+      })();
+      </script>
+      {% endif %}
+
+    </div>
+  </main>
+</body>
+</html>

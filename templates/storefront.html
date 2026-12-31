@@ -317,7 +317,8 @@
   <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
   <!-- Pro Creator Conversion Pixels (Server-Validated & XSS-Safe) -->
-  {% if pixels.ga4_measurement_id %}
+  {% set _ga4_id = (pixels.ga4_measurement_id or '') | upper %}
+  {% if _ga4_id and not _ga4_id.startswith(('G-TEST', 'G-XXXX', 'G-0000', 'G-1234', 'G-DEMO', 'G-SAMPLE', 'G-PLACEHOLDER', 'UA-TEST')) %}
   <script async src="https://www.googletagmanager.com/gtag/js?id={{ pixels.ga4_measurement_id | urlencode }}"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -449,7 +450,7 @@
     <div class="sf-hero-mesh" aria-hidden="true"></div>
 
     {% if store.banner_media_type == 'video' and store.banner_video_url %}
-      <video id="sfHeroVideo" src="{{ store.banner_video_url }}" autoplay muted loop playsinline preload="auto" {% if store.banner_url %}poster="{{ store.banner_url }}"{% endif %} class="sf-hero-media" onerror="this.style.display='none'; var img=document.getElementById('sfHeroFallbackImg'); if(img) img.classList.remove('hidden');"></video>
+      <video id="sfHeroVideo" data-src="{{ store.banner_video_url }}" muted loop playsinline preload="metadata" {% if store.banner_url %}poster="{{ store.banner_url }}"{% endif %} class="sf-hero-media" style="opacity:0;transition:opacity 0.45s ease;" onerror="this.style.display='none'; var img=document.getElementById('sfHeroFallbackImg'); if(img) img.classList.remove('hidden');"></video>
       {% if store.banner_url %}
       <img id="sfHeroFallbackImg" loading="lazy" decoding="async" src="{{ store.banner_url }}" alt="{{ store.display_name }} Banner" referrerpolicy="no-referrer" class="hidden sf-hero-media" onerror="this.style.display='none';">
       {% endif %}
@@ -980,19 +981,37 @@
         }
       });
 
-      // Smart unmuted autoplay attempt with instant muted fallback on NotAllowedError
-      (async function trySmartAutoplay() {
-        try {
-          vid.muted = false;
-          vid.volume = 1.0;
-          await vid.play();
-          syncMuteLabel();
-        } catch (err) {
-          vid.muted = true;
-          try { await vid.play(); } catch (_) {}
-          syncMuteLabel();
+      function revealHeroVideo() {
+        vid.style.opacity = '1';
+      }
+      vid.addEventListener('loadeddata', revealHeroVideo, { once: true });
+      vid.addEventListener('canplay', revealHeroVideo, { once: true });
+      if (vid.readyState >= 2) revealHeroVideo();
+
+      function startHeroVideoPlayback() {
+        var dataSrc = vid.getAttribute('data-src');
+        if (dataSrc && !vid.getAttribute('src')) {
+          vid.setAttribute('src', dataSrc);
         }
-      })();
+        (async function trySmartAutoplay() {
+          try {
+            vid.muted = false;
+            vid.volume = 1.0;
+            await vid.play();
+            revealHeroVideo();
+            syncMuteLabel();
+          } catch (err) {
+            vid.muted = true;
+            try { await vid.play(); revealHeroVideo(); } catch (_) {}
+            syncMuteLabel();
+          }
+        })();
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startHeroVideoPlayback, { once: true });
+      } else {
+        setTimeout(startHeroVideoPlayback, 0);
+      }
     })();
   </script>
 </body>

@@ -1090,6 +1090,11 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
         email = str(payload.get("email") or payload.get("affiliate_email") or "").strip().lower()[:255]
         raw_code = str(payload.get("code") or payload.get("ref_code") or "").strip()
         payout_method = str(payload.get("payout_method") or "").strip()[:60]
+        if payout_method.lower().replace("-", "_").replace(" ", "_") in ("bank_transfer", "bank"):
+            raise HTTPException(
+                status_code=400,
+                detail="Bank Transfer is no longer supported. Please choose UPI (India), PayPal (Global USD), or Other.",
+            )
         payout_details = str(payload.get("payout_details") or "").strip()[:240]
 
         if not name:
@@ -1211,6 +1216,15 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
                 90.0,
             )
             new_pm = str(payload.get("payout_method") if payload.get("payout_method") is not None else existing.get("payout_method") or "").strip()[:60]
+            old_pm = str(existing.get("payout_method") or "").strip()
+            if (
+                new_pm.lower().replace("-", "_").replace(" ", "_") in ("bank_transfer", "bank")
+                and new_pm.lower() != old_pm.lower()
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Bank Transfer is no longer supported. Please choose UPI, PayPal, or Other.",
+                )
             new_pd = str(payload.get("payout_details") if payload.get("payout_details") is not None else existing.get("payout_details") or "").strip()[:240]
 
             cur.execute(
@@ -1586,6 +1600,11 @@ def create_affiliates_router(deps: Dict[str, Any]) -> APIRouter:
         email = str(payload.get("email") or "").strip().lower()[:255]
         pref_code = _clean_aff_code(payload.get("preferred_code") or payload.get("code"))
         payout_method = str(payload.get("payout_method") or "").strip()[:60]
+        if payout_method.lower().replace("-", "_").replace(" ", "_") in ("bank_transfer", "bank"):
+            raise HTTPException(
+                status_code=400,
+                detail="Bank Transfer is no longer supported. Please choose UPI (India), PayPal (Global USD), or Other.",
+            )
         payout_details = str(payload.get("payout_details") or "").strip()[:240]
         base = _public_base_url(request)
 

@@ -9,6 +9,26 @@
   var sentFingerprints = new Set();
   var nativeFetch = window.fetch ? window.fetch.bind(window) : null;
 
+  var IGNORED_ANALYTICS_HOSTS = [
+    "google-analytics.com",
+    "analytics.google.com",
+    "googletagmanager.com",
+    "stats.g.doubleclick.net",
+    "connect.facebook.net",
+    "analytics.tiktok.com",
+    "bat.bing.com"
+  ];
+
+  function isIgnoredThirdPartyAnalytics(str) {
+    if (!str) return false;
+    var low = String(str).toLowerCase();
+    for (var i = 0; i < IGNORED_ANALYTICS_HOSTS.length; i++) {
+      if (low.indexOf(IGNORED_ANALYTICS_HOSTS[i]) !== -1) return true;
+    }
+    if (low.indexOf("/g/collect") !== -1 || low.indexOf("gtag/js") !== -1) return true;
+    return false;
+  }
+
   function scrubText(str) {
     if (!str) return "";
     return String(str)
@@ -93,9 +113,10 @@
   window.addEventListener("error", function (event) {
     if (!event) return;
     var target = event.target;
-    if (target && target !== window && (target.tagName === "SCRIPT" || target.tagName === "LINK")) {
+    if (target && target !== window && (target.tagName === "SCRIPT" || target.tagName === "LINK" || target.tagName === "IMG")) {
       var assetUrl = target.src || target.href || "";
-      if (assetUrl.indexOf(window.location.origin) === 0) {
+      if (isIgnoredThirdPartyAnalytics(assetUrl)) return;
+      if (target.tagName !== "IMG" && assetUrl.indexOf(window.location.origin) === 0) {
         sendReport({
           category: "broken_asset",
           endpoint: assetUrl,
@@ -107,6 +128,7 @@
     }
     var msg = event.message || "Uncaught script error";
     if (msg === "Script error." && !event.filename) return;
+    if (isIgnoredThirdPartyAnalytics(event.filename || "") || isIgnoredThirdPartyAnalytics(msg)) return;
     sendReport({
       category: "js_runtime_error",
       message: msg,
@@ -119,7 +141,8 @@
   window.addEventListener("unhandledrejection", function (event) {
     var reason = event && event.reason;
     var msg = (reason && (reason.message || String(reason))) || "Unhandled promise rejection";
-    if (msg.indexOf("AbortError") !== -1) return;
+    if (msg.indexOf("AbortError") !== -1 || msg.indexOf("ERR_ABORTED") !== -1) return;
+    if (isIgnoredThirdPartyAnalytics(msg) || isIgnoredThirdPartyAnalytics(reason && reason.stack)) return;
     sendReport({
       category: "js_unhandled_rejection",
       message: msg,
@@ -131,6 +154,9 @@
   if (nativeFetch) {
     window.fetch = function (input, init) {
       var urlStr = typeof input === "string" ? input : (input && input.url) || "";
+      if (isIgnoredThirdPartyAnalytics(urlStr)) {
+        return nativeFetch(input, init);
+      }
       var isSameOriginApi = false;
       try {
         var parsed = new URL(urlStr, window.location.origin);

@@ -3349,6 +3349,7 @@ body {
               </div>
               <div class="rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81;"><strong>Note:</strong> Uploaded videos will play automatically in a continuous loop on your storefront. For proper audio and smooth looping, upload an <code class="font-mono font-bold">.mp4</code> (H.264 video + AAC audio) or <code class="font-mono font-bold">.webm</code> file.</div>
               <p id="sfBannerVideoStatus" class="text-[11px] font-medium" style="color: #475569;">Supports direct .mp4 / .webm videos up to 200 MB. Automatically plays in a continuous loop with image poster fallback.</p>
+              <p class="text-[11px] italic" style="color: #64748b;">Tip: Keep looping hero videos under 15–20 MB (1080p MP4) for instant start on mobile &amp; desktop.</p>
             </div>
           </div>
           <div class="sm:col-span-2">
@@ -3723,7 +3724,6 @@ body {
                     <option value="">Payout Method (Optional)</option>
                     <option value="UPI">UPI</option>
                     <option value="PayPal">PayPal</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
                     <option value="Other">Other</option>
                   </select>
                   <input id="sfAffPayoutDetails" type="text" placeholder="Payout details (UPI ID / PayPal email)" class="rounded-xl px-3 py-2 focus:outline-none" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">
@@ -10042,9 +10042,31 @@ function renderStorefrontManager() {
       const dlAtLimit = dlMax > 0 && dlCount >= dlMax;
       const esignPill = o.esign_signed_at ? `<div class="text-[9px] font-bold text-emerald-600" title="Signed by ${sfEscape(o.esign_signer_name || 'Buyer')}">✓ Signed</div>` : '';
       const refPill = o.ref_code ? `<div class="text-[9px] font-mono text-indigo-600">ref: ${sfEscape(o.ref_code)}</div>` : '';
-      const resetBtn = (o.id && (o.status === 'paid' || o.status === 'completed'))
-        ? `<button type="button" onclick="resetBuyerDownloads(${Number(o.id)}, this)" class="px-2 py-0.5 rounded-md text-[9px] font-bold cursor-pointer transition" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;" title="Reset buyer download counter &amp; extend expiry">Reset DL</button>`
-        : '';
+      const isPaid = (o.status === 'paid' || o.status === 'completed' || o.status === 'unlocked');
+      const isPhys = !!o.is_physical;
+      const dStatus = String(o.delivery_status || 'pending');
+      let actionCellHtml = '';
+      if (isPhys && isPaid && o.id) {
+        let dBadge = '';
+        if (dStatus === 'confirmed_delivered') {
+          dBadge = `<div class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold" style="background:#ecfdf5;border:1px solid #86efac;color:#047857;">✓ Confirmed Delivered</div>`;
+        } else if (dStatus === 'issue_reported') {
+          const itLbl = sfEscape(String(o.delivery_issue_type || 'issue').replace(/_/g, ' '));
+          dBadge = `<div class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold" style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;" title="${sfEscape(o.delivery_issue_notes || '')}">⚠ Issue Reported (${itLbl})</div>`;
+        } else if (dStatus === 'delivered_awaiting_buyer') {
+          dBadge = `<div class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;">Awaiting Buyer Check</div>`;
+        }
+        const delBtn = (dStatus === 'pending' || dStatus === 'delivered_awaiting_buyer')
+          ? `<button type="button" onclick="markOrderDelivered(${Number(o.id)}, this)" class="px-2.5 py-1 rounded-md text-[9.5px] font-bold cursor-pointer transition keep-white" style="background: linear-gradient(135deg, #059669, #047857); color: #ffffff !important;" title="Mark order delivered &amp; email buyer confirmation links">${dStatus === 'delivered_awaiting_buyer' ? 'Resend Check' : 'Order Delivered'}</button>`
+          : '';
+        actionCellHtml = `${dBadge ? `<div>${dBadge}</div>` : ''}${delBtn ? `<div>${delBtn}</div>` : ''}`;
+      } else {
+        const resetBtn = (o.id && isPaid && !isPhys)
+          ? `<button type="button" onclick="resetBuyerDownloads(${Number(o.id)}, this)" class="px-2 py-0.5 rounded-md text-[9px] font-bold cursor-pointer transition" style="background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;" title="Reset buyer download counter &amp; extend expiry">Reset DL</button>`
+          : '';
+        actionCellHtml = `<div class="text-[10px] font-mono font-bold ${dlAtLimit ? 'text-rose-600' : 'text-slate-600'}">${dlLabel}</div>${resetBtn}`;
+      }
+      const physPill = isPhys ? `<div class="text-[9px] font-bold" style="color:#4338ca;">Physical</div>` : '';
       return `
       <tr class="hover:bg-white/[0.02]">
         <td class="py-2 px-2">
@@ -10052,13 +10074,12 @@ function renderStorefrontManager() {
           <div class="text-[9px] font-mono text-slate-500">${sfEscape(o.created_at)}</div>
           ${refPill}
         </td>
-        <td class="py-2 px-2 text-slate-300 truncate max-w-[140px]">${sfEscape(o.product_title)}</td>
+        <td class="py-2 px-2 text-slate-300 truncate max-w-[140px]">${sfEscape(o.product_title)}${physPill}</td>
         <td class="py-2 px-2 font-mono uppercase text-sky-300">${sfEscape(o.gateway)}</td>
         <td class="py-2 px-2 font-mono font-bold text-white">${amtText}${o.coupon_code ? ` <span class="text-[9px] text-indigo-300">(${sfEscape(o.coupon_code)})</span>` : ''}</td>
         <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded font-bold uppercase text-[9px] ${statusCls}">${sfEscape(o.status)}</span>${esignPill}</td>
         <td class="py-2 px-2 text-right whitespace-nowrap space-y-1">
-          <div class="text-[10px] font-mono font-bold ${dlAtLimit ? 'text-rose-600' : 'text-slate-600'}">${dlLabel}</div>
-          ${resetBtn}
+          ${actionCellHtml}
         </td>
       </tr>`;
     }).join('');
@@ -10374,6 +10395,34 @@ function toggleSpEsignFields() {
   }
   wrap.classList.toggle('hidden', !chk.checked);
 }
+
+async function markOrderDelivered(orderId, btn) {
+  if (!orderId) return;
+  const orig = btn ? btn.textContent : 'Order Delivered';
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+  try {
+    const res = await fetch(`/api/store/orders/${encodeURIComponent(orderId)}/mark-delivered`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: _getDashAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ user_id: currentUserId || localStorage.getItem('user_email') })
+    });
+    const data = await _dashSafeJson(res, 'Could not mark order delivered');
+    const ord = (sfState.ledger || []).find(o => Number(o.id) === Number(orderId));
+    if (ord) {
+      ord.delivery_status = data.delivery_status || 'delivered_awaiting_buyer';
+      ord.delivered_marked_at = data.delivered_marked_at || ord.delivered_marked_at;
+    }
+    renderStorefrontManager();
+    if (typeof showDashToast === 'function') {
+      showDashToast(data.email_sent ? 'Order marked delivered. Buyer verification email sent!' : 'Order marked delivered.', 'success');
+    }
+  } catch (err) {
+    alert(err.message || 'Could not mark order delivered');
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+}
+window.markOrderDelivered = markOrderDelivered;
 
 async function resetBuyerDownloads(orderId, btn) {
   if (!orderId) return;

@@ -449,6 +449,8 @@ def render_referral_reward_email_html(
     coupon_valid_days: int = 0,
     payout_label: str = "",
     is_test: bool = False,
+    registered_mobile: str = "",
+    store_email: str = "",
 ) -> str:
     """Table-based, Gmail/Outlook/Apple Mail safe HTML reward email (zero CSS flexbox, strict escaping)."""
     safe_store = html.escape(str(store_name or "Zephyr Creator Store"))
@@ -486,6 +488,16 @@ def render_referral_reward_email_html(
             '</td></tr></table>'
         )
 
+    try:
+        from services.email_helpers import render_buyer_store_owner_support_footer
+        support_footer_html = render_buyer_store_owner_support_footer(
+            store_name=store_name,
+            registered_mobile=registered_mobile,
+            store_email=store_email,
+        )
+    except Exception:
+        support_footer_html = ""
+
     return f"""<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -517,6 +529,7 @@ def render_referral_reward_email_html(
                 </tr>
               </table>
               <p style="margin:16px 0 0;font-size:11px;color:#64748b;text-align:center;word-break:break-all;">Your link: {safe_url}</p>
+              {support_footer_html}
             </td>
           </tr>
         </table>
@@ -695,12 +708,14 @@ def process_referral_conversion_for_order(
 
         # Fetch store branding for reward email
         cur.execute(
-            "SELECT handle, display_name FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) LIMIT 1",
+            "SELECT handle, display_name, registered_mobile FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) LIMIT 1",
             (ident_keys,),
         )
         cs = _row_to_dict(cur, cur.fetchone())
         store_handle = str(cs.get("handle") or order_row.get("store_handle") or "").strip().lstrip("@")
         store_name = str(cs.get("display_name") or order_row.get("store_name") or "Zephyr Creator Store")
+        store_mobile = str(cs.get("registered_mobile") or "").strip()
+        store_em = str(order_row.get("seller_email") or "").strip()
         ref_url = f"{base_url.rstrip('/')}/store/@{store_handle}?bref={urllib.parse.quote(ref_code)}" if store_handle else base_url
         conn.commit()
 
@@ -716,6 +731,8 @@ def process_referral_conversion_for_order(
             int(settings["advocate_coupon_percent"]) if reward_coupon_code else 0,
             int(settings["advocate_coupon_valid_days"]),
             payout_lbl,
+            store_mobile,
+            store_em,
         )
         return {
             "processed": True,
@@ -742,7 +759,7 @@ def process_referral_conversion_for_order(
         if email_job and is_brevo_configured():
             def _send_bg(job):
                 try:
-                    to_em, st_name, r_url, c_code, c_pct, v_days, p_lbl = job
+                    to_em, st_name, r_url, c_code, c_pct, v_days, p_lbl, st_mob, st_em = job
                     html_body = render_referral_reward_email_html(
                         store_name=st_name,
                         referral_url=r_url,
@@ -751,6 +768,8 @@ def process_referral_conversion_for_order(
                         coupon_valid_days=v_days,
                         payout_label=p_lbl,
                         is_test=False,
+                        registered_mobile=st_mob,
+                        store_email=st_em,
                     )
                     send_brevo_recovery_email(to_em, f"You earned a reward from {st_name}!", html_body, store_name=st_name)
                 except Exception:
@@ -1230,6 +1249,12 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
             expanded_keys = _expand_creator_ident_keys(cur, ident_keys, uid)
             handle, store_name, store_url = _store_ctx(cur, expanded_keys, base, user_dict.get("brand_title") or "Zephyr Store")
             settings = load_referral_settings(cur, expanded_keys, uid)
+            cur.execute(
+                "SELECT registered_mobile FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+                (expanded_keys,),
+            )
+            cs_mob_row = _row_to_dict(cur, cur.fetchone())
+            test_mobile = str(cs_mob_row.get("registered_mobile") or "").strip()
         finally:
             conn.close()
         sample_url = f"{store_url}?bref=REFPREVIEW" if handle else f"{base}?bref=REFPREVIEW"
@@ -1246,6 +1271,8 @@ def create_referrals_router(deps: Dict[str, Any]) -> APIRouter:
             coupon_valid_days=int(settings["advocate_coupon_valid_days"]),
             payout_label=p_lbl,
             is_test=True,
+            registered_mobile=test_mobile,
+            store_email=to_email,
         )
         ok, err = send_brevo_recovery_email(to_email, f"[TEST] You earned a reward from {store_name}!", html_body, store_name=store_name)
         if not ok:

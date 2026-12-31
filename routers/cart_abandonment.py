@@ -248,7 +248,7 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
         )
         s_row = cursor.fetchone()
         cursor.execute(
-            "SELECT handle, display_name FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
+            "SELECT handle, display_name, registered_mobile FROM creator_stores WHERE LOWER(user_id::text) = ANY(%s) ORDER BY updated_at DESC NULLS LAST LIMIT 1",
             (ident_keys,),
         )
         cs_row = cursor.fetchone()
@@ -506,6 +506,8 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
             custom_body=body_tpl,
             discount_code=inc_code,
             is_test=True,
+            registered_mobile=str((cs_row or {}).get("registered_mobile") or "").strip(),
+            store_email=str(user_dict.get("email") or "").strip(),
         )
         ok, err = send_brevo_recovery_email(to_email, subj, html_body, store_name=store_name)
         if not ok:
@@ -558,6 +560,8 @@ def create_cart_abandonment_router(deps: Dict[str, Any]) -> APIRouter:
             unsubscribe_url=unsub_url,
             custom_body=cfg["email_body"],
             discount_code=code,
+            registered_mobile=str((cs_row or {}).get("registered_mobile") or "").strip(),
+            store_email=str(user_dict.get("email") or "").strip(),
         )
         ok, err = send_brevo_recovery_email(cart_d["buyer_email"], subj, html_body, store_name=store_name)
 

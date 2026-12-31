@@ -145,7 +145,8 @@
   <link rel="stylesheet" href="/static/style.css?v=perf13">
   <script src="/static/js/zephyr-watchdog.js?v=20261226p1" defer></script>
   {% if pixels and (pixels.ga4_measurement_id or pixels.meta_pixel_id or pixels.tiktok_pixel_id) %}
-  {% if pixels.ga4_measurement_id %}
+  {% set _ga4_id = (pixels.ga4_measurement_id or '') | upper %}
+  {% if _ga4_id and not _ga4_id.startswith(('G-TEST', 'G-XXXX', 'G-0000', 'G-1234', 'G-DEMO', 'G-SAMPLE', 'G-PLACEHOLDER', 'UA-TEST')) %}
   <script async src="https://www.googletagmanager.com/gtag/js?id={{ pixels.ga4_measurement_id | urlencode }}"></script>
   <script>
     window.dataLayer = window.dataLayer || [];

@@ -10362,6 +10362,14 @@ def _init_storefront_db():
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS shipping_profile_name TEXT;",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_country_code VARCHAR(8);",
             "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS fulfillment_mode VARCHAR(24) DEFAULT 'shipping';",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(32) DEFAULT 'pending';",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivered_marked_at TIMESTAMP;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at TIMESTAMP;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_confirm_token VARCHAR(96);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_issue_type VARCHAR(64);",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_issue_notes TEXT;",
+            "ALTER TABLE store_leads_orders ADD COLUMN IF NOT EXISTS delivery_issue_media_json TEXT;",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_store_orders_delivery_token ON store_leads_orders (delivery_confirm_token) WHERE delivery_confirm_token IS NOT NULL AND delivery_confirm_token <> '';",
             # Feature: Creator Affiliate & Referral Tracking (Pro)
             """
             CREATE TABLE IF NOT EXISTS storefront_affiliates (
@@ -10489,14 +10497,42 @@ def _normalize_custom_domain(raw_domain: Optional[str]) -> str:
     return val
 
 
+_GA4_PLACEHOLDER_RE = re.compile(
+    r"^(?:G-(?:TEST|XXXX|0000|1234|DEMO|SAMPLE|PLACEHOLDER|EXAMPLE|YOUR|ABCDE|FAKE|DUMMY)|UA-TEST)",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_ga4_id(ga4_id: str) -> str:
+    """Returns a clean real GA4 Measurement ID, or '' for empty/malformed/placeholder/test IDs."""
+    g = str(ga4_id or "").strip().upper()
+    if not g:
+        return ""
+    if not re.match(r"^G-[A-Z0-9]{4,16}$", g):
+        return ""
+    if _GA4_PLACEHOLDER_RE.match(g):
+        return ""
+    suffix = g[2:]
+    if len(set(suffix)) == 1:
+        return ""
+    return g
+
+
 def _validate_pixel_ids(meta_id: str, ga4_id: str, tiktok_id: str) -> tuple:
     m = str(meta_id or "").strip()
-    g = str(ga4_id or "").strip().upper()
+    g_raw = str(ga4_id or "").strip().upper()
     t = str(tiktok_id or "").strip().upper()
     if m and not re.match(r"^\d{6,24}$", m):
         raise HTTPException(status_code=400, detail="Meta Pixel ID must be numeric (6–24 digits).")
-    if g and not re.match(r"^G-[A-Z0-9]{4,16}$", g):
-        raise HTTPException(status_code=400, detail="GA4 Measurement ID must look like G-XXXXXXXXXX.")
+    if g_raw:
+        g = _sanitize_ga4_id(g_raw)
+        if not g:
+            raise HTTPException(
+                status_code=400,
+                detail="Enter a valid live GA4 Measurement ID (e.g. G-A1B2C3D4E5). Placeholder/test IDs like G-TEST1234AB are not allowed.",
+            )
+    else:
+        g = ""
     if t and not re.match(r"^[A-Z0-9]{8,28}$", t):
         raise HTTPException(status_code=400, detail="TikTok Pixel ID must be 8–28 uppercase letters/numbers.")
     return m, g, t
@@ -11743,12 +11779,19 @@ def _format_shipping_address_text(addr_obj: dict) -> str:
     return "\n".join(lines)
 
 
-def _send_brevo_email_raw(to_email: str, subject: str, html_content: str, sender_name: str = "Zephyr Storefront", reply_to: str = "") -> bool:
+def _send_brevo_email_raw(
+    to_email: str,
+    subject: str,
+    html_content: str,
+    sender_name: str = "Zephyr Storefront",
+    reply_to: str = "",
+    attachments: Optional[list] = None,
+) -> bool:
     brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
     system_sender = os.getenv("SENDER_EMAIL", "priyamrana069@gmail.com").strip()
     clean_to = str(to_email or "").strip().lower()
     if not brevo_api_key or not clean_to or "@" not in clean_to:
-        print(f"[PHYSICAL EMAIL SKIP]: Missing BREVO_API_KEY or invalid recipient ({clean_to})", flush=True)
+        print(f"[EMAIL SKIP]: Missing BREVO_API_KEY or invalid recipient ({clean_to})", flush=True)
         return False
     payload = {
         "sender": {"name": str(sender_name or "Zephyr Storefront")[:80], "email": system_sender},
@@ -11757,6 +11800,14 @@ def _send_brevo_email_raw(to_email: str, subject: str, html_content: str, sender
         "subject": subject[:200],
         "htmlContent": html_content,
     }
+    if attachments:
+        clean_atts = [
+            {"name": str(a.get("name") or "attachment")[:120], "content": str(a.get("content") or "")}
+            for a in attachments
+            if isinstance(a, dict) and a.get("content")
+        ]
+        if clean_atts:
+            payload["attachment"] = clean_atts
     req = urllib.request.Request(
         "https://api.brevo.com/v3/smtp/email",
         data=json.dumps(payload).encode("utf-8"),
@@ -11836,7 +11887,18 @@ def _build_physical_order_email_html(order: dict, recipient_role: str) -> str:
           <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Buyer Email</td><td style="padding:6px 0;color:#0F172A;font-size:12px;font-weight:700;text-align:right;">{buyer_email}</td></tr>
           <tr><td style="padding:6px 0;color:#64748B;font-size:12px;">Buyer Phone</td><td style="padding:6px 0;color:#4F46E5;font-size:12px;font-weight:800;text-align:right;font-family:monospace;">{buyer_phone}</td></tr>
         """
-        extra_notice = ""
+        _dash_base = (os.getenv("BASE_URL", "https://zephyr-drive.onrender.com") or "https://zephyr-drive.onrender.com").rstrip("/")
+        extra_notice = f"""
+          <div style="background:#EEF2FF;border:1px solid #C7D2FE;border-radius:14px;padding:14px 16px;margin-top:18px;text-align:center;">
+            <div style="font-size:11px;font-weight:800;color:#312E81;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Once Dispatched &amp; Delivered</div>
+            <p style="margin:0 0 12px;font-size:12px;color:#334155;line-height:1.5;">
+              After delivering this order, open <strong>Storefront Manager &rarr; Orders</strong> and click <strong>Order Delivered</strong> to send the buyer their delivery confirmation email.
+            </p>
+            <a href="{_dash_base}/storefront-manager?view=orders" style="display:inline-block;background:#4F46E5;color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:800;padding:10px 20px;border-radius:10px;">
+              Open Orders &amp; Mark Delivered &rarr;
+            </a>
+          </div>
+        """
     else:
         heading = "Order Confirmed!"
         sub = f"Thank you for your purchase from <strong>{store_name}</strong>{f' (@{_esc_html(store_handle)})' if store_handle else ''}. Your physical order has been confirmed and sent to the merchant for fulfillment."
@@ -11857,7 +11919,11 @@ def _build_physical_order_email_html(order: dict, recipient_role: str) -> str:
               {merchant_phone_line}If you experience any issue with shipment, delivery, or the product received, please email the complete details &mdash; including your order/product note, a description of the issue, clear photos, and any remarks &mdash; to <a href="mailto:priyamrana069@gmail.com" style="color:#92400E;font-weight:900;text-decoration:underline;">priyamrana069@gmail.com</a>.
             </p>
           </div>
-        """
+        """ + render_buyer_store_owner_support_footer(
+            store_name=order.get("store_name") or "Zephyr Creator Store",
+            registered_mobile=str(order.get("registered_mobile") or "").strip(),
+            store_email=str(order.get("seller_email") or "").strip(),
+        )
 
     desc_line = f"<div style='font-size:11.5px;color:#64748B;margin-top:3px;'>{item_desc}</div>" if item_desc else ""
     return f"""
@@ -12201,6 +12267,12 @@ def send_buyer_invoice_email(invoice: dict) -> bool:
 
               {cta_block}
 
+              {render_buyer_store_owner_support_footer(
+                  store_name=str(invoice.get("store_name") or "Zephyr Creator Store"),
+                  registered_mobile=str(invoice.get("registered_mobile") or "").strip(),
+                  store_email=str(invoice.get("store_email") or "").strip(),
+              )}
+
               <p style="font-size:11px;color:#5B567A;line-height:1.55;margin:16px 0 0;text-align:center;">
                 Instant digital delivery &bull; No physical shipping applies.<br>
                 Keep this invoice for your records. You can re-access your download anytime from your Zephyr Dashboard &rarr; <strong>Transactions</strong>.
@@ -12280,7 +12352,7 @@ def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_
                    o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
                    df.filename, df.product_title, df.size_bytes,
                    df.delivery_access_url, df.delivery_notes, df.sha256_hash,
-                   cs.handle AS live_store_handle, cs.display_name AS live_store_name,
+                   cs.handle AS live_store_handle, cs.display_name AS live_store_name, cs.registered_mobile AS live_registered_mobile,
                    u.brand_title, u.email AS live_seller_email
             FROM store_leads_orders o
             LEFT JOIN drive_files df ON df.id::text = o.file_id::text
@@ -12369,6 +12441,8 @@ def _send_invoice_for_tx_sync(tx_ref: str, force_resend: bool = False, base_url_
         "delivery_notes": str(r.get("delivery_notes") or "").strip(),
         "sha256_hash": str(r.get("sha256_hash") or "").strip().lower(),
         "custom_receipt_message": custom_receipt_msg,
+        "registered_mobile": str(r.get("live_registered_mobile") or "").strip(),
+        "store_email": str(r.get("live_seller_email") or r.get("seller_email") or "").strip(),
     })
 
     # If atomic claim succeeded but Brevo failed transiently, release receipt_sent so retries can deliver it
@@ -13623,6 +13697,10 @@ async def get_store_ledger(request: Request, response: Response, user_id: Option
                    o.coupon_code, o.tx_ref, o.status, o.created_at,
                    COALESCE(o.download_count, 0) AS download_count,
                    o.download_expires_at, o.esign_signed_at, o.esign_signer_name, o.ref_code,
+                   COALESCE(o.is_physical, FALSE) AS is_physical,
+                   COALESCE(NULLIF(o.delivery_status, ''), 'pending') AS delivery_status,
+                   o.delivered_marked_at, o.buyer_confirmed_at,
+                   o.delivery_issue_type, o.delivery_issue_notes, o.delivery_issue_media_json,
                    COALESCE(df.max_downloads_per_buyer, 0) AS max_downloads_per_buyer,
                    COALESCE(df.product_title, df.filename, 'Deleted File') AS product_title
             FROM store_leads_orders o
@@ -13656,6 +13734,13 @@ async def get_store_ledger(request: Request, response: Response, user_id: Option
                 "esign_signed_at": str(r.get("esign_signed_at") or "")[:19],
                 "esign_signer_name": str(r.get("esign_signer_name") or ""),
                 "ref_code": str(r.get("ref_code") or ""),
+                "is_physical": bool(r.get("is_physical")),
+                "delivery_status": str(r.get("delivery_status") or "pending"),
+                "delivered_marked_at": str(r.get("delivered_marked_at") or "")[:19],
+                "buyer_confirmed_at": str(r.get("buyer_confirmed_at") or "")[:19],
+                "delivery_issue_type": str(r.get("delivery_issue_type") or ""),
+                "delivery_issue_notes": str(r.get("delivery_issue_notes") or ""),
+                "delivery_issue_media_json": str(r.get("delivery_issue_media_json") or ""),
                 "created_at": str(r.get("created_at") or "")[:19],
             }
             for r in rows
@@ -14068,7 +14153,7 @@ async def public_creator_storefront(request: Request, handle: str):
         "shipping_registry": get_shipping_registry_payload(),
         "pixels": {
             "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
-            "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier in ("plus", "pro") else "",
+            "ga4_measurement_id": _sanitize_ga4_id(store.get("ga4_measurement_id") or "") if tier in ("plus", "pro") else "",
             "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
         },
         "products": visible_products,
@@ -14311,7 +14396,7 @@ def _load_pdp_context_sync(clean_handle: str, product_id: str, inr_rate: float, 
             "shipping_registry": get_shipping_registry_payload(),
             "pixels": {
                 "meta_pixel_id": str(store.get("meta_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
-                "ga4_measurement_id": str(store.get("ga4_measurement_id") or "").strip() if tier in ("plus", "pro") else "",
+                "ga4_measurement_id": _sanitize_ga4_id(store.get("ga4_measurement_id") or "") if tier in ("plus", "pro") else "",
                 "tiktok_pixel_id": str(store.get("tiktok_pixel_id") or "").strip() if tier in ("plus", "pro") else "",
             },
             "product": target,
@@ -15653,7 +15738,7 @@ async def get_user_transactions(request: Request, response: Response, user_id: O
                    o.creator_user_id, o.seller_id, o.seller_email, o.store_handle, o.store_name, o.item_title,
                    df.filename, df.product_title, df.size_bytes,
                    df.delivery_access_url, df.delivery_notes, df.sha256_hash,
-                   cs.handle AS live_store_handle, cs.display_name AS live_store_name,
+                   cs.handle AS live_store_handle, cs.display_name AS live_store_name, cs.registered_mobile AS live_registered_mobile,
                    u.brand_title, u.email AS live_seller_email
             FROM store_leads_orders o
             LEFT JOIN drive_files df ON df.id::text = o.file_id::text
@@ -16228,67 +16313,21 @@ def _parse_http_byte_range(range_header: str, total_size: int):
 
 
 async def _serve_banner_video_response(object_key: str, request: Optional[Request] = None):
-    clean_key = (object_key or "").lstrip("/")
-    if not clean_key.startswith("storefront-media/") or ".." in clean_key:
-        raise HTTPException(status_code=403, detail="Access denied.")
-    mime = _video_mime_for_key(clean_key)
-    range_hdr = (request.headers.get("range") or "").strip() if request is not None else ""
-
-    if range_hdr:
-        try:
-            head = await asyncio.to_thread(s3_client.head_object, Bucket=R2_BUCKET_NAME, Key=clean_key)
-            total_size = int(head.get("ContentLength") or 0)
-        except Exception as e:
-            raise HTTPException(status_code=404, detail=f"Banner video unavailable: {str(e)}")
-        parsed = _parse_http_byte_range(range_hdr, total_size)
-        if parsed == (-1, -1):
-            return Response(
-                status_code=416,
-                headers={"Content-Range": f"bytes */{total_size}", "Accept-Ranges": "bytes"},
-            )
-        if parsed is not None:
-            start, end = parsed
-            r2_range = f"bytes={start}-{end}"
-            try:
-                obj = await asyncio.to_thread(
-                    s3_client.get_object,
-                    Bucket=R2_BUCKET_NAME,
-                    Key=clean_key,
-                    Range=r2_range,
-                )
-            except Exception as e:
-                raise HTTPException(status_code=404, detail=f"Banner video range unavailable: {str(e)}")
-            body_stream = obj["Body"]
-            chunk_size = 256 * 1024
-
-            def _iter_chunks():
-                try:
-                    while True:
-                        chunk = body_stream.read(chunk_size)
-                        if not chunk:
-                            break
-                        yield chunk
-                finally:
-                    try:
-                        body_stream.close()
-                    except Exception:
-                        pass
-
-            headers = {
-                "Accept-Ranges": "bytes",
-                "Content-Range": f"bytes {start}-{end}/{total_size}",
-                "Content-Length": str(end - start + 1),
-                "Cache-Control": "public, max-age=600",
-            }
-            return StreamingResponse(_iter_chunks(), status_code=206, media_type=mime, headers=headers)
-
-    return _presigned_video_redirect(clean_key)
+    """Redirects directly to Cloudflare R2 public URL or presigned GET URL so edge CDN serves HTTP 206 byte-ranges with zero Render RAM/proxy overhead."""
+    return _presigned_video_redirect(object_key)
 
 
 def _presigned_video_redirect(object_key: str) -> RedirectResponse:
     clean_key = (object_key or "").lstrip("/")
     if not clean_key.startswith("storefront-media/") or ".." in clean_key:
         raise HTTPException(status_code=403, detail="Access denied.")
+    r2_pub = (os.getenv("R2_PUBLIC_URL", "").strip() or globals().get("R2_PUBLIC_DOMAIN", "")).strip().rstrip("/")
+    if r2_pub and (r2_pub.startswith("https://") or r2_pub.startswith("http://")):
+        return RedirectResponse(
+            url=f"{r2_pub}/{clean_key}",
+            status_code=302,
+            headers={"Cache-Control": "public, max-age=3600", "Accept-Ranges": "bytes"},
+        )
     mime = _video_mime_for_key(clean_key)
     try:
         presigned_url = s3_client.generate_presigned_url(
@@ -16305,7 +16344,7 @@ def _presigned_video_redirect(object_key: str) -> RedirectResponse:
     return RedirectResponse(
         url=presigned_url,
         status_code=302,
-        headers={"Cache-Control": "public, max-age=600", "Accept-Ranges": "bytes"},
+        headers={"Cache-Control": "public, max-age=3600", "Accept-Ranges": "bytes"},
     )
 
 
@@ -16644,8 +16683,52 @@ async def upload_storefront_banner_video(
         if total_bytes <= 0:
             raise HTTPException(status_code=400, detail="Empty video file.")
 
+        upload_src_path = tmp_path
+        faststart_path = None
+        poster_path = None
+        poster_url_out = ""
+        ffmpeg_bin = _shutil_mod.which("ffmpeg")
+        if ffmpeg_bin and final_ext == ".mp4":
+            try:
+                faststart_path = tmp_path + ".fast.mp4"
+                res_fs = await asyncio.to_thread(
+                    _subprocess_mod.run,
+                    [ffmpeg_bin, "-y", "-i", tmp_path, "-c", "copy", "-movflags", "+faststart", faststart_path],
+                    stdout=_subprocess_mod.DEVNULL,
+                    stderr=_subprocess_mod.DEVNULL,
+                    timeout=45,
+                )
+                if res_fs.returncode == 0 and os.path.exists(faststart_path) and os.path.getsize(faststart_path) > 0:
+                    upload_src_path = faststart_path
+            except Exception as ff_err:
+                print(f"[VIDEO FASTSTART SKIP]: {ff_err}", flush=True)
+        if ffmpeg_bin:
+            try:
+                poster_path = tmp_path + ".poster.jpg"
+                res_p = await asyncio.to_thread(
+                    _subprocess_mod.run,
+                    [ffmpeg_bin, "-y", "-i", upload_src_path, "-ss", "00:00:00.2", "-vframes", "1", "-q:v", "4", poster_path],
+                    stdout=_subprocess_mod.DEVNULL,
+                    stderr=_subprocess_mod.DEVNULL,
+                    timeout=20,
+                )
+                if res_p.returncode == 0 and os.path.exists(poster_path) and os.path.getsize(poster_path) > 0:
+                    poster_key = f"storefront-media/{safe_uid}/poster_{uuid.uuid4().hex}.jpg"
+                    def _upload_poster():
+                        with open(poster_path, "rb") as pfh:
+                            s3_client.upload_fileobj(
+                                pfh,
+                                R2_BUCKET_NAME,
+                                poster_key,
+                                ExtraArgs={"ContentType": "image/jpeg", "CacheControl": "public, max-age=31536000"},
+                            )
+                    await asyncio.to_thread(_upload_poster)
+                    poster_url_out = f"/api/media/public/{poster_key}"
+            except Exception as po_err:
+                print(f"[VIDEO POSTER SKIP]: {po_err}", flush=True)
+
         def _stream_to_r2():
-            with open(tmp_path, "rb") as fh:
+            with open(upload_src_path, "rb") as fh:
                 s3_client.upload_fileobj(
                     fh,
                     R2_BUCKET_NAME,
@@ -16657,6 +16740,12 @@ async def upload_storefront_banner_video(
                 )
 
         await asyncio.to_thread(_stream_to_r2)
+        for _extra_tmp in (faststart_path, poster_path):
+            if _extra_tmp:
+                try:
+                    os.unlink(_extra_tmp)
+                except Exception:
+                    pass
     except HTTPException:
         raise
     except Exception as e:
@@ -16673,7 +16762,689 @@ async def upload_storefront_banner_video(
             pass
 
     public_url = await asyncio.to_thread(_save_creator_banner_video_ref, ident_keys, object_key)
-    return {"url": public_url, "object_key": object_key, "content_type": final_mime}
+    return {"url": public_url, "object_key": object_key, "content_type": final_mime, "poster_url": poster_url_out}
+
+
+# ==============================================================================
+# PHYSICAL ORDER DELIVERY VERIFICATION & ISSUE REPORTING WITH MEDIA ATTACHMENTS
+# ==============================================================================
+_DELIVERY_ISSUE_LABELS = {
+    "not_delivered": "Order Not Delivered",
+    "wrong_order": "Wrong Order Received",
+    "delivery_misbehavior": "Misbehaving by Delivery Man",
+    "defective_product": "Defective / Damaged Product",
+}
+_DELIVERY_ISSUE_ALLOWED_EXTS = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".pdf": "application/pdf",
+}
+_DELIVERY_ISSUE_MAX_FILE_BYTES = 50 * 1024 * 1024   # 50 MB per uploaded file to R2
+_DELIVERY_ISSUE_BREVO_ATT_CAP = 12 * 1024 * 1024    # 12 MB total cumulative Brevo attachment cap
+
+
+def _build_delivery_check_email_html(
+    order: dict,
+    verify_base_url: str,
+) -> str:
+    store_name = _esc_html(order.get("store_name") or "Zephyr Creator Store")
+    product_title = _esc_html(order.get("item_title") or order.get("product_title") or "Physical Product")
+    order_id = _esc_html(order.get("id") or order.get("tx_ref") or "ORDER")
+    mob = str(order.get("registered_mobile") or "").strip()
+    seller_em = str(order.get("seller_email") or "").strip()
+
+    ok_url = _esc_html(f"{verify_base_url}?action=delivered_ok")
+    not_del_url = _esc_html(f"{verify_base_url}?issue=not_delivered")
+    wrong_url = _esc_html(f"{verify_base_url}?issue=wrong_order")
+    mis_url = _esc_html(f"{verify_base_url}?issue=delivery_misbehavior")
+    def_url = _esc_html(f"{verify_base_url}?issue=defective_product")
+
+    support_footer = render_buyer_store_owner_support_footer(
+        store_name=order.get("store_name") or "Zephyr Creator Store",
+        registered_mobile=mob,
+        store_email=seller_em,
+    )
+
+    return f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px 12px;background:#F6F5FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0E0B2B;">
+  <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:20px;overflow:hidden;box-shadow:0 14px 34px -18px rgba(14,11,43,0.22);">
+    <div style="background:linear-gradient(135deg,#0E0B2B 0%,#1E1B4B 100%);padding:24px 26px;color:#FFFFFF;">
+      <div style="font-size:10px;font-weight:800;letter-spacing:0.12em;color:#A5B4FC;text-transform:uppercase;">Delivery Check</div>
+      <h1 style="margin:6px 0 0;font-size:21px;font-weight:900;color:#FFFFFF;">Your Order Was Marked Delivered</h1>
+      <div style="margin-top:4px;font-size:12px;color:#CBD5E1;font-family:monospace;">Order #{order_id} &bull; {product_title}</div>
+    </div>
+    <div style="padding:24px 26px;">
+      <p style="margin:0 0 18px;font-size:14px;color:#334155;line-height:1.6;">
+        <strong>{store_name}</strong> marked your order <strong>{product_title}</strong> (Order <strong>#{order_id}</strong>) as delivered.
+        Please let us know whether everything arrived safely by clicking one option below:
+      </p>
+
+      <div style="margin:0 0 16px;">
+        <a href="{ok_url}" style="display:block;text-align:center;background:#059669;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:800;padding:14px 18px;border-radius:12px;">
+          &#10003; Order Delivered Successfully
+        </a>
+      </div>
+
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;padding:14px 16px;">
+        <div style="font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;">
+          Had an issue with this delivery? Report it below:
+        </div>
+        <div style="margin-bottom:8px;">
+          <a href="{not_del_url}" style="display:block;background:#FFFFFF;border:1px solid #FECACA;color:#B91C1C;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:10px;">
+            Order Not Delivered &rarr;
+          </a>
+        </div>
+        <div style="margin-bottom:8px;">
+          <a href="{wrong_url}" style="display:block;background:#FFFFFF;border:1px solid #FDE68A;color:#92400E;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:10px;">
+            Wrong Order Received &rarr;
+          </a>
+        </div>
+        <div style="margin-bottom:8px;">
+          <a href="{mis_url}" style="display:block;background:#FFFFFF;border:1px solid #FDE68A;color:#92400E;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:10px;">
+            Misbehaving by Delivery Man &rarr;
+          </a>
+        </div>
+        <div>
+          <a href="{def_url}" style="display:block;background:#FFFFFF;border:1px solid #FECACA;color:#B91C1C;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:10px;">
+            Defective / Damaged Product &rarr;
+          </a>
+        </div>
+      </div>
+
+      {support_footer}
+    </div>
+  </div>
+</body>
+</html>"""
+
+
+def _build_delivery_confirmed_merchant_email_html(order: dict) -> str:
+    order_id = _esc_html(order.get("id") or order.get("tx_ref") or "ORDER")
+    product_title = _esc_html(order.get("item_title") or order.get("product_title") or "Physical Product")
+    buyer_email = _esc_html(order.get("buyer_email") or "")
+    confirmed_at = _esc_html(datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+    return f"""<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#F6F5FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0E0B2B;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #86EFAC;border-radius:20px;overflow:hidden;">
+    <div style="background:#065F46;padding:20px 24px;color:#FFFFFF;">
+      <div style="font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#A7F3D0;">Buyer Confirmed</div>
+      <h1 style="margin:6px 0 0;font-size:20px;font-weight:900;">&#10003; Order Delivered Successfully</h1>
+    </div>
+    <div style="padding:22px 24px;font-size:13.5px;color:#334155;line-height:1.6;">
+      <p style="margin:0 0 14px;">Good news! Your buyer confirmed that their physical order arrived safely.</p>
+      <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:14px 16px;font-size:12.5px;">
+        <div><strong>Order ID:</strong> #{order_id}</div>
+        <div style="margin-top:4px;"><strong>Product:</strong> {product_title}</div>
+        <div style="margin-top:4px;"><strong>Buyer Email:</strong> {buyer_email}</div>
+        <div style="margin-top:4px;"><strong>Confirmed At:</strong> {confirmed_at}</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+
+
+def _build_delivery_issue_merchant_email_html(
+    order: dict,
+    issue_type: str,
+    notes: str,
+    media_items: list,
+    attached_count: int,
+) -> str:
+    order_id = _esc_html(order.get("id") or order.get("tx_ref") or "ORDER")
+    product_title = _esc_html(order.get("item_title") or order.get("product_title") or "Physical Product")
+    buyer_email = _esc_html(order.get("buyer_email") or "")
+    buyer_phone = _esc_html(order.get("buyer_phone") or "Not provided")
+    buyer_name = "Customer"
+    try:
+        raw_addr = order.get("shipping_address_json")
+        addr = raw_addr if isinstance(raw_addr, dict) else (json.loads(str(raw_addr)) if raw_addr else {})
+        if addr.get("recipient_name"):
+            buyer_name = str(addr["recipient_name"])
+    except Exception:
+        pass
+    safe_buyer_name = _esc_html(buyer_name)
+    issue_label = _esc_html(_DELIVERY_ISSUE_LABELS.get(issue_type, issue_type or "Delivery Issue"))
+    safe_notes = _esc_html(notes or "No additional remarks.").replace("\n", "<br>")
+
+    media_html = ""
+    if media_items:
+        rows = []
+        for m in media_items:
+            m_name = _esc_html(m.get("filename") or "Attachment")
+            m_url = _esc_html(m.get("url") or "#")
+            m_mb = f"{float(m.get('size_bytes') or 0) / (1024 * 1024):.1f} MB"
+            rows.append(
+                f'<li style="margin:6px 0;"><a href="{m_url}" target="_blank" rel="noopener noreferrer" style="color:#4F46E5;font-weight:700;text-decoration:underline;">{m_name}</a> <span style="color:#64748B;font-size:11px;">({m_mb})</span></li>'
+            )
+        att_note = (
+            f'<div style="margin-top:8px;font-size:11.5px;color:#475569;">({attached_count} of {len(media_items)} file(s) attached directly to this email; all files are accessible via the links above.)</div>'
+            if attached_count < len(media_items)
+            else f'<div style="margin-top:8px;font-size:11.5px;color:#475569;">(All {attached_count} file(s) are also attached directly to this email.)</div>'
+        )
+        media_html = (
+            '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;margin-top:16px;">'
+            '<div style="font-size:11px;font-weight:800;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Uploaded Photos / Videos / Attachments</div>'
+            f'<ul style="margin:0;padding-left:18px;font-size:12.5px;">{"".join(rows)}</ul>'
+            f'{att_note}'
+            '</div>'
+        )
+
+    return f"""<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#F6F5FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0E0B2B;">
+  <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #FECACA;border-radius:20px;overflow:hidden;">
+    <div style="background:#991B1B;padding:20px 24px;color:#FFFFFF;">
+      <div style="font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#FECACA;">Buyer Issue Report</div>
+      <h1 style="margin:6px 0 0;font-size:20px;font-weight:900;">&#9888; {issue_label}</h1>
+      <div style="margin-top:4px;font-size:12px;color:#FEE2E2;font-family:monospace;">Order #{order_id} &bull; {product_title}</div>
+    </div>
+    <div style="padding:22px 24px;font-size:13px;color:#334155;line-height:1.6;">
+      <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:14px 16px;">
+        <div><strong>Order ID:</strong> #{order_id}</div>
+        <div style="margin-top:4px;"><strong>Product:</strong> {product_title}</div>
+        <div style="margin-top:4px;"><strong>Issue Type:</strong> {issue_label}</div>
+        <div style="margin-top:4px;"><strong>Buyer Name:</strong> {safe_buyer_name}</div>
+        <div style="margin-top:4px;"><strong>Buyer Email:</strong> {buyer_email}</div>
+        <div style="margin-top:4px;"><strong>Buyer Phone:</strong> {buyer_phone}</div>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;margin-top:16px;">
+        <div style="font-size:11px;font-weight:800;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Buyer Remarks</div>
+        <div style="font-size:13px;color:#1E293B;">{safe_notes}</div>
+      </div>
+      {media_html}
+    </div>
+  </div>
+</body>
+</html>"""
+
+
+def _build_delivery_issue_buyer_ack_email_html(order: dict, issue_type: str, notes: str) -> str:
+    order_id = _esc_html(order.get("id") or order.get("tx_ref") or "ORDER")
+    product_title = _esc_html(order.get("item_title") or order.get("product_title") or "Physical Product")
+    issue_label = _esc_html(_DELIVERY_ISSUE_LABELS.get(issue_type, issue_type or "Delivery Issue"))
+    safe_notes = _esc_html(notes or "").replace("\n", "<br>")
+    support_footer = render_buyer_store_owner_support_footer(
+        store_name=order.get("store_name") or "Zephyr Creator Store",
+        registered_mobile=str(order.get("registered_mobile") or "").strip(),
+        store_email=str(order.get("seller_email") or "").strip(),
+    )
+    return f"""<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#F6F5FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0E0B2B;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:20px;overflow:hidden;">
+    <div style="background:#0E0B2B;padding:20px 24px;color:#FFFFFF;">
+      <div style="font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#FDE68A;">Issue Report Received</div>
+      <h1 style="margin:6px 0 0;font-size:20px;font-weight:900;">We&rsquo;ve Notified the Store Owner</h1>
+    </div>
+    <div style="padding:22px 24px;font-size:13.5px;color:#334155;line-height:1.6;">
+      <p style="margin:0 0 14px;">We received your delivery issue report for <strong>{product_title}</strong> (Order <strong>#{order_id}</strong>) and forwarded your details and attachments to the store owner.</p>
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;font-size:12.5px;">
+        <div><strong>Reported Issue:</strong> {issue_label}</div>
+        {f'<div style="margin-top:6px;"><strong>Your Remarks:</strong><br>{safe_notes}</div>' if safe_notes else ''}
+      </div>
+      {support_footer}
+    </div>
+  </div>
+</body>
+</html>"""
+
+
+def _load_order_by_delivery_token(token: str) -> Optional[dict]:
+    clean_tok = str(token or "").strip()
+    if not clean_tok or len(clean_tok) < 12:
+        return None
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT o.id, o.tx_ref, o.creator_user_id, o.seller_id, o.seller_email,
+                   o.store_handle, o.store_name, o.file_id, o.item_title, o.buyer_email,
+                   o.buyer_phone, o.shipping_address_json, o.is_physical,
+                   COALESCE(NULLIF(o.delivery_status, ''), 'pending') AS delivery_status,
+                   o.delivered_marked_at, o.buyer_confirmed_at, o.delivery_confirm_token,
+                   o.delivery_issue_type, o.delivery_issue_notes, o.delivery_issue_media_json,
+                   df.product_title,
+                   cs.display_name AS live_store_name, cs.registered_mobile,
+                   u.email AS live_seller_email
+            FROM store_leads_orders o
+            LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+            LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+            WHERE o.delivery_confirm_token = %s
+            LIMIT 1
+            """,
+            (clean_tok,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["store_name"] = d.get("store_name") or d.get("live_store_name") or "Zephyr Creator Store"
+        d["seller_email"] = d.get("live_seller_email") or d.get("seller_email") or ""
+        d["registered_mobile"] = str(d.get("registered_mobile") or "").strip()
+        d["item_title"] = d.get("item_title") or d.get("product_title") or "Physical Product"
+        return d
+    finally:
+        conn.close()
+
+
+@app.post("/api/store/orders/{order_id}/mark-delivered")
+async def mark_physical_order_delivered(order_id: int, request: Request):
+    """Merchant-authenticated endpoint marking a paid physical order delivered and emailing the buyer 5 verification links."""
+    explicit_uid = request.query_params.get("user_id")
+    if not explicit_uid:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                explicit_uid = body.get("user_id")
+        except Exception:
+            explicit_uid = None
+    user_dict = _resolve_authenticated_store_user(request, explicit_uid)
+    ident_keys = _user_ident_keys(user_dict, explicit_uid or "")
+
+    def _claim_and_load():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                SELECT o.id, o.tx_ref, o.buyer_email, o.seller_email, o.store_name, o.item_title,
+                       o.status, COALESCE(o.is_physical, FALSE) AS is_physical,
+                       COALESCE(NULLIF(o.delivery_status, ''), 'pending') AS delivery_status,
+                       o.delivered_marked_at, o.delivery_confirm_token,
+                       df.product_title,
+                       cs.display_name AS live_store_name, cs.registered_mobile,
+                       u.email AS live_seller_email
+                FROM store_leads_orders o
+                LEFT JOIN drive_files df ON df.id::text = o.file_id::text
+                LEFT JOIN creator_stores cs ON cs.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+                LEFT JOIN users u ON u.user_id::text = COALESCE(o.seller_id, o.creator_user_id)::text
+                WHERE o.id = %s
+                  AND (LOWER(o.creator_user_id::text) = ANY(%s)
+                       OR LOWER(COALESCE(o.seller_id, '')) = ANY(%s)
+                       OR LOWER(COALESCE(o.seller_email, '')) = ANY(%s))
+                LIMIT 1
+                """,
+                (order_id, ident_keys, ident_keys, ident_keys),
+            )
+            row = cursor.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Order not found or not owned by your account.")
+            ord_d = dict(row)
+            if not ord_d.get("is_physical"):
+                raise HTTPException(status_code=400, detail="Only physical product orders can be marked delivered.")
+            st_low = str(ord_d.get("status") or "").lower()
+            if st_low not in ("paid", "completed", "unlocked"):
+                raise HTTPException(status_code=400, detail="Only paid physical orders can be marked delivered.")
+            tok = str(ord_d.get("delivery_confirm_token") or "").strip() or secrets.token_urlsafe(24)
+            cur_ds = str(ord_d.get("delivery_status") or "pending")
+            new_ds = cur_ds if cur_ds in ("confirmed_delivered", "issue_reported") else "delivered_awaiting_buyer"
+            cursor.execute(
+                """
+                UPDATE store_leads_orders
+                SET delivery_status = %s,
+                    delivered_marked_at = COALESCE(delivered_marked_at, CURRENT_TIMESTAMP),
+                    delivery_confirm_token = %s
+                WHERE id = %s
+                RETURNING delivered_marked_at
+                """,
+                (new_ds, tok, order_id),
+            )
+            upd = cursor.fetchone()
+            conn.commit()
+            ord_d["delivery_confirm_token"] = tok
+            ord_d["delivery_status"] = new_ds
+            ord_d["delivered_marked_at"] = str((upd or {}).get("delivered_marked_at") or "")[:19]
+            ord_d["store_name"] = ord_d.get("store_name") or ord_d.get("live_store_name") or "Zephyr Creator Store"
+            ord_d["seller_email"] = ord_d.get("live_seller_email") or ord_d.get("seller_email") or ""
+            ord_d["registered_mobile"] = str(ord_d.get("registered_mobile") or "").strip()
+            ord_d["item_title"] = ord_d.get("item_title") or ord_d.get("product_title") or "Physical Product"
+            return ord_d
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=500, detail=f"Failed to mark order delivered: {str(e)}")
+        finally:
+            conn.close()
+
+    ord_d = await asyncio.to_thread(_claim_and_load)
+    base_url = _get_public_base_url(request).rstrip("/")
+    verify_url = f"{base_url}/order/delivery-verify/{ord_d['delivery_confirm_token']}"
+    email_sent = False
+    if ord_d["delivery_status"] == "delivered_awaiting_buyer" and ord_d.get("buyer_email"):
+        html_body = _build_delivery_check_email_html(ord_d, verify_url)
+        try:
+            email_sent = await asyncio.to_thread(
+                _send_brevo_email_raw,
+                str(ord_d["buyer_email"]).strip().lower(),
+                f"Did your order arrive? — {ord_d['item_title']} (Order #{ord_d['id']})",
+                html_body,
+                ord_d["store_name"],
+                ord_d["seller_email"],
+            )
+        except Exception as em_err:
+            print(f"[DELIVERY CHECK EMAIL ERROR] order={order_id}: {em_err}", flush=True)
+
+    return {
+        "success": True,
+        "order_id": ord_d["id"],
+        "delivery_status": ord_d["delivery_status"],
+        "delivered_marked_at": ord_d["delivered_marked_at"],
+        "email_sent": bool(email_sent),
+        "verify_url": verify_url,
+    }
+
+
+@app.get("/order/delivery-verify/{token}", response_class=HTMLResponse)
+async def delivery_verify_page(token: str, request: Request, action: Optional[str] = None, issue: Optional[str] = None, submitted: Optional[str] = None):
+    """Public tokenized buyer delivery confirmation & issue reporting page."""
+    ord_d = await asyncio.to_thread(_load_order_by_delivery_token, token)
+    if not ord_d:
+        return templates.TemplateResponse(
+            request=request,
+            name="delivery_verify.html",
+            context={"request": request, "mode": "not_found", "store_name": "Zephyr Store", "order_id": ""},
+            status_code=404,
+        )
+
+    if submitted == "1" and ord_d.get("delivery_status") == "issue_reported":
+        media_list = []
+        try:
+            raw_m = ord_d.get("delivery_issue_media_json")
+            if raw_m:
+                media_list = json.loads(raw_m)
+        except Exception:
+            media_list = []
+        return templates.TemplateResponse(
+            request=request,
+            name="delivery_verify.html",
+            context={
+                "request": request,
+                "mode": "issue_submitted",
+                "token": token,
+                "order_id": ord_d["id"],
+                "store_name": ord_d["store_name"],
+                "product_title": ord_d["item_title"],
+                "registered_mobile": ord_d["registered_mobile"],
+                "issue_label": _DELIVERY_ISSUE_LABELS.get(str(ord_d.get("delivery_issue_type") or ""), "Delivery Issue"),
+                "issue_notes": str(ord_d.get("delivery_issue_notes") or ""),
+                "uploaded_media": media_list if isinstance(media_list, list) else [],
+            },
+        )
+
+    if (action or "").strip().lower() == "delivered_ok":
+        def _confirm():
+            conn = get_db()
+            cursor = conn.cursor()
+            try:
+                cursor.execute(
+                    """
+                    UPDATE store_leads_orders
+                    SET delivery_status = 'confirmed_delivered',
+                        buyer_confirmed_at = COALESCE(buyer_confirmed_at, CURRENT_TIMESTAMP)
+                    WHERE id = %s AND delivery_status <> 'confirmed_delivered'
+                    RETURNING buyer_confirmed_at
+                    """,
+                    (ord_d["id"],),
+                )
+                upd = cursor.fetchone()
+                conn.commit()
+                if upd:
+                    return True, str(upd.get("buyer_confirmed_at") or "")[:19]
+                return False, str(ord_d.get("buyer_confirmed_at") or "")[:19]
+            finally:
+                conn.close()
+
+        newly_confirmed, conf_at = await asyncio.to_thread(_confirm)
+        if newly_confirmed and ord_d.get("seller_email"):
+            try:
+                await asyncio.to_thread(
+                    _send_brevo_email_raw,
+                    str(ord_d["seller_email"]).strip().lower(),
+                    f"Order Confirmed Delivered — {ord_d['item_title']} (Order #{ord_d['id']})",
+                    _build_delivery_confirmed_merchant_email_html(ord_d),
+                    f"{ord_d['store_name']} via Zephyr",
+                    str(ord_d.get("buyer_email") or ""),
+                )
+            except Exception as em_err:
+                print(f"[DELIVERY CONFIRMED EMAIL ERROR]: {em_err}", flush=True)
+
+        return templates.TemplateResponse(
+            request=request,
+            name="delivery_verify.html",
+            context={
+                "request": request,
+                "mode": "confirmed",
+                "already_confirmed": not newly_confirmed,
+                "order_id": ord_d["id"],
+                "store_name": ord_d["store_name"],
+                "product_title": ord_d["item_title"],
+                "confirmed_at": conf_at,
+                "registered_mobile": ord_d["registered_mobile"],
+            },
+        )
+
+    sel_issue = (issue or "").strip().lower()
+    if sel_issue not in _DELIVERY_ISSUE_LABELS:
+        sel_issue = "defective_product"
+    return templates.TemplateResponse(
+        request=request,
+        name="delivery_verify.html",
+        context={
+            "request": request,
+            "mode": "report_issue",
+            "token": token,
+            "order_id": ord_d["id"],
+            "store_name": ord_d["store_name"],
+            "product_title": ord_d["item_title"],
+            "registered_mobile": ord_d["registered_mobile"],
+            "selected_issue": sel_issue,
+        },
+    )
+
+
+@app.post("/api/order/delivery-verify/{token}/upload-media")
+async def upload_delivery_issue_media(token: str, request: Request, file: UploadFile = File(...)):
+    """Chunked R2 upload for buyer delivery issue evidence (.jpg, .jpeg, .png, .webp, .mp4, .mov, .webm, .pdf)."""
+    ord_d = await asyncio.to_thread(_load_order_by_delivery_token, token)
+    if not ord_d:
+        raise HTTPException(status_code=404, detail="Invalid delivery verification token.")
+
+    raw_name = os.path.basename(str(file.filename or "evidence.jpg").strip())
+    ext = os.path.splitext(raw_name.lower())[1]
+    if ext not in _DELIVERY_ISSUE_ALLOWED_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Allowed: .jpg, .jpeg, .png, .webp, .mp4, .mov, .webm, .pdf",
+        )
+    mime_type = _DELIVERY_ISSUE_ALLOWED_EXTS[ext]
+    safe_tok = re.sub(r"[^a-zA-Z0-9_-]", "_", str(token))[:64]
+    object_key = f"delivery-issues/{safe_tok}/{uuid.uuid4().hex}{ext}"
+
+    tmp_path = None
+    total_bytes = 0
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", suffix=ext, delete=False) as tmp_f:
+            tmp_path = tmp_f.name
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > _DELIVERY_ISSUE_MAX_FILE_BYTES:
+                    raise HTTPException(status_code=413, detail="Each attachment must be 50 MB or smaller.")
+                tmp_f.write(chunk)
+        if total_bytes <= 0:
+            raise HTTPException(status_code=400, detail="Empty file uploaded.")
+
+        def _put():
+            with open(tmp_path, "rb") as fh:
+                s3_client.upload_fileobj(
+                    fh,
+                    R2_BUCKET_NAME,
+                    object_key,
+                    ExtraArgs={"ContentType": mime_type, "CacheControl": "private, max-age=86400"},
+                )
+
+        await asyncio.to_thread(_put)
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except Exception:
+                pass
+        try:
+            await file.close()
+        except Exception:
+            pass
+
+    base_url = _get_public_base_url(request).rstrip("/")
+    return {
+        "key": object_key,
+        "filename": raw_name[:120],
+        "content_type": mime_type,
+        "size_bytes": total_bytes,
+        "url": f"{base_url}/api/order/delivery-verify-media/{object_key}",
+    }
+
+
+@app.get("/api/order/delivery-verify-media/{object_key:path}")
+async def serve_delivery_issue_media(object_key: str):
+    """Redirects to a fresh presigned R2 URL for buyer-uploaded delivery issue evidence."""
+    clean_key = (object_key or "").lstrip("/")
+    if not clean_key.startswith("delivery-issues/") or ".." in clean_key:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    try:
+        presigned_url = s3_client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": R2_BUCKET_NAME, "Key": clean_key},
+            ExpiresIn=3600 * 6,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"Attachment not found: {str(e)}")
+    return RedirectResponse(url=presigned_url, status_code=302, headers={"Cache-Control": "private, max-age=300"})
+
+
+@app.post("/api/order/delivery-verify/{token}/report-issue")
+async def submit_delivery_issue_report(token: str, request: Request, payload: dict):
+    """Saves a buyer's delivery issue report + media links, emails merchant (with Brevo attachments up to 12 MB + all links), and acknowledges the buyer."""
+    ord_d = await asyncio.to_thread(_load_order_by_delivery_token, token)
+    if not ord_d:
+        raise HTTPException(status_code=404, detail="Invalid delivery verification token.")
+
+    issue_type = str(payload.get("issue_type") or "").strip().lower()
+    if issue_type not in _DELIVERY_ISSUE_LABELS:
+        raise HTTPException(status_code=400, detail="Please select a valid delivery issue type.")
+    notes = str(payload.get("notes") or "").strip()[:3000]
+    if not notes:
+        raise HTTPException(status_code=400, detail="Please provide remarks describing the issue.")
+
+    safe_tok = re.sub(r"[^a-zA-Z0-9_-]", "_", str(token))[:64]
+    raw_media = payload.get("media") if isinstance(payload.get("media"), list) else []
+    base_url = _get_public_base_url(request).rstrip("/")
+    clean_media = []
+    for item in raw_media[:8]:
+        if not isinstance(item, dict):
+            continue
+        k = str(item.get("key") or "").lstrip("/")
+        if not k.startswith(f"delivery-issues/{safe_tok}/") or ".." in k:
+            continue
+        clean_media.append({
+            "key": k,
+            "filename": os.path.basename(str(item.get("filename") or "attachment"))[:120],
+            "content_type": str(item.get("content_type") or "application/octet-stream")[:80],
+            "size_bytes": max(0, int(item.get("size_bytes") or 0)),
+            "url": f"{base_url}/api/order/delivery-verify-media/{k}",
+        })
+
+    def _save():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                UPDATE store_leads_orders
+                SET delivery_status = 'issue_reported',
+                    delivery_issue_type = %s,
+                    delivery_issue_notes = %s,
+                    delivery_issue_media_json = %s
+                WHERE id = %s
+                """,
+                (issue_type, notes, json.dumps(clean_media), ord_d["id"]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    await asyncio.to_thread(_save)
+
+    # Download eligible files from R2 as Brevo base64 attachments up to 12 MB cumulative cap
+    brevo_attachments = []
+    used_att_bytes = 0
+    for m in clean_media:
+        if used_att_bytes + m["size_bytes"] > _DELIVERY_ISSUE_BREVO_ATT_CAP or m["size_bytes"] <= 0:
+            continue
+        try:
+            obj = await asyncio.to_thread(s3_client.get_object, Bucket=R2_BUCKET_NAME, Key=m["key"])
+            blob = await asyncio.to_thread(obj["Body"].read)
+            if blob and (used_att_bytes + len(blob)) <= _DELIVERY_ISSUE_BREVO_ATT_CAP:
+                brevo_attachments.append({
+                    "name": m["filename"],
+                    "content": _b64_mod.b64encode(blob).decode("ascii"),
+                })
+                used_att_bytes += len(blob)
+        except Exception as dl_err:
+            print(f"[ISSUE MEDIA ATT FETCH SKIP] key={m['key']}: {dl_err}", flush=True)
+
+    # Email Merchant
+    if ord_d.get("seller_email"):
+        try:
+            await asyncio.to_thread(
+                _send_brevo_email_raw,
+                str(ord_d["seller_email"]).strip().lower(),
+                f"Delivery Issue Reported: {_DELIVERY_ISSUE_LABELS[issue_type]} — Order #{ord_d['id']}",
+                _build_delivery_issue_merchant_email_html(ord_d, issue_type, notes, clean_media, len(brevo_attachments)),
+                f"{ord_d['store_name']} via Zephyr",
+                str(ord_d.get("buyer_email") or ""),
+                brevo_attachments,
+            )
+        except Exception as m_err:
+            print(f"[DELIVERY ISSUE MERCHANT EMAIL ERROR]: {m_err}", flush=True)
+
+    # Acknowledge Buyer
+    if ord_d.get("buyer_email"):
+        try:
+            await asyncio.to_thread(
+                _send_brevo_email_raw,
+                str(ord_d["buyer_email"]).strip().lower(),
+                f"We received your delivery issue report — Order #{ord_d['id']}",
+                _build_delivery_issue_buyer_ack_email_html(ord_d, issue_type, notes),
+                ord_d["store_name"],
+                ord_d["seller_email"],
+            )
+        except Exception as b_err:
+            print(f"[DELIVERY ISSUE BUYER ACK ERROR]: {b_err}", flush=True)
+
+    return {
+        "success": True,
+        "order_id": ord_d["id"],
+        "delivery_status": "issue_reported",
+        "issue_type": issue_type,
+        "media_count": len(clean_media),
+        "attached_count": len(brevo_attachments),
+    }
 
 
 @app.post("/api/storefront/orders/{order_id}/reset-downloads")
@@ -17094,6 +17865,10 @@ async def save_storefront_domain_and_pixels(request: Request, payload: dict):
 # MODULAR CREATOR STORE SUITE ROUTERS (SPRINT 1: ONBOARDING & ACCOUNT SETTINGS)
 # ==============================================================================
 from routers.store_onboarding import init_store_onboarding_db, create_store_onboarding_router
+import base64 as _b64_mod
+import shutil as _shutil_mod
+import subprocess as _subprocess_mod
+from services.email_helpers import render_buyer_store_owner_support_footer
 from services.shipping_zones import (
     COUNTRY_NAME_BY_CODE,
     ISO_COUNTRIES,

@@ -85,6 +85,8 @@ def render_recovery_email_html(
     custom_body: Optional[str] = None,
     discount_code: str = "",
     is_test: bool = False,
+    registered_mobile: str = "",
+    store_email: str = "",
 ) -> str:
     """
     Renders a clean, XSS-safe light-mode Aurora Indigo Brevo recovery email.
@@ -130,6 +132,15 @@ def render_recovery_email_html(
     ) if safe_code else ""
 
     price_line = f'<span style="color:#4338ca;font-family:monospace;font-weight:800;">{safe_price}</span>' if safe_price else ""
+    try:
+        from services.email_helpers import render_buyer_store_owner_support_footer
+        support_footer_html = render_buyer_store_owner_support_footer(
+            store_name=store_name,
+            registered_mobile=registered_mobile,
+            store_email=store_email,
+        )
+    except Exception:
+        support_footer_html = ""
 
     return f"""<!DOCTYPE html>
 <html>
@@ -155,6 +166,7 @@ def render_recovery_email_html(
           Complete Your Purchase &rarr;
         </a>
       </div>
+      {support_footer_html}
       <p style="margin:18px 0 0;font-size:11px;color:#94a3b8;text-align:center;">
         Don't want checkout reminders from {safe_store}?
         <a href="{safe_unsub_url}" style="color:#64748b;text-decoration:underline;">Unsubscribe in 1 click</a>.
@@ -253,6 +265,8 @@ def _dispatch_claimed_cart(
         unsubscribe_url=unsub_url,
         custom_body=settings.get("email_body"),
         discount_code=discount_code,
+        registered_mobile=str(cart.get("registered_mobile") or "").strip(),
+        store_email=str(cart.get("seller_email") or "").strip(),
     )
     ok, err = send_brevo_recovery_email(cart["buyer_email"], subj, html_body, store_name=store_name)
 
@@ -308,7 +322,8 @@ def process_recovery_cycle(get_db_fn: Callable, base_url: str) -> Dict[str, int]
                    s.is_enabled, s.delay_minutes, s.second_email_enabled, s.second_delay_hours,
                    s.email_subject, s.email_body, s.incentive_enabled, s.incentive_coupon_code,
                    s.min_cart_value_usd,
-                   cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title
+                   cs.handle AS store_handle, cs.display_name AS store_name,
+                   cs.registered_mobile, u.brand_title, u.email AS seller_email
             FROM store_abandoned_carts c
             JOIN store_cart_abandonment_settings s ON LOWER(s.user_id) = LOWER(c.user_id)
             LEFT JOIN creator_stores cs ON LOWER(cs.user_id::text) = LOWER(c.user_id)
@@ -337,7 +352,8 @@ def process_recovery_cycle(get_db_fn: Callable, base_url: str) -> Dict[str, int]
                    s.is_enabled, s.delay_minutes, s.second_email_enabled, s.second_delay_hours,
                    s.email_subject, s.email_body, s.incentive_enabled, s.incentive_coupon_code,
                    s.min_cart_value_usd,
-                   cs.handle AS store_handle, cs.display_name AS store_name, u.brand_title
+                   cs.handle AS store_handle, cs.display_name AS store_name,
+                   cs.registered_mobile, u.brand_title, u.email AS seller_email
             FROM store_abandoned_carts c
             JOIN store_cart_abandonment_settings s ON LOWER(s.user_id) = LOWER(c.user_id)
             LEFT JOIN creator_stores cs ON LOWER(cs.user_id::text) = LOWER(c.user_id)
