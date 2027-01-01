@@ -58,6 +58,7 @@
         <span class="hidden md:inline-flex fc-pill font-mono" style="background:rgba(255,255,255,0.08);color:#e0e7ff;border:1px solid rgba(255,255,255,0.16);">{{ founder_email }}</span>
         <button type="button" id="btnRefreshAll" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white cursor-pointer" style="background:rgba(99,102,241,0.35);border:1px solid rgba(165,180,252,0.45);">Refresh</button>
         <a href="/dashboard" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);">Back to Dashboard</a>
+        <button type="button" id="btnFounderSignOut" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer" style="background:rgba(244,63,94,0.18);border:1px solid rgba(251,113,133,0.45);color:#fecdd3;">Sign Out</button>
       </div>
     </div>
   </header>
@@ -853,6 +854,21 @@
       }
     });
 
+    window.addEventListener('pageshow', function (e) { if (e && e.persisted) window.location.reload(); });
+    document.getElementById('btnFounderSignOut').addEventListener('click', async function () {
+      try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include', keepalive: true }); } catch (_) {}
+      [localStorage, sessionStorage].forEach(function (store) {
+        try {
+          Object.keys(store).forEach(function (k) {
+            var kl = String(k).toLowerCase();
+            if (kl.indexOf('sb-') === 0 || kl.indexOf('supabase') !== -1 || kl.indexOf('zephyr_') === 0 || kl.indexOf('vp_') === 0 || kl === 'user_id' || kl === 'user_email' || kl === 'email' || kl === 'access_token' || kl === 'refresh_token' || kl === 'auth_token') {
+              store.removeItem(k);
+            }
+          });
+        } catch (_) {}
+      });
+      window.location.replace('/');
+    });
     document.getElementById('btnRefreshAll').addEventListener('click', refreshAll);
     document.getElementById('btnMerchantSearch').addEventListener('click', loadMerchants);
     document.getElementById('merchantFilter').addEventListener('change', loadMerchants);

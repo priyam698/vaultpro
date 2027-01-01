@@ -273,11 +273,11 @@
         </div>
       </div>
 
-      <!-- Keep Me Signed In Checkbox -->
+      <!-- Remember Me Checkbox (Explicitly UNCHECKED by default) -->
       <div class="flex items-center justify-between pt-1">
         <label class="flex items-center gap-2 cursor-pointer select-none">
-          <input type="checkbox" id="rememberMeCheckbox" class="w-4 h-4 rounded bg-slate-900/40 border border-slate-400/30 text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-indigo-600">
-          <span class="text-xs opacity-80 font-medium">Keep me signed in on this device</span>
+          <input type="checkbox" id="rememberMeCheckbox" name="remember_me" class="w-4 h-4 rounded bg-slate-900/40 border border-slate-400/30 text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-indigo-600">
+          <span class="text-xs opacity-80 font-medium">Remember me</span>
         </label>
       </div>
 
@@ -389,12 +389,97 @@
       return p.type === 'recovery';
     }
 
-    function finalizeSupabaseLogin(user, sessionToken, { forceWelcome = false, defaultRedirect = "/" } = {}) {
+    function _wipeClientAuthStorage() {
+      const _shouldRemove = (k) => {
+        if (!k) return false;
+        const kl = String(k).toLowerCase();
+        return (
+          kl.startsWith('sb-') ||
+          kl.includes('supabase') ||
+          kl.startsWith('zephyr_') && kl !== 'zephyr_oauth_pending' && kl !== 'zephyr_post_login_redirect' && kl !== 'zephyr_oauth_remember_me' ||
+          kl.startsWith('vp_') ||
+          kl === 'user_id' ||
+          kl === 'user_email' ||
+          kl === 'email' ||
+          kl === 'currentuser' ||
+          kl === 'access_token' ||
+          kl === 'refresh_token' ||
+          kl === 'auth_token'
+        );
+      };
+      [localStorage, sessionStorage].forEach((store) => {
+        try {
+          Object.keys(store).forEach((k) => {
+            if (_shouldRemove(k)) store.removeItem(k);
+          });
+        } catch (_) {}
+      });
+      ['user_email', 'zephyr_user_email', 'email', 'zephyr_email', 'auth_email', 'auth_token', 'plan'].forEach((ck) => {
+        try { document.cookie = `${ck}=; Path=/; Max-Age=0; SameSite=Lax`; } catch (_) {}
+      });
+    }
+
+    function _resolveSafeNextUrl(fallbackUrl) {
+      try {
+        const qpNext = new URLSearchParams(window.location.search || '').get('next') || '';
+        if (qpNext && qpNext.startsWith('/') && !qpNext.startsWith('//')) {
+          return qpNext;
+        }
+      } catch (_) {}
+      try {
+        const ssNext = sessionStorage.getItem('zephyr_post_login_redirect') || '';
+        sessionStorage.removeItem('zephyr_post_login_redirect');
+        if (ssNext && ssNext.startsWith('/') && !ssNext.startsWith('//')) {
+          return ssNext;
+        }
+        if (ssNext && ssNext.startsWith(window.location.origin + '/')) {
+          return ssNext.slice(window.location.origin.length);
+        }
+      } catch (_) {}
+      return fallbackUrl || '/dashboard';
+    }
+
+    async function finalizeSupabaseLogin(user, sessionToken, { forceWelcome = false, defaultRedirect = "/" } = {}) {
       if (!user || !user.id) return;
       const userId = user.id;
       const userEmail = user.email || '';
 
-      persistAuthSession(userId, userEmail, sessionToken || null);
+      const cbEl = document.getElementById("rememberMeCheckbox");
+      const oauthRemember = sessionStorage.getItem('zephyr_oauth_remember_me');
+      const rememberMe = oauthRemember !== null ? (oauthRemember === '1') : Boolean(cbEl && cbEl.checked);
+      try { sessionStorage.removeItem('zephyr_oauth_remember_me'); } catch (_) {}
+
+      // Clean session/storage rotation: wipe prior account state BEFORE writing the new session
+      _wipeClientAuthStorage();
+
+      // Exchange verified Supabase JWT for HttpOnly server-signed session cookie (`zephyr_auth`)
+      if (sessionToken) {
+        try {
+          await fetch('/api/auth/session', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${sessionToken}`
+            },
+            body: JSON.stringify({ access_token: sessionToken, remember_me: rememberMe })
+          });
+        } catch (_) {}
+      }
+
+      persistAuthSession(userId, userEmail, sessionToken || null, rememberMe);
+
+      // When Remember Me is OFF, ensure NO persistent auth/sb-* keys remain in localStorage
+      if (!rememberMe) {
+        try {
+          Object.keys(localStorage).forEach((k) => {
+            const kl = k.toLowerCase();
+            if (kl.startsWith('sb-') || kl.includes('supabase') || kl.startsWith('zephyr_') || kl.startsWith('vp_') || kl === 'user_id' || kl === 'user_email' || kl === 'email') {
+              localStorage.removeItem(k);
+            }
+          });
+        } catch (_) {}
+      }
 
       let shouldSendWelcome = forceWelcome;
       if (!shouldSendWelcome && user.created_at && user.last_sign_in_at) {
@@ -420,13 +505,8 @@
 
       try { sessionStorage.removeItem('zephyr_oauth_pending'); } catch (_) {}
 
-      const nextUrl = sessionStorage.getItem('zephyr_post_login_redirect');
-      if (nextUrl && nextUrl.startsWith('/')) {
-        sessionStorage.removeItem('zephyr_post_login_redirect');
-        window.location.href = nextUrl;
-      } else {
-        window.location.href = defaultRedirect;
-      }
+      const dest = _resolveSafeNextUrl(defaultRedirect);
+      window.location.replace(dest);
     }
 
     async function handleGoogleAuth() {
@@ -435,12 +515,20 @@
       if (btn) btn.disabled = true;
       if (label) label.innerText = "Redirecting to Google...";
       showMsg('authMsg', "Connecting to Google...", "text-amber-400");
-      try { sessionStorage.setItem('zephyr_oauth_pending', '1'); } catch (_) {}
+      const rememberChecked = Boolean(document.getElementById('rememberMeCheckbox')?.checked);
+      try {
+        sessionStorage.setItem('zephyr_oauth_pending', '1');
+        sessionStorage.setItem('zephyr_oauth_remember_me', rememberChecked ? '1' : '0');
+      } catch (_) {}
 
       const { error } = await sb.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth`
+          redirectTo: `${window.location.origin}/auth`,
+          queryParams: {
+            prompt: 'select_account',
+            access_type: 'online'
+          }
         }
       });
 
@@ -608,17 +696,9 @@
       hideMsg('authMsg');
     }
 
-    function persistAuthSession(userId, userEmail, sessionToken = null) {
-  const remember = document.getElementById("rememberMeCheckbox")?.checked || false;
+    function persistAuthSession(userId, userEmail, sessionToken = null, explicitRemember = null) {
+  const remember = explicitRemember !== null ? Boolean(explicitRemember) : Boolean(document.getElementById("rememberMeCheckbox")?.checked);
 
-  // 1. Set cookies so dashboard.html's cookie guard passes immediately
-  document.cookie = `user_email=${encodeURIComponent(userEmail)}; path=/; max-age=2592000; SameSite=Lax`;
-  document.cookie = `zephyr_user_email=${encodeURIComponent(userEmail)}; path=/; max-age=2592000; SameSite=Lax`;
-  if (sessionToken) {
-    document.cookie = `auth_token=${encodeURIComponent(sessionToken)}; path=/; max-age=2592000; SameSite=Lax`;
-  }
-
-  // 2. Persist across all key variations expected by dashboard scripts
   const keys = {
     'zephyr_user_email': userEmail,
     'user_email': userEmail,
@@ -628,13 +708,24 @@
     'vp_user_email': userEmail
   };
 
-  // Always write to both stores so session checks never fail
-  [localStorage, sessionStorage].forEach(store => {
-    Object.entries(keys).forEach(([k, v]) => store.setItem(k, v));
-    if (sessionToken) store.setItem('vp_token', sessionToken);
+  // Active tab state lives in sessionStorage
+  Object.entries(keys).forEach(([k, v]) => {
+    try { sessionStorage.setItem(k, v); } catch (_) {}
   });
+  if (sessionToken) {
+    try { sessionStorage.setItem('vp_token', sessionToken); } catch (_) {}
+  }
 
-  localStorage.setItem("zephyr_remember_me", remember ? "true" : "false");
+  // Persist to localStorage ONLY when user explicitly opted into Remember Me
+  if (remember) {
+    Object.entries(keys).forEach(([k, v]) => {
+      try { localStorage.setItem(k, v); } catch (_) {}
+    });
+    if (sessionToken) {
+      try { localStorage.setItem('vp_token', sessionToken); } catch (_) {}
+    }
+    try { localStorage.setItem("zephyr_remember_me", "true"); } catch (_) {}
+  }
 }
 
     async function handleAuth() {

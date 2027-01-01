@@ -953,7 +953,7 @@
         <a href="/dashboard" 
            class="inline-flex items-center h-9 pl-4 pr-2 rounded-full bg-white/[0.03] hover:bg-indigo-500/[0.08] border border-white/[0.08] hover:border-indigo-400/40 text-slate-200 hover:text-white text-xs font-semibold gap-2 transition-all shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] cursor-pointer group">
           <span>Drive</span>
-          <span id="headerTierBadge" class="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-[10px] font-mono font-bold text-indigo-300 tracking-tight">200 GB</span>
+          <span id="headerTierBadge" class="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-[10px] font-mono font-bold text-indigo-300 tracking-tight">{% if is_authenticated and plan_entitlements %}{{ plan_entitlements.effective_gb | int }} GB{% else %}FREE{% endif %}</span>
         </a>
 
         <!-- Subtle Vertical Hairline Divider -->
@@ -961,14 +961,21 @@
 
         <!-- 5. Active Identity Badge (Clean Cyan Dot + Refined Single Pill) -->
         <span id="userEmailBadge" 
-              class="hidden inline-flex items-center h-9 px-3.5 rounded-full text-xs font-medium tracking-wide transition-all max-w-[190px] sm:max-w-[220px] truncate leading-[34px] before:content-[''] before:w-1.5 before:h-1.5 before:rounded-full before:bg-cyan-400 before:shadow-[0_0_8px_rgba(34,211,238,0.85)] before:mr-2 before:shrink-0" 
-              title="Active Session"></span>
+              class="{% if is_authenticated and auth_user_email %}inline-flex{% else %}hidden{% endif %} items-center h-9 px-3.5 rounded-full text-xs font-medium tracking-wide transition-all max-w-[190px] sm:max-w-[220px] truncate leading-[34px] before:content-[''] before:w-1.5 before:h-1.5 before:rounded-full before:bg-cyan-400 before:shadow-[0_0_8px_rgba(34,211,238,0.85)] before:mr-2 before:shrink-0" 
+              title="Active Session">{% if is_authenticated and auth_user_email %}{{ auth_user_email }}{% endif %}</span>
 
-        <!-- 6. Sign Out Action (Matches Glass Surface, Subtle Rose Hover Glow) -->
+        <!-- 6. Sign In / Sign Out Action (Strictly synchronized with server session) -->
+        {% if is_authenticated %}
+        <button type="button" id="navAuthBtn" onclick="zephyrSignOut(event)"
+           class="inline-flex items-center justify-center h-9 px-4 rounded-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 hover:border-rose-400/50 text-xs font-semibold transition cursor-pointer">
+          Sign Out
+        </button>
+        {% else %}
         <a id="navAuthBtn" href="/auth" 
            class="inline-flex items-center justify-center h-9 px-4 rounded-full bg-white/[0.03] hover:bg-rose-500/10 text-slate-300 hover:text-rose-200 border border-white/[0.08] hover:border-rose-500/30 text-xs font-semibold transition-all shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] cursor-pointer">
           Sign In
         </a>
+        {% endif %}
 
       </div>
     </div>
@@ -1054,7 +1061,13 @@
               </div>
 
               <span id="tierCapBadge" class="text-xs font-mono font-bold text-indigo-400 bg-indigo-500/10 px-3 py-1.5 rounded-xl border border-indigo-500/20">
-                Free: 2 GB limit
+                {% if is_authenticated and plan_entitlements %}
+                  {% set _mb = plan_entitlements.limits.max_single_file_mb if plan_entitlements.limits else 2048 %}
+                  {% set _gb = (_mb // 1000) if _mb >= 5000 else 2 %}
+                  {{ plan_entitlements.badge_label }}: {{ _gb }} GB limit
+                {% else %}
+                  Free: 2 GB limit
+                {% endif %}
               </span>
             </div>
 
@@ -3671,56 +3684,54 @@ function saveZephyrDraft() {
     if (el) el.classList.add("hidden");
   }
 
+    window.ZEPHYR_SERVER_AUTH = {{ {
+      "authenticated": (is_authenticated | default(false)),
+      "email": (auth_user_email | default("")),
+      "user_id": (auth_user_id | default("")),
+      "tier": (plan_entitlements.tier if (is_authenticated and plan_entitlements) else "free"),
+      "effective_gb": (plan_entitlements.effective_gb if (is_authenticated and plan_entitlements) else 5),
+      "max_single_file_mb": (plan_entitlements.limits.max_single_file_mb if (is_authenticated and plan_entitlements and plan_entitlements.limits) else 2048)
+    } | tojson }};
+
     // --- 3. Tier Enforcement & Limits ---
     const TIER_SPECS = {
-      free: { limitMb: 2048,  feeRate: 0.050, name: "Free Tier",   badge: "2 GB" },
-      lite: { limitMb: 5120,  feeRate: 0.035, name: "Zephyr Lite", badge: "20 GB" },
-      plus: { limitMb: 20480, feeRate: 0.025, name: "Zephyr Plus", badge: "50 GB" },
-      pro:  { limitMb: 51200, feeRate: 0.000, name: "Pro Studio",  badge: "200 GB" }
+      free:  { limitMb: 2048,  feeRate: 0.050, name: "Free Tier",    badge: "FREE" },
+      micro: { limitMb: 5000,  feeRate: 0.000, name: "Zephyr Micro", badge: "15 GB" },
+      lite:  { limitMb: 10000, feeRate: 0.000, name: "Zephyr Lite",  badge: "30 GB" },
+      plus:  { limitMb: 25000, feeRate: 0.000, name: "Zephyr Plus",  badge: "80 GB" },
+      pro:   { limitMb: 50000, feeRate: 0.000, name: "Pro Studio",   badge: "200 GB" }
     };
 
     function applyUserTierLimits(tier = 'free') {
       const spec = TIER_SPECS[tier] || TIER_SPECS.free;
       userTier = tier;
-      userSingleLimitMb = spec.limitMb;
+      userSingleLimitMb = (window.ZEPHYR_SERVER_AUTH && window.ZEPHYR_SERVER_AUTH.authenticated && window.ZEPHYR_SERVER_AUTH.max_single_file_mb)
+        ? Number(window.ZEPHYR_SERVER_AUTH.max_single_file_mb)
+        : spec.limitMb;
 
       const badge = document.getElementById("headerTierBadge");
-      if (badge) badge.innerText = spec.badge;
+      if (badge) {
+        badge.innerText = (window.ZEPHYR_SERVER_AUTH && window.ZEPHYR_SERVER_AUTH.authenticated)
+          ? `${Number(window.ZEPHYR_SERVER_AUTH.effective_gb || 5)} GB`
+          : spec.badge;
+      }
     }
 
     // --- 4. Live Action Runner (Executes URL links like /?action=escrow) ---
     function isZephyrUserSignedIn() {
-      try {
-        const direct = (
-          localStorage.getItem('user_id') ||
-          localStorage.getItem('vp_user_id') ||
-          sessionStorage.getItem('user_id') ||
-          sessionStorage.getItem('vp_user_id') ||
-          localStorage.getItem('user_email') ||
-          localStorage.getItem('zephyr_user_email') ||
-          sessionStorage.getItem('user_email') ||
-          sessionStorage.getItem('zephyr_user_email') ||
-          ''
-        ).trim();
-        if (direct && direct !== 'null' && direct !== 'undefined') return true;
-        if (/(?:^|;\s*)(?:user_email|zephyr_user_email|auth_token)=([^;]+)/.test(document.cookie || '')) return true;
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k.startsWith('sb-') || k.includes('supabase')) && k.endsWith('-auth-token')) {
-            const parsed = JSON.parse(localStorage.getItem(k) || 'null');
-            if (parsed?.user?.id || parsed?.access_token) return true;
-          }
-        }
-      } catch (_) {}
-      return false;
+      return Boolean(window.ZEPHYR_SERVER_AUTH && window.ZEPHYR_SERVER_AUTH.authenticated);
     }
 
     window.openBrandingModal = function () {
       window.location.href = isZephyrUserSignedIn() ? '/dashboard?open=branding' : '/branding';
     };
 
+    window.addEventListener('pageshow', (e) => {
+      if (e && e.persisted) window.location.reload();
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
-      const currentTier = localStorage.getItem("zephyr_user_tier") || sessionStorage.getItem("zephyr_user_tier") || "free";
+      const currentTier = isZephyrUserSignedIn() ? (window.ZEPHYR_SERVER_AUTH.tier || "free") : "free";
       applyUserTierLimits(currentTier);
 
       const urlParams = new URLSearchParams(window.location.search);
@@ -3941,94 +3952,58 @@ function saveZephyrDraft() {
       }
     }
 
-    function isRemembered() {
-      return localStorage.getItem("zephyr_remember_me") === "true";
-    }
-
-    function getStoredUserEmail() {
-      const sessionEmail = sessionStorage.getItem("user_email") || sessionStorage.getItem("vp_user_email");
-      if (sessionEmail) return sessionEmail;
-
-      if (isRemembered()) {
-        const direct = localStorage.getItem("user_email") || localStorage.getItem("vp_user_email");
-        if (direct) return direct;
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k.startsWith("sb-") || k.includes("supabase")) && k.endsWith("-auth-token")) {
-            try {
-              const parsed = JSON.parse(localStorage.getItem(k));
-              if (parsed?.user?.email) return parsed.user.email;
-            } catch(e) {}
-          }
-        }
-      }
-      return null;
-    }
-
-    function getStoredUserId() {
-      const sessionId = sessionStorage.getItem("user_id") || sessionStorage.getItem("vp_user_id");
-      if (sessionId) return sessionId;
-
-      if (isRemembered()) {
-        const direct = localStorage.getItem("user_id") || localStorage.getItem("vp_user_id");
-        if (direct) return direct;
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k.startsWith("sb-") || k.includes("supabase")) && k.endsWith("-auth-token")) {
-            try {
-              const parsed = JSON.parse(localStorage.getItem(k));
-              if (parsed?.user?.id) return parsed.user.id;
-            } catch(e) {}
-          }
-        }
-      }
-      return null;
-    }
-
-    const currentUserId = getStoredUserId();
-    const currentUserEmail = getStoredUserEmail();
-    const navBtn = document.getElementById("navAuthBtn");
-    const emailBadge = document.getElementById("userEmailBadge");
-
-    if (currentUserId && navBtn) {
-      navBtn.innerText = "Sign Out";
-      navBtn.className = "inline-flex items-center px-4 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 hover:border-rose-400/50 text-xs font-semibold transition cursor-pointer";
-      navBtn.onclick = (e) => {
-        e.preventDefault();
-        localStorage.clear();
-        sessionStorage.clear();
-        window.location.reload();
+    function _purgeClientAuthKeys() {
+      const _isAuthKey = (k) => {
+        if (!k) return false;
+        const kl = String(k).toLowerCase();
+        return (
+          kl.startsWith("sb-") ||
+          kl.includes("supabase") ||
+          kl.startsWith("zephyr_") ||
+          kl.startsWith("vp_") ||
+          kl === "user_id" ||
+          kl === "user_email" ||
+          kl === "email" ||
+          kl === "currentuser" ||
+          kl === "access_token" ||
+          kl === "refresh_token" ||
+          kl === "auth_token"
+        );
       };
+      [localStorage, sessionStorage].forEach((store) => {
+        try {
+          Object.keys(store).forEach((k) => {
+            if (_isAuthKey(k)) store.removeItem(k);
+          });
+        } catch (_) {}
+      });
+      ["user_email", "zephyr_user_email", "email", "zephyr_email", "auth_email", "auth_token", "plan"].forEach((ck) => {
+        try { document.cookie = `${ck}=; Path=/; Max-Age=0; SameSite=Lax`; } catch (_) {}
+      });
+    }
 
-      if (currentUserEmail && emailBadge) {
-        emailBadge.innerText = currentUserEmail;
-        emailBadge.classList.remove("hidden");
-        emailBadge.classList.add("inline-flex");
-      }
+    async function zephyrSignOut(e) {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      try {
+        await fetch("/api/auth/logout", { method: "POST", credentials: "include", keepalive: true });
+      } catch (_) {}
+      try {
+        const sb = window.supabaseClient || (typeof supabaseClient !== "undefined" ? supabaseClient : null);
+        if (sb && sb.auth && typeof sb.auth.signOut === "function") {
+          await sb.auth.signOut();
+        }
+      } catch (_) {}
+      _purgeClientAuthKeys();
+      window.location.replace("/");
+    }
+    window.zephyrSignOut = zephyrSignOut;
 
-      fetch(`/api/user-profile?user_id=${currentUserId}`)
-        .then(r => r.json())
-        .then(data => {
-          if (!currentUserEmail && data.email && emailBadge) {
-            emailBadge.innerText = data.email;
-            emailBadge.classList.remove("hidden");
-            emailBadge.classList.add("inline-flex");
-          }
-          if (data.tier && data.tier !== 'free') {
-            userTier = data.tier.toLowerCase();
-            const capBadge = document.getElementById("tierCapBadge");
-            const headerCap = document.getElementById("headerTierBadge");
-            
-            const singleCaps = { micro: 5000, lite: 10000, plus: 25000, pro: 50000 };
-            const vaultCaps = { micro: "15 GB", lite: "30 GB", plus: "80 GB", pro: "200 GB" };
+    const currentUserId = isZephyrUserSignedIn() ? (window.ZEPHYR_SERVER_AUTH.user_id || window.ZEPHYR_SERVER_AUTH.email || null) : null;
+    const currentUserEmail = isZephyrUserSignedIn() ? (window.ZEPHYR_SERVER_AUTH.email || null) : null;
 
-            userSingleLimitMb = singleCaps[userTier] || 2048;
-
-            if (capBadge) capBadge.innerText = `${userTier.toUpperCase()}: ${userSingleLimitMb / 1000} GB limit`;
-            if (headerCap) headerCap.innerText = vaultCaps[userTier] || "Drive";
-          }
-        })
-        .catch(() => {});
+    // Never silently auto-sign-in from stale localStorage when server says logged out
+    if (!isZephyrUserSignedIn()) {
+      _purgeClientAuthKeys();
     }
 
     function switchTransferMode(mode) {
@@ -5242,17 +5217,7 @@ function saveZephyrDraft() {
   (function() {
     // 1. Helper to verify if the user has an active authenticated session
     function isUserAuthenticated() {
-      // Check cookies
-      const cookieMatch = document.cookie.match(/(?:^|;\s*)(?:user_email|email|zephyr_email|auth_token)=([^;]+)/);
-      const hasCookie = cookieMatch && cookieMatch[1] && cookieMatch[1].trim() !== '""';
-
-      // Check localStorage
-      const localEmail = localStorage.getItem('zephyr_user_email') 
-        || localStorage.getItem('user_email') 
-        || localStorage.getItem('email')
-        || localStorage.getItem('zephyr_user');
-
-      return Boolean(hasCookie || localEmail);
+      return Boolean(window.ZEPHYR_SERVER_AUTH && window.ZEPHYR_SERVER_AUTH.authenticated);
     }
 
     document.addEventListener('DOMContentLoaded', function() {
@@ -7870,12 +7835,19 @@ window.addEventListener('appinstalled', () => {
         cb.addEventListener('change', async function(e) {
           if (!this.checked) return;
 
-          const userId = localStorage.getItem('user_email') || 'priyamrana069@gmail.com';
-          let isPaid = localStorage.getItem('zephyr_is_paid_plan') === 'true';
-          let isLinked = localStorage.getItem('zephyr_bank_account_linked') === 'true';
+          if (!window.ZEPHYR_SERVER_AUTH || !window.ZEPHYR_SERVER_AUTH.authenticated) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            this.checked = false;
+            window.location.href = '/auth';
+            return false;
+          }
+          const userId = window.ZEPHYR_SERVER_AUTH.user_id || window.ZEPHYR_SERVER_AUTH.email || '';
+          let isPaid = false;
+          let isLinked = false;
 
           try {
-            const res = await fetch(`/api/stripe/connect/status?user_id=${encodeURIComponent(userId)}`);
+            const res = await fetch(`/api/payouts/status`, { credentials: 'include' });
             const data = await res.json();
             if (typeof data.is_paid_plan === 'boolean') isPaid = data.is_paid_plan;
             if (typeof data.payouts_enabled === 'boolean') isLinked = data.payouts_enabled;

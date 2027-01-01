@@ -187,6 +187,24 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
                 response.headers.setdefault("Cache-Control", "public, max-age=86400")
+        else:
+            is_public_media = (
+                path.startswith("/api/media/public/")
+                or path.startswith("/api/public/")
+                or path.startswith("/api/store/public/")
+            )
+            is_sensitive_surface = (
+                path in ("/", "/auth", "/login", "/logout", "/dashboard", "/storefront-manager", "/boot", "/quota", "/files", "/status")
+                or path.startswith("/admin")
+                or (path.startswith("/api/") and not is_public_media)
+            )
+            if is_sensitive_surface:
+                response.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate"
+                response.headers["Pragma"] = "no-cache"
+                response.headers["Expires"] = "0"
+                existing_vary = response.headers.get("Vary", "")
+                if "cookie" not in existing_vary.lower():
+                    response.headers["Vary"] = f"{existing_vary}, Cookie".strip(", ") if existing_vary else "Cookie"
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -1262,31 +1280,12 @@ def get_user_entitlements_by_id(user_ident: Any) -> dict:
 
 
 def _resolve_page_request_entitlements(request: Request, fallback_email: str = "") -> dict:
-    """Best-effort SSR entitlement resolver for HTML page renders (never crashes on anon/DB outage)."""
+    """Best-effort SSR entitlement resolver for HTML page renders (strictly from verified session)."""
     ident = str(fallback_email or "").strip()
     if not ident:
-        for ck in ("user_email", "email", "zephyr_email", "auth_email"):
-            v = str(request.cookies.get(ck) or "").strip()
-            if v:
-                ident = v
-                break
-    if not ident:
-        tok = (
-            str(request.cookies.get("sb-access-token") or "").strip()
-            or str(request.cookies.get("access_token") or "").strip()
-            or str(request.cookies.get("zephyr_token") or "").strip()
-            or str(request.cookies.get("sb_access_token") or "").strip()
-        )
-        if not tok:
-            auth_h = str(request.headers.get("authorization") or "").strip()
-            if auth_h.lower().startswith("bearer "):
-                tok = auth_h[7:].strip()
-        if tok:
-            try:
-                _u = _resolve_authenticated_store_user(request, None)
-                ident = str(_u.get("user_id") or _u.get("email") or "").strip()
-            except Exception:
-                ident = ""
+        sess = _resolve_server_session_identity(request)
+        if sess:
+            ident = str(sess.get("user_id") or sess.get("email") or "").strip()
     if not ident:
         return serialize_entitlements_payload(compute_user_entitlements(None, []))
     try:
@@ -2704,7 +2703,9 @@ def _verify_cron_secret(request: Optional[Request], query_secret: str = "") -> b
 
 
 @app.get("/api/user-subscriptions")
-def get_user_subscriptions(user_id: str):
+def get_user_subscriptions(request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or _u.get("email") or "").strip()
     conn = get_db()
     cursor = conn.cursor()
     try:
@@ -2932,7 +2933,9 @@ async def toggle_auto_renew(req: ToggleAutoRenewRequest, request: Request):
         conn.close()
 
 @app.get("/api/clean-duplicates")
-async def clean_duplicates(user_id: str):
+async def clean_duplicates(request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or "").strip()
     conn = get_db()
     cursor = conn.cursor()
     
@@ -2958,7 +2961,9 @@ async def clean_duplicates(user_id: str):
     conn.close()
     return {"status": "success", "message": "Cleaned up 2 duplicate Micro plans. Storage reduced by 30 GB!"}
 @app.get("/api/drive/storage-alert")
-def get_storage_alert(user_id: str):
+def get_storage_alert(request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or _u.get("email") or "").strip()
     conn = get_db()
     cursor = conn.cursor()
     now = datetime.utcnow()
@@ -3526,39 +3531,32 @@ async def index_page(request: Request):
         if matched_handle:
             return await public_creator_storefront(request, matched_handle)
 
-    user_email = (
-        request.cookies.get("user_email")
-        or request.cookies.get("email")
-        or request.cookies.get("zephyr_email")
-        or request.cookies.get("auth_email")
-        or ""
+    sess = _resolve_server_session_identity(request)
+    is_authenticated = bool(sess)
+    auth_user_email = str((sess or {}).get("email") or "").strip()
+    auth_user_id = str((sess or {}).get("user_id") or auth_user_email or "").strip()
+
+    if is_authenticated:
+        plan_ent = await asyncio.to_thread(
+            _resolve_page_request_entitlements, request, auth_user_email or auth_user_id
+        )
+    else:
+        plan_ent = serialize_entitlements_payload(compute_user_entitlements(None, []))
+
+    response = render_template(
+        "index.html",
+        request,
+        {
+            "supabase_url": SUPABASE_URL,
+            "supabase_anon": SUPABASE_ANON_KEY,
+            "is_authenticated": is_authenticated,
+            "auth_user_email": auth_user_email,
+            "auth_user_id": auth_user_id,
+            "plan_entitlements": plan_ent,
+            "plan": plan_ent,
+            "is_founder_admin": bool(_verify_founder_session_strict(request)) if is_authenticated else False,
+        },
     )
-    if not user_email and hasattr(request, "session"):
-        user_email = request.session.get("user_email", "")
-
-    response = render_template("index.html", request, {"supabase_url": SUPABASE_URL, "supabase_anon": SUPABASE_ANON_KEY})
-
-    # CRITICAL FIX: Overwrite stale browser cookie with true active plan (offloaded off event loop)
-    if user_email:
-        _pc_key = f"plan:{user_email.strip().lower()}"
-        _cached_plan = plan_cookie_cache.get(_pc_key)
-        if _cached_plan is not None:
-            if (request.cookies.get("plan") or "").lower() != _cached_plan:
-                response.set_cookie(key="plan", value=_cached_plan, max_age=2592000)
-        else:
-            def _lookup_plan(email: str) -> str:
-                conn = get_db()
-                try:
-                    return get_highest_active_plan(email, conn)
-                finally:
-                    conn.close()
-            try:
-                true_active_plan = await asyncio.to_thread(_lookup_plan, user_email)
-                plan_cookie_cache.set(_pc_key, true_active_plan, ttl_seconds=120.0)
-                response.set_cookie(key="plan", value=true_active_plan, max_age=2592000)
-            except Exception:
-                pass
-
     return response
 
 def get_highest_active_plan(user_identifier: str, conn) -> str:
@@ -3601,114 +3599,74 @@ def get_highest_active_plan(user_identifier: str, conn) -> str:
 
     return highest_plan
 @app.get("/api/user/stats")
-async def get_user_stats(request: Request):
-    # 1. Match your exact dashboard authentication logic
-    user_email = (
-        request.cookies.get("user_email")
-        or request.cookies.get("email")
-        or request.cookies.get("zephyr_email")
-        or request.cookies.get("auth_email")
-        or ""
-    )
-    if not user_email and hasattr(request, "session"):
-        user_email = request.session.get("user_email", "")
+async def get_user_stats(request: Request, user_id: Optional[str] = None):
+    auth_user = _resolve_authenticated_store_user(request, user_id or None)
+    user_email = str(auth_user.get("email") or auth_user.get("user_id") or "").strip()
 
-    if not user_email:
-        return {"used_bytes": 0, "max_bytes": 5 * 1024 * 1024 * 1024, "max_gb": 5, "plan": "free"}
-
-    # 2. Fast SQL Aggregation & Strict Plan Check (offloaded off event loop)
-    def _fetch_user_stats_sync(email: str):
+    def _fetch_user_stats_sync(uid_str: str):
+        ent = resolve_user_plan_entitlements(uid_str, sync_user_record=False)
         conn = get_db()
         try:
-            active_plan = get_highest_active_plan(email, conn)
             cursor = conn.cursor()
-            cursor.execute("SELECT COALESCE(SUM(file_size), 0) FROM shares WHERE creator_email = %s", (email,))
-            total_bytes = cursor.fetchone()[0]
-            return active_plan, total_bytes
+            ident_keys = _resolve_user_ident_keys(cursor, uid_str)
+            cursor.execute("SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes FROM drive_files WHERE LOWER(user_id::text) = ANY(%s)", (ident_keys,))
+            row = cursor.fetchone()
+            total_bytes = int((row.get("total_bytes") if isinstance(row, dict) else (row[0] if row else 0)) or 0)
+            return ent, total_bytes
         finally:
             conn.close()
 
-    try:
-        true_active_plan, total_bytes_used = await asyncio.to_thread(_fetch_user_stats_sync, user_email)
-    except Exception:
-        total_bytes_used = 0
-        true_active_plan = "free"
-
-    # 3. Map the true plan to the correct storage limits
-    plan_limits_gb = {
-        "pro": 200,
-        "plus": 80,
-        "lite": 50,
-        "micro": 25,
-        "free": 5
-    }
-    
-    max_gb = 5 # Default
-    for key, gb in plan_limits_gb.items():
-        if key in true_active_plan:
-            max_gb = gb
-            break
-
+    ent, total_bytes_used = await asyncio.to_thread(_fetch_user_stats_sync, str(auth_user.get("user_id") or user_email))
+    max_gb = int(ent.get("effective_gb") or 5)
     return {
         "used_bytes": float(total_bytes_used),
         "max_bytes": max_gb * 1024 * 1024 * 1024,
         "max_gb": max_gb,
-        "plan": true_active_plan
+        "plan": ent.get("tier", "free"),
     }
-    
+
+
 @app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard_page(request: Request):
-    user_email = (
-        request.cookies.get("user_email")
-        or request.cookies.get("email")
-        or request.cookies.get("zephyr_email")
-        or request.cookies.get("auth_email")
-        or ""
-    )
-    if not user_email and hasattr(request, "session"):
-        user_email = request.session.get("user_email", "")
+    sess = _resolve_server_session_identity(request)
+    if not sess:
+        _next_target = "/dashboard" + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(url=f"/auth?next={urllib.parse.quote(_next_target, safe='')}", status_code=302)
 
-    plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, user_email)
+    user_email = str(sess.get("email") or "").strip()
+    user_id = str(sess.get("user_id") or user_email).strip()
+    plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, user_id or user_email)
     return render_template("dashboard.html", request, {
-        "supabase_url": SUPABASE_URL, 
+        "supabase_url": SUPABASE_URL,
         "supabase_anon": SUPABASE_ANON_KEY,
         "user_email": user_email,
+        "auth_user_email": user_email,
+        "auth_user_id": user_id,
+        "is_authenticated": True,
         "workspace_mode": "vault",
         "plan_entitlements": plan_ent,
         "plan": plan_ent,
         "is_founder_admin": bool(_verify_founder_session_strict(request)),
     })
 
+
 @app.get("/storefront-manager", response_class=HTMLResponse)
 async def storefront_manager_page(request: Request):
-    user_email = (
-        request.cookies.get("user_email")
-        or request.cookies.get("email")
-        or request.cookies.get("zephyr_email")
-        or request.cookies.get("auth_email")
-        or ""
-    ).strip()
-    if not user_email and hasattr(request, "session"):
-        try:
-            user_email = str(request.session.get("user_email") or "").strip()
-        except Exception:
-            user_email = ""
-    auth_header = (request.headers.get("authorization") or "").strip()
-    has_token_cookie = bool(
-        (request.cookies.get("sb-access-token") or "").strip()
-        or (request.cookies.get("access_token") or "").strip()
-        or (request.cookies.get("zephyr_token") or "").strip()
-        or (request.cookies.get("sb_access_token") or "").strip()
-    )
-    if not user_email and not auth_header.lower().startswith("bearer ") and not has_token_cookie:
+    sess = _resolve_server_session_identity(request)
+    if not sess:
         _next_target = "/storefront-manager" + (f"?{request.url.query}" if request.url.query else "")
         return RedirectResponse(url=f"/auth?next={urllib.parse.quote(_next_target, safe='')}", status_code=302)
 
-    plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, user_email)
+    user_email = str(sess.get("email") or "").strip()
+    user_id = str(sess.get("user_id") or user_email).strip()
+    plan_ent = await asyncio.to_thread(_resolve_page_request_entitlements, request, user_id or user_email)
     return render_template("dashboard.html", request, {
         "supabase_url": SUPABASE_URL,
         "supabase_anon": SUPABASE_ANON_KEY,
         "user_email": user_email,
+        "auth_user_email": user_email,
+        "auth_user_id": user_id,
+        "is_authenticated": True,
         "workspace_mode": "storefront_manager",
         "plan_entitlements": plan_ent,
         "plan": plan_ent,
@@ -5734,7 +5692,9 @@ async def stripe_disconnect(request: Request):
 
 # ----------------- Studio Custom Branding -----------------
 @app.get("/api/branding/{user_id}")
-async def get_branding(user_id: str):
+async def get_branding(user_id: str, request: Request):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or user_id).strip()
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
@@ -5760,7 +5720,9 @@ async def get_branding(user_id: str):
     return out
 
 @app.post("/api/branding/update")
-async def update_branding(data: BrandingUpdatePayload):
+async def update_branding(request: Request, data: BrandingUpdatePayload):
+    _u = _resolve_authenticated_store_user(request, data.user_id or None)
+    data.user_id = str(_u.get("user_id") or data.user_id).strip()
     require_feature(data.user_id, "custom_branding", "Custom Studio Branding")
     conn = get_db()
     cursor = conn.cursor()
@@ -6401,12 +6363,15 @@ async def delete_signature_request(doc_id: str):
 def _is_refresh_flag(val: Optional[str] = None) -> bool:
     return str(val or "").strip().lower() in ("1", "true", "yes", "on")
 
+@app.get("/quota")
 @app.get("/api/quota")
 @app.get("/api/drive/quota")
-async def get_drive_quota(response: Response, user_id: str, refresh: Optional[str] = None):
-    response.headers["Cache-Control"] = "private, no-store"
+async def get_drive_quota(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
+    response.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate"
+    auth_user = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(auth_user.get("user_id") or auth_user.get("email") or "").strip()
     if _is_refresh_flag(refresh):
-        invalidate_user_dashboard([user_id])
+        invalidate_user_dashboard([user_id, str(auth_user.get("email") or "")])
     def _get_quota_sync(uid: str):
         conn = get_db()
         try:
@@ -6480,13 +6445,14 @@ async def get_drive_quota(response: Response, user_id: str, refresh: Optional[st
 
     return await asyncio.to_thread(_get_quota_sync, user_id)
 
+@app.get("/files")
 @app.get("/api/drive/files")
-async def get_drive_files(response: Response, user_id: str, refresh: Optional[str] = None):
-    response.headers["Cache-Control"] = "private, no-store"
+async def get_drive_files(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
+    response.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate"
+    auth_user = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(auth_user.get("user_id") or auth_user.get("email") or "").strip()
     if _is_refresh_flag(refresh) and user_id:
-        invalidate_user_dashboard([user_id])
-    if not user_id or user_id.strip() == "":
-        return []
+        invalidate_user_dashboard([user_id, str(auth_user.get("email") or "")])
 
     def _get_files_sync(uid: str):
         conn = get_db()
@@ -6570,9 +6536,9 @@ async def get_drive_files(response: Response, user_id: str, refresh: Optional[st
     return await asyncio.to_thread(_get_files_sync, user_id)
 
 @app.post("/api/drive/upload")
-async def upload_drive_file(request: Request, filename: str, user_id: str):
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Authentication required for Drive storage.")
+async def upload_drive_file(request: Request, filename: str, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or _u.get("email") or "").strip()
 
     file_bytes = await request.body()
     file_size = len(file_bytes)
@@ -7213,7 +7179,9 @@ async def upload_client_deposit(
     return {"status": "success", "file_id": file_id, "filename": stored_filename}
 
 @app.get("/api/drive/download/{file_id}")
-async def download_drive_file(file_id: str, user_id: str):
+async def download_drive_file(file_id: str, request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or _u.get("email") or "").strip()
     conn = get_db()
     cursor = conn.cursor()
     try:
@@ -7246,10 +7214,13 @@ async def download_drive_file(file_id: str, user_id: str):
         raise HTTPException(status_code=500, detail=f"Presign error: {str(e)}")
 
 @app.delete("/api/drive/files/{file_id}")
-async def delete_drive_file(file_id: str, user_id: str):
+async def delete_drive_file(file_id: str, request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or "").strip()
+    ident_keys = _user_ident_keys(_u, user_id)
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)", (file_id, ident_keys))
     file = cursor.fetchone()
 
     if not file:
@@ -7269,7 +7240,9 @@ async def delete_drive_file(file_id: str, user_id: str):
     return {"status": "deleted"}
 
 @app.post("/api/drive/rename-file")
-async def rename_drive_file(payload: RenameFileRequest):
+async def rename_drive_file(request: Request, payload: RenameFileRequest):
+    _u = _resolve_authenticated_store_user(request, payload.user_id or None)
+    ident_keys = _user_ident_keys(_u, str(_u.get("user_id") or ""))
     new_name = payload.new_filename.strip()
     if not new_name:
         raise HTTPException(status_code=400, detail="Filename cannot be empty")
@@ -7277,16 +7250,10 @@ async def rename_drive_file(payload: RenameFileRequest):
     try:
         conn = get_db()
         cursor = conn.cursor()
-        if payload.user_id:
-            cursor.execute(
-                "UPDATE drive_files SET filename = %s WHERE id::text = %s::text AND user_id::text = %s::text",
-                (new_name, payload.file_id, payload.user_id)
-            )
-        else:
-            cursor.execute(
-                "UPDATE drive_files SET filename = %s WHERE id::text = %s::text",
-                (new_name, payload.file_id)
-            )
+        cursor.execute(
+            "UPDATE drive_files SET filename = %s WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)",
+            (new_name, payload.file_id, ident_keys),
+        )
         conn.commit()
         conn.close()
         if payload.user_id:
@@ -7297,10 +7264,12 @@ async def rename_drive_file(payload: RenameFileRequest):
 
 # ----------------- Drive Studio Media Stream & Save -----------------
 @app.get("/api/drive/stream/{file_id}")
-async def stream_drive_file(file_id: str, user_id: str, request: Request):
+async def stream_drive_file(file_id: str, request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    ident_keys = _user_ident_keys(_u, str(_u.get("user_id") or ""))
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)", (file_id, ident_keys))
     file = cursor.fetchone()
     conn.close()
 
@@ -7375,10 +7344,13 @@ async def stream_drive_file(file_id: str, user_id: str, request: Request):
         raise HTTPException(status_code=500, detail=f"Stream error: {str(e)}")
 
 @app.post("/api/drive/save-file/{file_id}")
-async def save_drive_file_edits(file_id: str, user_id: str, request: Request):
+async def save_drive_file_edits(file_id: str, request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or "").strip()
+    ident_keys = _user_ident_keys(_u, user_id)
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND user_id::text = %s::text", (file_id, user_id))
+    cursor.execute("SELECT * FROM drive_files WHERE id::text = %s::text AND LOWER(user_id::text) = ANY(%s)", (file_id, ident_keys))
     file = cursor.fetchone()
 
     if not file:
@@ -7520,7 +7492,9 @@ async def prune_expired_vaults(request: Request, secret: str = ""):
     return {**recon_stats, "status": "success", "processed_users": len(over_limit_users), "files_pruned": pruned_count}
 
 @app.get("/api/user-profile")
-async def get_user_profile(user_id: str):
+async def get_user_profile(request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_id = str(_u.get("user_id") or _u.get("email") or "").strip()
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM users WHERE user_id::text = %s::text OR LOWER(COALESCE(email, '')) = LOWER(%s) LIMIT 1", (user_id, user_id))
@@ -8698,15 +8672,11 @@ def _recalc_legacy_payout_pointer(cursor, matched_col: str, user_ident: str, rem
 # ------------------------------------------------------------
 # 1. GET PAYOUT STATUS (MULTI-RAIL + LEGACY COMPAT)
 # ------------------------------------------------------------
+@app.get("/status")
 @app.get("/api/payouts/status")
 def get_multi_rail_payout_status(request: Request, user_id: Optional[str] = None):
-    ident = str(user_id or "").strip()
-    if not ident:
-        try:
-            u = _resolve_authenticated_store_user(request, None)
-            ident = u.get("email") or u.get("user_id") or ""
-        except Exception:
-            ident = ""
+    u = _resolve_authenticated_store_user(request, user_id or None)
+    ident = str(u.get("user_id") or u.get("email") or "").strip()
     if not ident:
         return {
             "connected": False, "payouts_enabled": False, "is_paid_plan": False,
@@ -8914,8 +8884,9 @@ async def delete_payout_rail(rail: str, request: Request, user_id: Optional[str]
 
 
 @app.get("/api/stripe/connect/status")
-async def get_stripe_connect_status(user_id: str):
-    ident = str(user_id or "priyamrana069@gmail.com").strip()
+async def get_stripe_connect_status(request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    ident = str(_u.get("user_id") or _u.get("email") or "").strip()
     conn, cursor, user_dict, _ = _db_get_user_and_plan(ident)
 
     if conn:
@@ -8939,8 +8910,10 @@ async def get_stripe_connect_status(user_id: str):
 # 2. SAVE PAYOUT METHOD (QR CODE, UPI ID, OR BANK TRANSFER)
 # ------------------------------------------------------------
 @app.post("/api/payouts/save")
-async def save_payout_method(payload: dict):
-    user_ident = str(payload.get("user_id") or payload.get("email") or "priyamrana069@gmail.com").strip()
+async def save_payout_method(request: Request, payload: dict):
+    _req_uid = str(payload.get("user_id") or payload.get("email") or "").strip() or None
+    _u = _resolve_authenticated_store_user(request, _req_uid)
+    user_ident = str(_u.get("user_id") or _u.get("email") or "").strip()
     method = str(payload.get("method") or "qr").lower().strip()
     client_is_paid = payload.get("is_paid_plan", None)
 
@@ -9118,8 +9091,9 @@ def _verify_paypal_state(state: str, secret: str) -> str:
 
 
 @app.get("/api/payouts/paypal/auth-url")
-async def get_paypal_auth_url(user_id: str):
-    user_ident = (user_id or "").strip()
+async def get_paypal_auth_url(request: Request, user_id: Optional[str] = None):
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    user_ident = str(_u.get("user_id") or _u.get("email") or "").strip()
     if not user_ident:
         raise HTTPException(status_code=400, detail="Missing user_id.")
 
@@ -9347,10 +9321,10 @@ async def paypal_oauth_callback(
 
 
 @app.post("/api/payouts/cashfree/connect")
-async def connect_cashfree_vendor(payload: dict):
-    user_ident = str(
-        payload.get("user_id") or payload.get("email") or "priyamrana069@gmail.com"
-    ).strip()
+async def connect_cashfree_vendor(request: Request, payload: dict):
+    _req_uid = str(payload.get("user_id") or payload.get("email") or "").strip() or None
+    _u = _resolve_authenticated_store_user(request, _req_uid)
+    user_ident = str(_u.get("user_id") or _u.get("email") or "").strip()
     client_is_paid = payload.get("is_paid_plan", None)
 
     cfg = _cashfree_config()
@@ -9532,8 +9506,10 @@ async def connect_cashfree_vendor(payload: dict):
     }
 
 @app.post("/api/stripe/connect/disconnect")
-async def disconnect_stripe_account(payload: dict):
-    user_ident = str(payload.get("user_id") or payload.get("email") or "priyamrana069@gmail.com").strip()
+async def disconnect_stripe_account(request: Request, payload: dict):
+    _req_uid = str(payload.get("user_id") or payload.get("email") or "").strip() or None
+    _u = _resolve_authenticated_store_user(request, _req_uid)
+    user_ident = str(_u.get("user_id") or _u.get("email") or "").strip()
     rail = str(payload.get("rail") or "").strip().lower()
     conn, cursor, user_dict, matched_col = _db_get_user_and_plan(user_ident)
 
@@ -11890,15 +11866,147 @@ def _resolve_user_ident_keys(cursor, raw_ident: str) -> List[str]:
     return fallback
 
 
+AUTH_COOKIE_NAMES = (
+    "zephyr_auth",
+    "zephyr_session",
+    "session",
+    "user_email",
+    "zephyr_user_email",
+    "email",
+    "zephyr_email",
+    "auth_email",
+    "auth_token",
+    "sb-access-token",
+    "access_token",
+    "zephyr_token",
+    "sb_access_token",
+    "plan",
+)
+
+
+def _get_session_secret() -> str:
+    return (os.getenv("SESSION_SECRET", "") or "zephyr-secure-session-fallback-secret-key-2026").strip()
+
+
+def _is_https_request(request: Optional[Request]) -> bool:
+    if request is None:
+        return False
+    xfp = str(request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    if xfp:
+        return xfp == "https"
+    return str(getattr(request.url, "scheme", "") or "").lower() == "https"
+
+
+def _token_revocation_key(token: str) -> str:
+    return f"revoked_tok:{hashlib.sha256(str(token or '').encode('utf-8')).hexdigest()[:32]}"
+
+
+def _revoke_auth_token(token: str) -> None:
+    clean = str(token or "").strip()
+    if not clean or len(clean) < 10:
+        return
+    try:
+        invalidate_auth_token(clean)
+    except Exception:
+        pass
+    try:
+        auth_token_cache.set(_token_revocation_key(clean), True, ttl_seconds=86400.0 * 30)
+    except Exception:
+        pass
+
+
+def _is_auth_token_revoked(token: str) -> bool:
+    clean = str(token or "").strip()
+    if not clean:
+        return False
+    try:
+        return bool(auth_token_cache.get(_token_revocation_key(clean)))
+    except Exception:
+        return False
+
+
+def _mint_signed_session_token(user_id: str, email: str, remember_me: bool = False) -> str:
+    now_ts = int(time.time())
+    ttl = (30 * 86400) if remember_me else (4 * 3600)
+    payload = {
+        "uid": str(user_id or "").strip().lower(),
+        "email": str(email or "").strip().lower(),
+        "rm": bool(remember_me),
+        "iat": now_ts,
+        "exp": now_ts + ttl,
+        "jti": secrets.token_hex(12),
+    }
+    raw_b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(_get_session_secret().encode("utf-8"), raw_b64.encode("ascii"), hashlib.sha256).digest()
+    sig_b64 = base64.urlsafe_b64encode(sig).decode("ascii").rstrip("=")
+    return f"{raw_b64}.{sig_b64}"
+
+
+def _verify_signed_session_token(token: str) -> Optional[dict]:
+    clean = str(token or "").strip()
+    if not clean or "." not in clean or _is_auth_token_revoked(clean):
+        return None
+    try:
+        raw_b64, sig_b64 = clean.split(".", 1)
+        expected_sig = hmac.new(_get_session_secret().encode("utf-8"), raw_b64.encode("ascii"), hashlib.sha256).digest()
+        expected_b64 = base64.urlsafe_b64encode(expected_sig).decode("ascii").rstrip("=")
+        if not hmac.compare_digest(expected_b64, sig_b64):
+            return None
+        pad = "=" * ((4 - len(raw_b64) % 4) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(raw_b64 + pad).decode("utf-8", errors="ignore") or "{}")
+        exp = float(claims.get("exp") or 0)
+        if not exp or exp < time.time():
+            return None
+        uid = str(claims.get("uid") or "").strip().lower()
+        em = str(claims.get("email") or "").strip().lower()
+        if not uid and not em:
+            return None
+        return {"ok": True, "id": uid or em, "email": em, "remember_me": bool(claims.get("rm", False)), "exp": exp}
+    except Exception:
+        return None
+
+
+def _clear_all_auth_cookies(
+    response: Response,
+    request: Optional[Request] = None,
+    *,
+    skip_names: tuple = (),
+) -> None:
+    if request is not None and "session" in getattr(request, "scope", {}):
+        try:
+            request.session.clear()
+        except Exception:
+            pass
+    is_https = _is_https_request(request)
+    skip_set = {str(x).lower() for x in (skip_names or ())}
+    names = set(AUTH_COOKIE_NAMES)
+    if request is not None:
+        for k in request.cookies.keys():
+            kl = str(k or "").lower()
+            if kl.startswith("sb-") or kl.startswith("zephyr_") or kl in names:
+                names.add(k)
+    for cname in sorted(names):
+        if cname.lower() in skip_set:
+            continue
+        try:
+            response.delete_cookie(key=cname, path="/", samesite="lax", httponly=True, secure=is_https)
+        except Exception:
+            try:
+                response.delete_cookie(key=cname, path="/")
+            except Exception:
+                pass
+
+
 def _extract_bearer_token(request: Request) -> str:
     auth_header = str(request.headers.get("authorization") or "").strip()
     if auth_header.lower().startswith("bearer "):
         tok = auth_header[7:].strip()
         if tok and tok.lower() not in ("null", "undefined"):
             return tok
-    cookie_tok = str(request.cookies.get("auth_token") or "").strip()
-    if cookie_tok and cookie_tok.lower() not in ("null", "undefined"):
-        return urllib.parse.unquote(cookie_tok).strip()
+    for ck in ("auth_token", "sb-access-token", "access_token", "zephyr_token", "sb_access_token"):
+        cookie_tok = str(request.cookies.get(ck) or "").strip()
+        if cookie_tok and cookie_tok.lower() not in ("null", "undefined"):
+            return urllib.parse.unquote(cookie_tok).strip()
     return ""
 
 
@@ -11940,7 +12048,7 @@ def _verify_supabase_access_token(token: str) -> Optional[dict]:
     Returns {"id": "<uuid>", "email": "<lowercase_email>"} on success, else None.
     """
     clean_tok = (token or "").strip()
-    if not clean_tok or len(clean_tok) < 20:
+    if not clean_tok or len(clean_tok) < 20 or _is_auth_token_revoked(clean_tok):
         return None
     cache_key = f"sb_user_tok:{hashlib.sha256(clean_tok.encode('utf-8')).hexdigest()[:24]}"
     cached = auth_token_cache.get(cache_key)
@@ -11980,60 +12088,192 @@ def _verify_supabase_access_token(token: str) -> Optional[dict]:
         print(f"[SUPABASE TOKEN WARN] /auth/v1/user verification failed: {type(_sb_err).__name__}", flush=True)
     return None
 
-@app.post("/api/auth/logout-cache")
-def clear_auth_token_cache(request: Request):
+def _resolve_server_session_identity(request: Request) -> Optional[dict]:
+    """
+    Single Source of Truth for verifying the active server-side session across ALL
+    HTML pages and API endpoints. Strictly verifies cryptographic credentials ONLY:
+      1. Authorization: Bearer <jwt> (or auth_token cookie) verified via Supabase JWT / API
+      2. Server-signed HttpOnly zephyr_auth cookie (HMAC-SHA256 + internal exp check)
+      3. Server-signed Starlette request.session['user_email']
+    NEVER trusts unsigned user_email cookies, ?user_id=, X-User-Id, or body user_id.
+    """
+    bearer_tok = _extract_bearer_token(request)
+    if bearer_tok:
+        sb_user = _verify_supabase_access_token(bearer_tok)
+        if not sb_user:
+            return None
+        uid = str(sb_user.get("id") or sb_user.get("email") or "").strip().lower()
+        em = str(sb_user.get("email") or "").strip().lower()
+        return {"user_id": uid, "email": em, "source": "jwt", "remember_me": True} if (uid or em) else None
+
+    z_cookie = str(request.cookies.get("zephyr_auth") or "").strip()
+    if z_cookie:
+        z_user = _verify_signed_session_token(z_cookie)
+        if not z_user:
+            return None
+        uid = str(z_user.get("id") or z_user.get("email") or "").strip().lower()
+        em = str(z_user.get("email") or "").strip().lower()
+        return {"user_id": uid, "email": em, "source": "zephyr_auth", "remember_me": bool(z_user.get("remember_me", False))} if (uid or em) else None
+
+    if "session" in getattr(request, "scope", {}):
+        try:
+            sess_em = str(request.session.get("user_email") or "").strip().lower()
+            sess_uid = str(request.session.get("user_id") or sess_em).strip().lower()
+            if sess_em or sess_uid:
+                return {"user_id": sess_uid or sess_em, "email": sess_em, "source": "session", "remember_me": False}
+        except Exception:
+            pass
+    return None
+
+
+@app.post("/api/auth/session")
+async def create_auth_session(request: Request, response: Response):
+    """
+    Exchanges a verified Supabase JWT for an HttpOnly HMAC-signed server session cookie (`zephyr_auth`).
+    - remember_me = False (default): session-only cookie (NO max_age / expires) + 4h internal exp.
+    - remember_me = True: persistent 30-day HttpOnly cookie + 30d internal exp.
+    Rotates session cleanly: clears ALL prior auth cookies and revokes any old token first.
+    """
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+
+    remember_me = bool(payload.get("remember_me", False))
+    raw_tok = str(payload.get("access_token") or "").strip()
+    if not raw_tok:
+        raw_tok = _extract_bearer_token(request)
+    sb_user = _verify_supabase_access_token(raw_tok) if raw_tok else None
+    if not sb_user:
+        raise HTTPException(status_code=401, detail="Invalid or expired authentication token.")
+
+    # Revoke any previously active cookie token and clear all stale cookies before issuing new session
+    old_z = str(request.cookies.get("zephyr_auth") or "").strip()
+    if old_z:
+        _revoke_auth_token(old_z)
+    _clear_all_auth_cookies(response, request, skip_names=("zephyr_auth",))
+
+    uid = str(sb_user.get("id") or sb_user.get("email") or "").strip().lower()
+    email = str(sb_user.get("email") or "").strip().lower()
+
+    # Best-effort upsert/sync of user record so /dashboard & /boot always find the user row
+    def _ensure_user_row():
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT user_id, email FROM users
+                WHERE LOWER(user_id::text) = LOWER(%s) OR (LOWER(COALESCE(email, '')) = LOWER(%s) AND %s <> '')
+                LIMIT 1
+                """,
+                (uid, email, email),
+            )
+            r = cur.fetchone()
+            if not r and uid:
+                cur.execute(
+                    """
+                    INSERT INTO users (user_id, email, tier, storage_used_bytes, storage_quota_bytes)
+                    VALUES (%s, %s, 'free', 0, 5368709120)
+                    ON CONFLICT (user_id) DO NOTHING
+                    """,
+                    (uid, email or None),
+                )
+                conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        finally:
+            conn.close()
+
+    await asyncio.to_thread(_ensure_user_row)
+    invalidate_user_dashboard([uid, email])
+
+    signed_tok = _mint_signed_session_token(uid, email, remember_me=remember_me)
+    is_https = _is_https_request(request)
+    cookie_kwargs: Dict[str, Any] = {
+        "key": "zephyr_auth",
+        "value": signed_tok,
+        "httponly": True,
+        "samesite": "lax",
+        "secure": is_https,
+        "path": "/",
+    }
+    if remember_me:
+        cookie_kwargs["max_age"] = 30 * 86400
+    response.set_cookie(**cookie_kwargs)
+
+    return {
+        "ok": True,
+        "user_id": uid,
+        "email": email,
+        "remember_me": remember_me,
+    }
+
+
+def _perform_full_server_logout(request: Request, response: Response) -> None:
     tok = _extract_bearer_token(request)
     if tok:
-        invalidate_auth_token(tok)
+        _revoke_auth_token(tok)
+    z_cookie = str(request.cookies.get("zephyr_auth") or "").strip()
+    if z_cookie:
+        _revoke_auth_token(z_cookie)
     em = _get_session_email(request)
-    if em:
-        invalidate_user_dashboard([em])
-    return {"ok": True}
+    sess = _resolve_server_session_identity(request)
+    idents = [x for x in (em, sess.get("email") if sess else "", sess.get("user_id") if sess else "") if x]
+    if idents:
+        invalidate_user_dashboard(idents)
+    _clear_all_auth_cookies(response, request)
+
+
+@app.post("/api/auth/logout")
+@app.post("/api/auth/logout-cache")
+def logout_api(request: Request, response: Response):
+    _perform_full_server_logout(request, response)
+    return {"ok": True, "logged_out": True}
+
+
+@app.get("/logout")
+def logout_redirect(request: Request):
+    resp = RedirectResponse(url="/?logged_out=1", status_code=302)
+    _perform_full_server_logout(request, resp)
+    return resp
 
 
 def _verify_founder_session_strict(request: Request) -> Optional[str]:
     """
     Strictly verifies whether the currently logged-in user is the founder admin
     (priyamrana069@gmail.com) using ONLY verified server-side credentials:
-      1. Authorization: Bearer <jwt> or auth_token cookie verified by Supabase JWT/API.
-         If a token is present and fails verification or belongs to any other email,
-         returns None immediately (NEVER falls back to unsigned cookies).
-      2. Server-signed Starlette request.session['user_email'].
+      1. Verified Supabase Bearer/cookie JWT
+      2. Verified HMAC-signed HttpOnly zephyr_auth cookie
+      3. Server-signed Starlette request.session['user_email']
     NEVER trusts query params (?user_id=, ?email=), request body fields, unsigned
     user_email cookies, or custom headers such as X-Admin-Secret.
     """
-    try:
-        tok = _extract_bearer_token(request)
-        if tok:
-            sb_user = _verify_supabase_access_token(tok)
-            if not sb_user:
-                return None
-            em = str(sb_user.get("email") or "").strip().lower()
-            return FOUNDER_ADMIN_EMAIL if em == FOUNDER_ADMIN_EMAIL else None
-    except Exception:
+    sess = _resolve_server_session_identity(request)
+    if not sess:
         return None
-    if "session" in getattr(request, "scope", {}):
-        try:
-            sess_em = str(request.session.get("user_email") or "").strip().lower()
-            if sess_em == FOUNDER_ADMIN_EMAIL:
-                return FOUNDER_ADMIN_EMAIL
-        except Exception:
-            pass
-    return None
+    em = str(sess.get("email") or "").strip().lower()
+    return FOUNDER_ADMIN_EMAIL if em == FOUNDER_ADMIN_EMAIL else None
 
 
 def _resolve_authenticated_store_user(request: Request, explicit_user_id: Optional[str] = None) -> dict:
     """
-    Resolves the authenticated user from BOTH:
-      1. Authorization: Bearer <supabase_access_token> (or auth_token cookie) verified via Supabase Auth
-      2. Existing backend session cookies (user_email, email, zephyr_email, auth_email, session)
-    Builds a normalized lowercase identifier set containing BOTH the user's Supabase UUID and email,
-    grants access whenever the requested user_id matches EITHER identifier for that same account,
-    and returns 403 for any other user's account.
+    Single Strict Multi-Tenant Auth Resolver (`get_current_user`).
+    Derives the user strictly from the verified server-side session (JWT / signed zephyr_auth / signed session).
+    - Raises HTTP 401 when no verified session exists (even if ?user_id= is provided).
+    - Raises HTTP 403 if explicit_user_id does not belong to the verified session user's own account/aliases.
     """
-    bearer_tok = _extract_bearer_token(request)
-    sb_user = _verify_supabase_access_token(bearer_tok) if bearer_tok else None
-    cookie_email = _get_session_email(request).lower()
+    sess = _resolve_server_session_identity(request)
+    if not sess:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required: missing or expired session.",
+        )
 
     auth_idents: List[str] = []
     def _add_ident(val: Any):
@@ -12041,129 +12281,115 @@ def _resolve_authenticated_store_user(request: Request, explicit_user_id: Option
         if v and v not in auth_idents:
             auth_idents.append(v)
 
-    if sb_user:
-        _add_ident(sb_user.get("id"))
-        _add_ident(sb_user.get("email"))
-    # Include cookie email only when no conflicting verified Bearer token is present
-    if cookie_email and not sb_user:
-        _add_ident(cookie_email)
+    _add_ident(sess.get("user_id"))
+    _add_ident(sess.get("email"))
+    sess_email = str(sess.get("email") or "").strip().lower()
+    sess_uid = str(sess.get("user_id") or sess_email).strip().lower()
 
     req_ident = str(explicit_user_id or "").strip()
-    if not req_ident and not auth_idents:
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required: missing active session cookie and Authorization Bearer token.",
-        )
-
-    lookup_ident = req_ident or (auth_idents[0] if auth_idents else "")
     conn = get_db()
     cursor = conn.cursor()
     session_user_row = None
     target_row = None
     try:
-        # 1. Resolve authoritative account row for the authenticated session (if we have verified auth_idents)
-        if auth_idents:
-            cursor.execute(
-                """
-                SELECT * FROM users
-                WHERE LOWER(user_id::text) = ANY(%s)
-                   OR LOWER(COALESCE(email, '')) = ANY(%s)
-                LIMIT 1
-                """,
-                (auth_idents, auth_idents),
-            )
-            r_sess = cursor.fetchone()
-            if r_sess:
-                session_user_row = dict(r_sess)
-                _add_ident(session_user_row.get("user_id"))
-                _add_ident(session_user_row.get("email"))
+        # 1. Resolve authoritative account row for the authenticated session
+        cursor.execute(
+            """
+            SELECT * FROM users
+            WHERE LOWER(user_id::text) = ANY(%s)
+               OR LOWER(COALESCE(email, '')) = ANY(%s)
+            LIMIT 1
+            """,
+            (auth_idents, auth_idents),
+        )
+        r_sess = cursor.fetchone()
+        if r_sess:
+            session_user_row = dict(r_sess)
+            _add_ident(session_user_row.get("user_id"))
+            _add_ident(session_user_row.get("email"))
 
-        # 2. Resolve requested account row (UUID or email)
-        if lookup_ident:
-            cursor.execute(
-                """
-                SELECT * FROM users
-                WHERE LOWER(user_id::text) = LOWER(%s)
-                   OR LOWER(COALESCE(email, '')) = LOWER(%s)
-                LIMIT 1
-                """,
-                (lookup_ident, lookup_ident),
-            )
-            r_target = cursor.fetchone()
-            if r_target:
-                target_row = dict(r_target)
+        # Expand sibling user_id aliases sharing the verified email of this session user
+        _own_email = str((session_user_row or {}).get("email") or sess_email or "").strip().lower()
+        if _own_email and "@" in _own_email:
+            try:
+                cursor.execute(
+                    "SELECT user_id, email FROM users WHERE LOWER(COALESCE(email, '')) = %s",
+                    (_own_email,),
+                )
+                for _sib in (cursor.fetchall() or []):
+                    _add_ident(_sib.get("user_id"))
+                    _add_ident(_sib.get("email"))
+            except Exception:
+                pass
 
-        # 3. Ownership verification across BOTH UUID and lowercase email
-        if auth_idents:
+        # 2. If caller passed explicit user_id, enforce strict ownership check (403 on mismatch!)
+        if req_ident:
             req_lower = req_ident.lower()
-            if req_lower and req_lower not in auth_idents:
-                # Check if target_row itself belongs to one of the authenticated user's verified identifiers
+            if req_lower not in auth_idents:
+                cursor.execute(
+                    """
+                    SELECT * FROM users
+                    WHERE LOWER(user_id::text) = LOWER(%s)
+                       OR LOWER(COALESCE(email, '')) = LOWER(%s)
+                    LIMIT 1
+                    """,
+                    (req_ident, req_ident),
+                )
+                r_target = cursor.fetchone()
+                if r_target:
+                    target_row = dict(r_target)
                 target_idents = {
                     str(target_row.get("user_id") or "").strip().lower(),
                     str(target_row.get("email") or "").strip().lower(),
                 } - {""} if target_row else set()
                 if not (target_idents & set(auth_idents)):
-                    # Allow verified cookie email fallback ONLY when Bearer token wasn't present
-                    if not (cookie_email and not sb_user and target_row and cookie_email in target_idents):
-                        auth_src = "bearer" if sb_user else "cookie"
-                        raise HTTPException(
-                            status_code=403,
-                            detail=f"Forbidden (auth mismatch via {auth_src}): active session does not match requested user_id.",
-                        )
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"Forbidden (auth mismatch via {sess.get('source')}): active session does not match requested user_id.",
+                    )
 
         chosen = target_row or session_user_row
 
-        # Expand sibling user_id aliases sharing the same verified email so multi-UUID accounts see all rows
-        if chosen and chosen.get("email"):
+        # 3. Auto-provision Free-tier row for brand-new verified users
+        if not chosen and sess_uid:
             try:
-                _ce = str(chosen.get("email") or "").strip().lower()
-                if "@" in _ce:
-                    cursor.execute(
-                        "SELECT user_id, email FROM users WHERE LOWER(COALESCE(email, '')) = %s",
-                        (_ce,),
-                    )
-                    for _sib in (cursor.fetchall() or []):
-                        _add_ident(_sib.get("user_id"))
-                        _add_ident(_sib.get("email"))
+                cursor.execute(
+                    """
+                    INSERT INTO users (user_id, email, tier, storage_used_bytes, storage_quota_bytes)
+                    VALUES (%s, %s, 'free', 0, 5368709120)
+                    ON CONFLICT (user_id) DO NOTHING
+                    """,
+                    (sess_uid, sess_email or None),
+                )
+                conn.commit()
+                cursor.execute(
+                    "SELECT * FROM users WHERE LOWER(user_id::text) = LOWER(%s) LIMIT 1",
+                    (sess_uid,),
+                )
+                created = cursor.fetchone()
+                if created:
+                    chosen = dict(created)
             except Exception:
-                pass
-
-        # 4. Auto-provision Free-tier row for brand-new verified Supabase/Google users hitting dashboard first
-        if not chosen and sb_user:
-            new_uid = sb_user.get("id") or lookup_ident
-            new_email = sb_user.get("email") or (cookie_email if "@" in cookie_email else "")
-            if new_uid:
-                try:
-                    cursor.execute(
-                        """
-                        INSERT INTO users (user_id, email, tier, storage_used_bytes, storage_quota_bytes)
-                        VALUES (%s, %s, 'free', 0, 5368709120)
-                        ON CONFLICT (user_id) DO NOTHING
-                        """,
-                        (new_uid, new_email or None),
-                    )
-                    conn.commit()
-                    cursor.execute(
-                        "SELECT * FROM users WHERE LOWER(user_id::text) = LOWER(%s) LIMIT 1",
-                        (new_uid,),
-                    )
-                    created = cursor.fetchone()
-                    if created:
-                        chosen = dict(created)
-                except Exception:
-                    conn.rollback()
+                conn.rollback()
     finally:
         conn.close()
 
     if not chosen:
-        if req_ident and auth_idents and req_ident.lower() not in auth_idents:
-            raise HTTPException(status_code=403, detail="Forbidden: session does not own this storefront.")
-        raise HTTPException(status_code=404, detail="Creator account not found.")
+        chosen = {
+            "user_id": sess_uid,
+            "email": sess_email,
+            "tier": "free",
+            "storage_used_bytes": 0,
+            "storage_quota_bytes": 5368709120,
+        }
 
-    _add_ident(chosen.get("user_id"))
-    _add_ident(chosen.get("email"))
-    chosen["_auth_ident_keys"] = list(auth_idents)
+    chosen["_auth_ident_keys"] = auth_idents
     return chosen
+
+
+def get_current_user(request: Request) -> dict:
+    """Shared FastAPI dependency deriving the authenticated user strictly from server session."""
+    return _resolve_authenticated_store_user(request, None)
 
 
 def _extract_creator_payout_summary(user_dict: dict) -> dict:
@@ -19427,15 +19653,11 @@ def _build_dashboard_boot_payload(uid: str, force_refresh: bool = False) -> tupl
     return payload, db_ms, (time.perf_counter() - t0) * 1000.0, "MISS"
 
 
+@app.get("/boot")
 @app.get("/api/dashboard/boot")
 def get_dashboard_boot(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
-    ident = str(user_id or "").strip()
-    if not ident:
-        try:
-            _u = _resolve_authenticated_store_user(request, None)
-            ident = str(_u.get("user_id") or _u.get("email") or "").strip()
-        except Exception:
-            ident = ""
+    _u = _resolve_authenticated_store_user(request, user_id or None)
+    ident = str(_u.get("user_id") or _u.get("email") or "").strip()
     payload, db_ms, total_ms, cache_st = _build_dashboard_boot_payload(ident, force_refresh=_is_refresh_flag(refresh))
     response.headers["Server-Timing"] = format_server_timing(db_ms, total_ms, cache_st)
     response.headers["X-Process-Time-Ms"] = f"{total_ms:.2f}"
@@ -19445,23 +19667,12 @@ def get_dashboard_boot(request: Request, response: Response, user_id: Optional[s
 
 @app.get("/api/me/entitlements")
 def get_my_entitlements(request: Request, response: Response, user_id: Optional[str] = None, refresh: Optional[str] = None):
-    response.headers["Cache-Control"] = "private, no-store"
-    ident = str(user_id or "").strip()
-    if not ident:
-        try:
-            u = _resolve_authenticated_store_user(request, None)
-            ident = str(u.get("user_id") or u.get("email") or "").strip()
-        except Exception:
-            ident = ""
-    if not ident:
-        for ck in ("user_email", "email", "zephyr_email", "auth_email"):
-            v = str(request.cookies.get(ck) or "").strip()
-            if v:
-                ident = v
-                break
+    response.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate"
+    u = _resolve_authenticated_store_user(request, user_id or None)
+    ident = str(u.get("user_id") or u.get("email") or "").strip()
     if _is_refresh_flag(refresh) and ident:
-        invalidate_user_dashboard([ident])
-    ent = resolve_user_plan_entitlements(ident, sync_user_record=True) if ident else serialize_entitlements_payload(compute_user_entitlements(None, []))
+        invalidate_user_dashboard([ident, str(u.get("email") or "")])
+    ent = resolve_user_plan_entitlements(ident, sync_user_record=True)
     return {
         "ok": True,
         "tier": ent["tier"],

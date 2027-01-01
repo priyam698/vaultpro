@@ -867,6 +867,20 @@ def create_trust_safety_router(
         verified_em = _resolve_founder_email_strict(request, resolve_user, verify_founder_fn)
         if verified_em != FOUNDER_ADMIN_EMAIL:
             if html_route:
+                has_sess = False
+                try:
+                    u = resolve_user(request, None)
+                    has_sess = bool(u and (u.get("email") or u.get("user_id")))
+                except HTTPException as he:
+                    has_sess = (he.status_code != 401)
+                except Exception:
+                    has_sess = False
+                if not has_sess:
+                    raise HTTPException(
+                        status_code=302,
+                        detail="Authentication required.",
+                        headers={"Location": "/auth?next=%2Fadmin%2Fcontrol"},
+                    )
                 raise HTTPException(status_code=404, detail="Not Found")
             raise HTTPException(status_code=403, detail="Forbidden")
         return FOUNDER_ADMIN_EMAIL

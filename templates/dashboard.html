@@ -8,24 +8,22 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   
- <!-- Instant Guest Redirect Guard -->
+ <!-- Server-Authoritative Session + Instant Guest Redirect Guard -->
   <script>
+    window.ZEPHYR_SERVER_AUTH = {{ {
+      "authenticated": (is_authenticated | default(false)),
+      "email": (auth_user_email | default(user_email | default(""))),
+      "user_id": (auth_user_id | default(auth_user_email | default(user_email | default(""))))
+    } | tojson }};
     (function() {
-      const hasLocalAuth = localStorage.getItem('zephyr_user_email')
-  || localStorage.getItem('email')
-  || localStorage.getItem('user_email')
-  || sessionStorage.getItem('zephyr_user_email')
-  || sessionStorage.getItem('user_email')
-  || localStorage.getItem('zephyr_user')
-  || localStorage.getItem('currentUser');
-const hasCookieAuth = document.cookie.match(/(?:^|;\s*)(?:user_email|email|zephyr_email|auth_token)=([^;]+)/);
-
-      // If visitor is not logged in, immediately redirect to /auth
-      if (!hasLocalAuth && !hasCookieAuth) {
-        sessionStorage.setItem('zephyr_post_login_redirect', window.location.href);
+      if (!window.ZEPHYR_SERVER_AUTH || !window.ZEPHYR_SERVER_AUTH.authenticated) {
+        try { sessionStorage.setItem('zephyr_post_login_redirect', window.location.pathname + window.location.search); } catch (_) {}
         window.location.replace('/auth');
       }
     })();
+    window.addEventListener('pageshow', function(e) {
+      if (e && e.persisted) window.location.reload();
+    });
   </script>
 
   <!-- Supabase client init: uses Flask template vars injected by /dashboard route -->
@@ -4201,25 +4199,19 @@ if (document.readyState === 'loading') {
     }
 
     function getStoredUserId() {
+      // Strictly prefer verified server session identity so stale localStorage from a prior user never leaks
+      if (window.ZEPHYR_SERVER_AUTH && window.ZEPHYR_SERVER_AUTH.authenticated) {
+        const srvUid = window.ZEPHYR_SERVER_AUTH.user_id || window.ZEPHYR_SERVER_AUTH.email;
+        if (srvUid) return srvUid;
+      }
       const sessionId = sessionStorage.getItem("user_id") || sessionStorage.getItem("vp_user_id");
       if (sessionId) return sessionId;
-      const direct = localStorage.getItem("user_id") || localStorage.getItem("vp_user_id");
-      if (direct) return direct;
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && (k.startsWith("sb-") || k.includes("supabase")) && k.endsWith("-auth-token")) {
-          try {
-            const parsed = JSON.parse(localStorage.getItem(k));
-            if (parsed?.user?.id) return parsed.user.id;
-          } catch(e) {}
-        }
-      }
       return null;
     }
 
     const currentUserId = getStoredUserId();
     if (!currentUserId) {
-      window.location.href = "/auth";
+      window.location.replace("/auth");
     }
 
     // -------------------------------------------------------------
@@ -4545,21 +4537,8 @@ if (document.readyState === 'loading') {
           const sess = data && data.session;
           if (sess && sess.access_token) {
             tok = sess.access_token;
-            try {
-              document.cookie = `auth_token=${encodeURIComponent(tok)}; path=/; max-age=2592000; SameSite=Lax`;
-            } catch (_) {}
             if (sess.user) {
               window._dashSessionUser = sess.user;
-              try {
-                const sessionEmail = (sess.user.email || '').toLowerCase().trim();
-                if (sessionEmail && sessionEmail.includes('@')) {
-                  const existing = document.cookie.match(/(?:^|;\s*)user_email=([^;]+)/);
-                  const currentVal = existing ? decodeURIComponent(existing[1]) : '';
-                  if (currentVal.toLowerCase().trim() !== sessionEmail) {
-                    document.cookie = `user_email=${encodeURIComponent(sessionEmail)}; path=/; max-age=2592000; SameSite=Lax`;
-                  }
-                }
-              } catch (_) {}
             }
           }
         }
@@ -8256,17 +8235,51 @@ async function saveBrandingPreferences() {
       form.submit();
     }
 
-    function signOut() {
+    async function signOut() {
       try {
-        fetch("/api/auth/logout-cache", { method: "POST", credentials: "same-origin", headers: _getDashAuthHeaders(), keepalive: true }).catch(() => {});
+        await fetch("/api/auth/logout", {
+          method: "POST",
+          credentials: "include",
+          headers: typeof _getDashAuthHeaders === "function" ? _getDashAuthHeaders() : {},
+          keepalive: true
+        });
       } catch (_) {}
       try {
-        Object.keys(sessionStorage).forEach(k => { if (k.startsWith("zephyr_boot_v1:")) sessionStorage.removeItem(k); });
+        const sb = window.supabaseClient || (typeof supabaseClient !== "undefined" ? supabaseClient : null);
+        if (sb && sb.auth && typeof sb.auth.signOut === "function") {
+          await sb.auth.signOut();
+        }
       } catch (_) {}
-      localStorage.clear();
-      sessionStorage.clear();
-      window.location.href = "/auth";
+      const _isAuthKey = (k) => {
+        if (!k) return false;
+        const kl = String(k).toLowerCase();
+        return (
+          kl.startsWith("sb-") ||
+          kl.includes("supabase") ||
+          kl.startsWith("zephyr_") ||
+          kl.startsWith("vp_") ||
+          kl === "user_id" ||
+          kl === "user_email" ||
+          kl === "email" ||
+          kl === "currentuser" ||
+          kl === "access_token" ||
+          kl === "refresh_token" ||
+          kl === "auth_token"
+        );
+      };
+      [localStorage, sessionStorage].forEach((store) => {
+        try {
+          Object.keys(store).forEach((k) => {
+            if (_isAuthKey(k)) store.removeItem(k);
+          });
+        } catch (_) {}
+      });
+      ["user_email", "zephyr_user_email", "email", "zephyr_email", "auth_email", "auth_token", "plan"].forEach((ck) => {
+        try { document.cookie = `${ck}=; Path=/; Max-Age=0; SameSite=Lax`; } catch (_) {}
+      });
+      window.location.replace("/");
     }
+    window.signOut = signOut;
     window._applyDashboardBootPayload = function(boot) {
       if (!boot || typeof boot !== "object") return;
       window._latestBootPayload = boot;
